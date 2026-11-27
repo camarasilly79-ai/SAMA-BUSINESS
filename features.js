@@ -22,6 +22,18 @@ window.SamaFeatures = window.SamaFeatures || {};
     }).format(new Date());
   }
 
+  function dateBoundaries() {
+    const date = businessDate();
+    const start = new Date(date + "T00:00:00Z");
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + 1);
+
+    return {
+      start: start.toISOString(),
+      end: end.toISOString()
+    };
+  }
+
   function showMessage(id, message, error = false) {
     const element = $f(id);
     if (!element) return;
@@ -61,17 +73,46 @@ window.SamaFeatures = window.SamaFeatures || {};
     return data || [];
   }
 
-  app.money = money;
-  app.businessDate = businessDate;
-  app.getTodayRegister = getTodayRegister;
-  app.getDailyReports = getDailyReports;
+  async function getCashTotals() {
+    if (!currentBusinessId) {
+      throw new Error("Entreprise non identifiée.");
+    }
 
-})(window.SamaFeatures);
+    const { start, end } = dateBoundaries();
 
-/* PARTIE 2 - OUVERTURE ET FERMETURE DE CAISSE */
+    const [salesResult, expensesResult] = await Promise.all([
+      supabaseClient
+        .from("sales")
+        .select("total_amount, payment_method")
+        .eq("business_id", currentBusinessId)
+        .eq("status", "completed")
+        .gte("occurred_at", start)
+        .lt("occurred_at", end),
 
-(function (app) {
-  "use strict";
+      supabaseClient
+        .from("expenses")
+        .select("amount, payment_method")
+        .eq("business_id", currentBusinessId)
+        .gte("occurred_at", start)
+        .lt("occurred_at", end)
+    ]);
+
+    if (salesResult.error) throw salesResult.error;
+    if (expensesResult.error) throw expensesResult.error;
+
+    const salesCash = (salesResult.data || [])
+      .filter(item => item.payment_method === "cash")
+      .reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
+
+    const expensesCash = (expensesResult.data || [])
+      .filter(item => item.payment_method === "cash")
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+    return {
+      salesCash,
+      expensesCash
+    };
+  }
 
   async function openRegister(openingAmount) {
     const amount = Number(openingAmount);
@@ -122,18 +163,26 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   async function refreshRegister() {
-    return await app.getTodayRegister();
+    const register = await getTodayRegister();
+
+    if (!register || register.status !== "open") {
+      return register;
+    }
+
+    const totals = await getCashTotals();
+
+    const expectedAmount =
+      Number(register.opening_amount || 0) +
+      totals.salesCash -
+      totals.expensesCash;
+
+    return {
+      ...register,
+      sales_cash_total: totals.salesCash,
+      expenses_cash_total: totals.expensesCash,
+      expected_amount: expectedAmount
+    };
   }
-
-  app.openRegister = openRegister;
-  app.closeRegister = closeRegister;
-  app.refreshRegister = refreshRegister;
-
-
-/* PARTIE 3 - AFFICHAGE DES RAPPORTS */
-
-(function (app) {
-  "use strict";
 
   function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, function (char) {
@@ -148,19 +197,20 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   function renderReports(reports) {
-    const container = document.getElementById("reportsList");
+    const container = $f("reportsList");
     if (!container) return;
 
     if (!reports.length) {
-      container.innerHTML = "<p>Aucun rapport enregistré pour le moment.</p>";
+      container.innerHTML =
+        "<p>Aucun rapport enregistré pour le moment.</p>";
       return;
     }
 
     container.innerHTML = reports.map(function (report) {
       const date = escapeHTML(report.business_date);
-      const sales = app.money(report.sales_total);
-      const expenses = app.money(report.expenses_total);
-      const profit = app.money(report.net_profit);
+      const sales = money(report.sales_total);
+      const expenses = money(report.expenses_total);
+      const profit = money(report.net_profit);
       const difference = Number(report.cash_difference || 0);
 
       return `
@@ -169,31 +219,43 @@ window.SamaFeatures = window.SamaFeatures || {};
           <p>Ventes : ${sales}</p>
           <p>Dépenses : ${expenses}</p>
           <p>Bénéfice net estimé : ${profit}</p>
-          <p>Écart de caisse : ${app.money(difference)}</p>
+          <p>Écart de caisse : ${money(difference)}</p>
         </div>
       `;
     }).join("");
   }
 
   async function loadReports() {
-    const message = document.getElementById("reportsMessage");
+    const message = $f("reportsMessage");
 
     try {
-      if (message) message.textContent = "Chargement des rapports...";
-      const reports = await app.getDailyReports();
+      if (message) {
+        message.textContent = "Chargement des rapports...";
+      }
+
+      const reports = await getDailyReports();
+
       renderReports(reports);
+
       if (message) message.textContent = "";
     } catch (error) {
       if (message) {
-        message.textContent = "Impossible de charger les rapports : " + error.message;
+        message.textContent =
+          "Impossible de charger les rapports : " + error.message;
       }
     }
   }
 
+  app.money = money;
+  app.businessDate = businessDate;
+  app.getTodayRegister = getTodayRegister;
+  app.getDailyReports = getDailyReports;
+  app.getCashTotals = getCashTotals;
+  app.openRegister = openRegister;
+  app.closeRegister = closeRegister;
+  app.refreshRegister = refreshRegister;
   app.renderReports = renderReports;
   app.loadReports = loadReports;
-
-})(window.SamaFeatures);
 
 })(window.SamaFeatures);
 
