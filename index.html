@@ -102,9 +102,76 @@
 
       <button class="button primary" type="submit">Se connecter</button>
 
-      <p id="loginMessage" class="message" aria-live="polite"></p>
+     <button type="button" id="forgotPasswordButton" class="text-button">
+     Mot de passe oublié ?
+    </button>
+
+<p id="loginMessage" class="message" aria-live="polite"></p>
 
     </form>
+    <!-- FORMULAIRE MOT DE PASSE OUBLIÉ -->
+<form id="forgotPasswordForm" class="form" hidden>
+  <h2>Mot de passe oublié ?</h2>
+  <p class="muted">
+    Entre ton adresse e-mail. Nous t'enverrons un lien pour réinitialiser ton mot de passe.
+  </p>
+
+  <label>Adresse e-mail
+    <input
+      id="forgotEmail"
+      type="email"
+      autocomplete="email"
+      required
+      placeholder="exemple@email.com"
+    >
+  </label>
+
+  <button class="button primary" type="submit" id="forgotPasswordSubmit">
+    Envoyer le lien
+  </button>
+
+  <p id="forgotPasswordMessage" class="message" aria-live="polite"></p>
+
+  <button type="button" id="backToLogin" class="text-button">
+    Retour à la connexion
+  </button>
+</form>
+
+<!-- FORMULAIRE NOUVEAU MOT DE PASSE -->
+<form id="resetPasswordForm" class="form" hidden>
+  <h2>Nouveau mot de passe</h2>
+  <p class="muted">
+    Choisis un nouveau mot de passe pour ton compte.
+  </p>
+
+  <label>Nouveau mot de passe
+    <input
+      id="newPassword"
+      type="password"
+      minlength="8"
+      autocomplete="new-password"
+      required
+      placeholder="8 caractères minimum"
+    >
+  </label>
+
+  <label>Confirmer le nouveau mot de passe
+    <input
+      id="confirmNewPassword"
+      type="password"
+      minlength="8"
+      autocomplete="new-password"
+      required
+      placeholder="Répète ton mot de passe"
+    >
+  </label>
+
+  <button class="button primary" type="submit" id="resetPasswordSubmit">
+    Enregistrer le nouveau mot de passe
+  </button>
+
+  <p id="resetPasswordMessage" class="message" aria-live="polite"></p>
+</form>
 
     <div class="auth-switch">
 
