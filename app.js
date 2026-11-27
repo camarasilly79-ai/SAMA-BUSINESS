@@ -1198,6 +1198,8 @@ function setupCashAndReports() {
 
 /* DÉMARRAGE */
 
+
+
 async function init() {
   try {
     if (!window.supabase) {
@@ -1207,9 +1209,6 @@ async function init() {
     setupNavigation();
     setupLanguage();
     setupCashAndReports();
-     await loadUserBusiness();
-     await refreshCashInterface();
-     await window.SamaFeatures.loadReports();
 
     $("signupForm")?.addEventListener("submit", signup);
     $("loginForm")?.addEventListener("submit", login);
@@ -1217,12 +1216,15 @@ async function init() {
     $("logoutButton")?.addEventListener("click", logout);
 
     $("productForm")?.addEventListener("submit", addProduct);
+
     $("productsList")?.addEventListener("click", (event) => {
       const editId = event.target.closest("[data-edit-product]")?.dataset.editProduct;
       const deleteId = event.target.closest("[data-delete-product]")?.dataset.deleteProduct;
+
       if (editId) editProduct(editId);
       if (deleteId) deleteProduct(deleteId);
     });
+
     $("saleForm")?.addEventListener("submit", addSale);
     $("expenseForm")?.addEventListener("submit", addExpense);
 
@@ -1230,14 +1232,19 @@ async function init() {
 
     db = await openDB();
 
-    const { data } = await supabaseClient.auth.getSession();
+    const { data, error } = await supabaseClient.auth.getSession();
+
+    if (error) throw error;
 
     if (data.session?.user) {
       currentUser = data.session.user;
 
       try {
         await loadUserBusiness();
+        await refreshCashInterface();
+        await window.SamaFeatures.loadReports();
       } catch (error) {
+        console.error("Chargement du compte :", error);
         showAuth();
         setMessage("loginMessage", error.message || "Erreur de chargement.", true);
       }
@@ -1260,5 +1267,6 @@ async function init() {
 }
 
 document.addEventListener("DOMContentLoaded", init);
+
 
 
