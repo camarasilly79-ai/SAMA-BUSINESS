@@ -1202,8 +1202,6 @@ async function refreshCashInterface() {
   }
 }
 
-}
-
 function setupCashAndReports() {
   const features = window.SamaFeatures;
   if (!features) return;
