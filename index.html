@@ -296,6 +296,14 @@
 
         <label>Montant (FCFA)<input id="expenseAmount" type="number" min="1" step="1" required></label>
 
+       <label for="expensePayment">Mode de paiement</label>
+            <select id="expensePayment" required>
+                   <option value="cash">Espèces</option>
+                   <option value="wave">Wave</option>
+                   <option value="orange_money">Orange Money</option>
+                   <option value="other">Autre</option>
+            </select>
+
         <button class="button primary" type="submit">Enregistrer la dépense</button>
 
         <p id="expenseMessage" class="message" aria-live="polite"></p>
