@@ -306,6 +306,69 @@
 
     </section>
 
+   
+<!-- ÉCRAN CAISSE -->
+<section id="view-cash" class="view hidden">
+  <div class="panel">
+    <h2>Gestion de la caisse</h2>
+    <p id="cashStatus">Chargement de la caisse...</p>
+    <p id="cashMessage" class="message"></p>
+  </div>
+
+  <div class="panel">
+    <h3>Ouverture de la journée</h3>
+    <form id="openCashForm">
+      <label for="openingAmount">Fond de caisse initial (FCFA)</label>
+      <input
+        id="openingAmount"
+        type="number"
+        min="0"
+        step="1"
+        required
+        placeholder="Ex : 50000"
+      >
+      <button type="submit">Ouvrir la caisse</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h3>Fermeture de la journée</h3>
+    <p>Compte physiquement l'argent présent dans le tiroir avant de fermer.</p>
+    <form id="closeCashForm">
+      <label for="countedAmount">Montant réellement compté (FCFA)</label>
+      <input
+        id="countedAmount"
+        type="number"
+        min="0"
+        step="1"
+        required
+        placeholder="Ex : 125000"
+      >
+      <button type="submit">Fermer la caisse et enregistrer le rapport</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h3>Résultat de la clôture</h3>
+    <p>Montant théorique : <strong id="expectedCash">—</strong></p>
+    <p>Écart constaté : <strong id="cashDifference">—</strong></p>
+  </div>
+</section>
+
+<!-- ÉCRAN RAPPORTS -->
+<section id="view-reports" class="view hidden">
+  <div class="panel">
+    <h2>Historique des rapports</h2>
+    <p>Retrouve les rapports journaliers enregistrés pour ton entreprise.</p>
+  </div>
+
+  <div class="panel">
+    <h3>Rapports enregistrés</h3>
+    <div id="reportsMessage" class="message"></div>
+    <div id="reportsList"></div>
+  </div>
+</section>
+
   </main>
 
   <footer>SAMA BUSINESS · FCFA</footer>
