@@ -129,5 +129,71 @@ window.SamaFeatures = window.SamaFeatures || {};
   app.closeRegister = closeRegister;
   app.refreshRegister = refreshRegister;
 
+
+/* PARTIE 3 - AFFICHAGE DES RAPPORTS */
+
+(function (app) {
+  "use strict";
+
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, function (char) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[char];
+    });
+  }
+
+  function renderReports(reports) {
+    const container = document.getElementById("reportsList");
+    if (!container) return;
+
+    if (!reports.length) {
+      container.innerHTML = "<p>Aucun rapport enregistré pour le moment.</p>";
+      return;
+    }
+
+    container.innerHTML = reports.map(function (report) {
+      const date = escapeHTML(report.business_date);
+      const sales = app.money(report.sales_total);
+      const expenses = app.money(report.expenses_total);
+      const profit = app.money(report.net_profit);
+      const difference = Number(report.cash_difference || 0);
+
+      return `
+        <div class="record">
+          <strong>Journée du ${date}</strong>
+          <p>Ventes : ${sales}</p>
+          <p>Dépenses : ${expenses}</p>
+          <p>Bénéfice net estimé : ${profit}</p>
+          <p>Écart de caisse : ${app.money(difference)}</p>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function loadReports() {
+    const message = document.getElementById("reportsMessage");
+
+    try {
+      if (message) message.textContent = "Chargement des rapports...";
+      const reports = await app.getDailyReports();
+      renderReports(reports);
+      if (message) message.textContent = "";
+    } catch (error) {
+      if (message) {
+        message.textContent = "Impossible de charger les rapports : " + error.message;
+      }
+    }
+  }
+
+  app.renderReports = renderReports;
+  app.loadReports = loadReports;
+
+})(window.SamaFeatures);
+
 })(window.SamaFeatures);
 
