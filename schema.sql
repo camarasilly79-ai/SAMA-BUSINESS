@@ -239,6 +239,17 @@ exception
 end;
 $function$;
 
+create or replace function public.open_cash_register(
+ p_business_id uuid,
+ p_opening_amount bigint
+)
+returns jsonb
+language sql
+set search_path to ''
+as $function$
+  select app_private.open_cash_register_impl($1, $2);
+$function$;
+
 -- ==========================================
 -- SAMA BUSINESS V1 : CAISSE ET RAPPORTS
 -- ==========================================
