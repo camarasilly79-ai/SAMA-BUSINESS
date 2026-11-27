@@ -1579,8 +1579,20 @@ async function init() {
       const deleteId = event.target.closest("[data-delete-product]")?.dataset.deleteProduct;
 
       if (editId) editProduct(editId);
-      if (deleteId) deleteProduct(deleteId);
-    });
+      if (deleteId) deleteProduct($("forgotPasswordButton")?.addEventListener("click", showForgotPassword);
+
+  $("forgotPasswordButton")?.addEventListener("click", showForgotPassword);
+  $("forgotPasswordForm")?.addEventListener("submit", sendPasswordReset);
+  $("resetPasswordForm")?.addEventListener("submit", saveNewPassword);
+
+  $("backToLogin")?.addEventListener("click", () => {
+    $("forgotPasswordForm").hidden = true;
+    $("resetPasswordForm").hidden = true;
+    $("signupForm").hidden = true;
+    $("loginForm").hidden = false;
+
+  if ($("authSwitch")) $("authSwitch").hidden = false;
+});
 
     $("saleForm")?.addEventListener("submit", addSale);
     $("expenseForm")?.addEventListener("submit", addExpense);
