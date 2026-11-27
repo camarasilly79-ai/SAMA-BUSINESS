@@ -964,54 +964,113 @@ const originalAttributes = new WeakMap();
 let languageObserver = null;
 let applyingLanguage = false;
 
+
 function applyLanguage(code) {
   const dict = translations[code] || translations.fr;
+
   if (applyingLanguage) return;
   applyingLanguage = true;
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  let node;
-  while ((node = walker.nextNode())) {
-    const raw = node.nodeValue;
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    if (!originalText.has(node)) originalText.set(node, trimmed);
-    const original = originalText.get(node);
-    const translated = dict[original] || original;
-    if (translated !== trimmed) {
-      const leading = raw.match(/^\s*/)?.[0] || "";
-      const trailing = raw.match(/\s*$/)?.[0] || "";
-      node.nodeValue = leading + translated + trailing;
-    }
-  }
 
-  // Translate placeholders and accessible labels too, while retaining their French originals.
-  document.querySelectorAll("input, textarea, select, button").forEach((el) => {
-    ["placeholder", "aria-label", "title"].forEach((attr) => {
-      if (!el.hasAttribute(attr)) return;
-      if (!originalAttributes.has(el)) originalAttributes.set(el, {});
-      const saved = originalAttributes.get(el);
-      if (!(attr in saved)) saved[attr] = el.getAttribute(attr);
-      const original = saved[attr];
-      el.setAttribute(attr, dict[original] || original);
-    });
-  });
-  applyingLanguage = false;
+  try {
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT
+    );
+
+    let node;
+
+    while ((node = walker.nextNode())) {
+      const raw = node.nodeValue;
+      const trimmed = raw.trim();
+
+      if (!trimmed) continue;
+
+      if (!originalText.has(node)) {
+        originalText.set(node, trimmed);
+      }
+
+      const original = originalText.get(node);
+      const translated = dict[original] || original;
+
+      if (translated !== trimmed) {
+        const leading = raw.match(/^\s*/)?.[0] || "";
+        const trailing = raw.match(/\s*$/)?.[0] || "";
+
+        node.nodeValue = leading + translated + trailing;
+      }
+    }
+
+    document
+      .querySelectorAll("input, textarea, select, button")
+      .forEach((el) => {
+        ["placeholder", "aria-label", "title"].forEach((attr) => {
+          if (!el.hasAttribute(attr)) return;
+
+          if (!originalAttributes.has(el)) {
+            originalAttributes.set(el, {});
+          }
+
+          const saved = originalAttributes.get(el);
+
+          if (!(attr in saved)) {
+            saved[attr] = el.getAttribute(attr);
+          }
+
+          const original = saved[attr];
+          el.setAttribute(attr, dict[original] || original);
+        });
+      });
+
+  } catch (error) {
+    console.error("Erreur de traduction :", error);
+  } finally {
+    applyingLanguage = false;
+  }
 }
 
 function setupLanguage() {
   const language = $("language");
   if (!language) return;
-  const saved = localStorage.getItem("sama_language") || "fr";
-  language.value = saved;
-  applyLanguage(saved);
+
+  let saved = "fr";
+
+  try {
+    saved = localStorage.getItem("sama_language") || "fr";
+  } catch (error) {}
+
+  const validLanguage = translations[saved] ? saved : "fr";
+
+  language.value = validLanguage;
+  applyLanguage(validLanguage);
+
   language.addEventListener("change", () => {
-    localStorage.setItem("sama_language", language.value);
-    applyLanguage(language.value);
+    const selected = translations[language.value]
+      ? language.value
+      : "fr";
+
+    try {
+      localStorage.setItem("sama_language", selected);
+    } catch (error) {}
+
+    applyLanguage(selected);
   });
-  if (languageObserver) languageObserver.disconnect();
-  languageObserver = new MutationObserver(() => applyLanguage(language.value || "fr"));
-  languageObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+  if (languageObserver) {
+    languageObserver.disconnect();
+  }
+
+  languageObserver = new MutationObserver(() => {
+    if (!applyingLanguage) {
+      applyLanguage(language.value || "fr");
+    }
+  });
+
+  languageObserver.observe(document.body, {
+    childList: true,
+    subtree: true
+  });
 }
+
 
 /* DÉMARRAGE */
 
