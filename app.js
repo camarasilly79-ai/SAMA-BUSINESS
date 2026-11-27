@@ -488,6 +488,174 @@ function renderSubscription() {
   const banner = $("subscriptionBanner");
   if (banner) banner.hidden = false;
 }
+/* PARAMÈTRES DE TRANSMISSION DES RAPPORTS */
+
+let isBusinessOwner = false;
+
+function setupReportSettings() {
+  const channel = $("reportChannel");
+  if (!channel) return;
+
+  channel.addEventListener("change", updateReportChannelFields);
+
+  $("reportSettingsForm")?.addEventListener("submit", saveReportSettings);
+}
+
+function updateReportChannelFields() {
+  const channel = $("reportChannel")?.value || "whatsapp";
+
+  if ($("reportPhoneGroup")) {
+    $("reportPhoneGroup").hidden = channel !== "whatsapp";
+  }
+
+  if ($("reportEmailGroup")) {
+    $("reportEmailGroup").hidden = channel !== "email";
+  }
+
+  if ($("reportPhone")) {
+    $("reportPhone").required = channel === "whatsapp";
+  }
+
+  if ($("reportEmail")) {
+    $("reportEmail").required = channel === "email";
+  }
+}
+
+async function loadReportSettings() {
+  const tab = $("reportSettingsTab");
+  const section = $("view-report-settings");
+
+  if (tab) tab.hidden = true;
+  if (section) section.hidden = true;
+
+  isBusinessOwner = false;
+
+  if (!currentUser || !currentBusinessId) return;
+
+  try {
+    const { data: membership, error: membershipError } =
+      await supabaseClient
+        .from("business_members")
+        .select("role")
+        .eq("business_id", currentBusinessId)
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+    if (membershipError) throw membershipError;
+
+    isBusinessOwner = membership?.role === "owner";
+
+    if (!isBusinessOwner) return;
+
+    if (tab) tab.hidden = false;
+
+    const { data, error } = await supabaseClient
+      .from("report_delivery_settings")
+      .select("channel,recipient_phone,recipient_email,enabled")
+      .eq("business_id", currentBusinessId)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (data) {
+      $("reportChannel").value = data.channel || "whatsapp";
+      $("reportPhone").value = data.recipient_phone || "";
+      $("reportEmail").value = data.recipient_email || "";
+      $("reportAutoEnabled").checked = Boolean(data.enabled);
+    } else {
+      $("reportChannel").value = "whatsapp";
+      $("reportPhone").value = "";
+      $("reportEmail").value = "";
+      $("reportAutoEnabled").checked = false;
+    }
+
+    updateReportChannelFields();
+
+  } catch (error) {
+    console.error("Chargement des paramètres de rapports :", error);
+    setMessage(
+      "reportSettingsMessage",
+      "Impossible de charger les paramètres : " + error.message,
+      true
+    );
+  }
+}
+
+async function saveReportSettings(event) {
+  event.preventDefault();
+
+  if (!isBusinessOwner) {
+    setMessage(
+      "reportSettingsMessage",
+      "Seul le propriétaire peut modifier ces paramètres.",
+      true
+    );
+    return;
+  }
+
+  const channel = $("reportChannel").value;
+  const phone = $("reportPhone").value.trim();
+  const email = $("reportEmail").value.trim();
+  const enabled = $("reportAutoEnabled").checked;
+
+  if (!["whatsapp", "email"].includes(channel)) {
+    setMessage("reportSettingsMessage", "Mode de transmission invalide.", true);
+    return;
+  }
+
+  if (channel === "whatsapp" && !phone) {
+    setMessage("reportSettingsMessage", "Entre le numéro WhatsApp du destinataire.", true);
+    return;
+  }
+
+  if (channel === "email" && !email) {
+    setMessage("reportSettingsMessage", "Entre l'adresse email du destinataire.", true);
+    return;
+  }
+
+  if (channel === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    setMessage("reportSettingsMessage", "L'adresse email n'est pas valide.", true);
+    return;
+  }
+
+  const button = $("saveReportSettings");
+  if (button) button.disabled = true;
+
+  setMessage("reportSettingsMessage", "Enregistrement en cours...");
+
+  try {
+    const settings = {
+      business_id: currentBusinessId,
+      channel,
+      recipient_phone: channel === "whatsapp" ? phone : null,
+      recipient_email: channel === "email" ? email : null,
+      enabled,
+      updated_by: currentUser.id,
+      updated_at: new Date().toISOString()
+    };
+
+    const { error } = await supabaseClient
+      .from("report_delivery_settings")
+      .upsert(settings, { onConflict: "business_id" });
+
+    if (error) throw error;
+
+    setMessage(
+      "reportSettingsMessage",
+      "Paramètres enregistrés avec succès."
+    );
+
+  } catch (error) {
+    console.error("Enregistrement des paramètres :", error);
+    setMessage(
+      "reportSettingsMessage",
+      "Enregistrement impossible : " + error.message,
+      true
+    );
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
 
 /* APPLICATION */
 
@@ -1295,6 +1463,7 @@ async function init() {
     setupNavigation();
     setupLanguage();
     setupCashAndReports();
+    setupReportSettings();
 
     $("signupForm")?.addEventListener("submit", signup);
     $("loginForm")?.addEventListener("submit", login);
