@@ -1075,6 +1075,7 @@ function setupLanguage() {
 
 /* SAMA BUSINESS - RACCORDEMENT CAISSE ET RAPPORTS */
 
+
 async function refreshCashInterface() {
   const features = window.SamaFeatures;
   if (!features) return;
@@ -1089,11 +1090,15 @@ async function refreshCashInterface() {
     const register = await features.refreshRegister();
 
     if (!register) {
-      if (status) status.textContent = "Aucune caisse ouverte aujourd'hui.";
+      if (status) {
+        status.textContent = "Aucune caisse ouverte aujourd'hui.";
+      }
+
       if (openForm) openForm.hidden = false;
       if (closeForm) closeForm.hidden = true;
       if (expected) expected.textContent = "—";
       if (difference) difference.textContent = "—";
+
       return;
     }
 
@@ -1101,23 +1106,49 @@ async function refreshCashInterface() {
       if (status) {
         status.textContent =
           "Caisse ouverte. Fond initial : " +
-   if (expected) {
-      expected.textContent = features.money(register.expected_amount);
-}
           features.money(register.opening_amount);
       }
+
       if (openForm) openForm.hidden = true;
       if (closeForm) closeForm.hidden = false;
+
+      if (expected) {
+        expected.textContent =
+          features.money(register.expected_amount);
+      }
+
+      if (difference) {
+        difference.textContent = "En attente de clôture";
+      }
+
     } else {
-      if (status) status.textContent = "Caisse clôturée pour aujourd'hui.";
+      if (status) {
+        status.textContent = "Caisse clôturée pour aujourd'hui.";
+      }
+
       if (openForm) openForm.hidden = true;
       if (closeForm) closeForm.hidden = true;
-      if (expected) expected.textContent = features.money(register.expected_amount);
-      if (difference) difference.textContent = features.money(register.difference);
+
+      if (expected) {
+        expected.textContent =
+          features.money(register.expected_amount);
+      }
+
+      if (difference) {
+        difference.textContent =
+          features.money(register.difference);
+      }
     }
+
   } catch (error) {
-    if (status) status.textContent = error.message;
+    console.error("Erreur d'actualisation de la caisse :", error);
+
+    if (status) {
+      status.textContent = error.message;
+    }
   }
+}
+
 }
 
 function setupCashAndReports() {
