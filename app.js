@@ -1206,6 +1206,10 @@ async function init() {
 
     setupNavigation();
     setupLanguage();
+    setupCashAndReports();
+     await loadUserBusiness();
+     await refreshCashInterface();
+     await window.SamaFeatures.loadReports();
 
     $("signupForm")?.addEventListener("submit", signup);
     $("loginForm")?.addEventListener("submit", login);
