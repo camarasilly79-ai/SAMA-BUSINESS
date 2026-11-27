@@ -215,29 +215,38 @@ async function syncSalesFromCloud() {
   });
 }
 
+
 async function syncExpensesFromCloud() {
   const { data, error } = await supabaseClient
     .from("expenses")
-    .select("id,name,amount,category,occurred_at")
+    .select("id,name,amount,category,payment_method,occurred_at")
     .eq("business_id", currentBusinessId)
     .order("occurred_at", { ascending: false });
+
   if (error) throw error;
+
   const expenses = (data || []).map((item) => ({
     id: item.id,
     name: item.name,
     amount: Number(item.amount || 0),
     category: item.category || "",
+    payment: item.payment_method || "cash",
     date: item.occurred_at
   }));
+
   await new Promise((resolve, reject) => {
     const tx = db.transaction("expenses", "readwrite");
     const store = tx.objectStore("expenses");
+
     store.clear();
+
     expenses.forEach((item) => store.put(item));
+
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
 }
+
 
 function dayRecords(records) {
   const today = new Date().toDateString();
@@ -848,33 +857,77 @@ async function addSale(event) {
 }
 /* AJOUT DÉPENSE */
 
+
 async function addExpense(event) {
   event.preventDefault();
+
   const name = $("expenseName")?.value.trim();
   const amount = Number($("expenseAmount")?.value);
-  if (!name || !Number.isFinite(amount) || amount <= 0 || !currentBusinessId) {
-    setMessage("expenseMessage", "Entre un motif et un montant valide.", true);
+  const payment = $("expensePayment")?.value || "cash";
+
+  const allowedPayments = [
+    "cash",
+    "wave",
+    "orange_money",
+    "other"
+  ];
+
+  if (
+    !name ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !currentBusinessId ||
+    !allowedPayments.includes(payment)
+  ) {
+    setMessage(
+      "expenseMessage",
+      "Vérifie les informations de la dépense.",
+      true
+    );
     return;
   }
+
   const expense = {
     id: uuid(),
     business_id: currentBusinessId,
     name,
     amount: Math.round(amount),
     category: null,
+    payment_method: payment,
     occurred_at: new Date().toISOString()
   };
-  const { error } = await supabaseClient.from("expenses").insert(expense);
+
+  const { error } = await supabaseClient
+    .from("expenses")
+    .insert(expense);
+
   if (error) {
-    setMessage("expenseMessage", "Erreur d'enregistrement : " + error.message, true);
+    setMessage(
+      "expenseMessage",
+      "Erreur d'enregistrement : " + error.message,
+      true
+    );
     return;
   }
+
   await put("expenses", {
-    id: expense.id, name, amount: expense.amount, category: "", date: expense.occurred_at
+    id: expense.id,
+    name,
+    amount: expense.amount,
+    category: "",
+    payment,
+    date: expense.occurred_at
   });
+
   $("expenseForm").reset();
-  setMessage("expenseMessage", "Dépense enregistrée et synchronisée.");
+
+  setMessage(
+    "expenseMessage",
+    "Dépense enregistrée et synchronisée."
+  );
+
   await render();
+  await refreshCashInterface();
 }
 
 /* NAVIGATION */
