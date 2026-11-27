@@ -844,6 +844,7 @@ async function addSale(event) {
   setMessage("saleMessage", "Vente enregistrée et synchronisée avec succès.");
 
   await render();
+  await refreshCashInterface();
 }
 /* AJOUT DÉPENSE */
 
@@ -1100,6 +1101,9 @@ async function refreshCashInterface() {
       if (status) {
         status.textContent =
           "Caisse ouverte. Fond initial : " +
+   if (expected) {
+      expected.textContent = features.money(register.expected_amount);
+}
           features.money(register.opening_amount);
       }
       if (openForm) openForm.hidden = true;
