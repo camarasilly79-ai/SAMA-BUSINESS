@@ -687,7 +687,8 @@ async function startApplication() {
     alert("Erreur de synchronisation des dépenses : " + error.message);
   }
 
-  await render();
+    await render();
+  await loadReportSettings();
 }
 async function logout() {
   const { error } = await supabaseClient.auth.signOut();
