@@ -521,12 +521,11 @@ function updateReportChannelFields() {
   }
 }
 
+
 async function loadReportSettings() {
   const tab = $("reportSettingsTab");
-  const section = $("view-report-settings");
 
   if (tab) tab.hidden = true;
-  if (section) section.hidden = true;
 
   isBusinessOwner = false;
 
@@ -573,6 +572,7 @@ async function loadReportSettings() {
 
   } catch (error) {
     console.error("Chargement des paramètres de rapports :", error);
+
     setMessage(
       "reportSettingsMessage",
       "Impossible de charger les paramètres : " + error.message,
