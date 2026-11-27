@@ -1,4 +1,5 @@
 
+
 /* SAMA BUSINESS V1 - MODULE CAISSE ET RAPPORTS */
 
 window.SamaFeatures = window.SamaFeatures || {};
@@ -7,6 +8,20 @@ window.SamaFeatures = window.SamaFeatures || {};
   "use strict";
 
   const $f = (id) => document.getElementById(id);
+
+  const PAYMENT_METHODS = [
+    "cash",
+    "wave",
+    "orange_money",
+    "other"
+  ];
+
+  const PAYMENT_LABELS = {
+    cash: "Espèces",
+    wave: "Wave",
+    orange_money: "Orange Money",
+    other: "Autres moyens"
+  };
 
   function money(value) {
     return new Intl.NumberFormat("fr-FR")
@@ -22,10 +37,10 @@ window.SamaFeatures = window.SamaFeatures || {};
     }).format(new Date());
   }
 
-  function dateBoundaries() {
-    const date = businessDate();
+  function dateBoundaries(date = businessDate()) {
     const start = new Date(date + "T00:00:00Z");
     const end = new Date(start);
+
     end.setUTCDate(end.getUTCDate() + 1);
 
     return {
@@ -73,12 +88,34 @@ window.SamaFeatures = window.SamaFeatures || {};
     return data || [];
   }
 
-  async function getCashTotals() {
+  function emptyPaymentTotals() {
+    return {
+      cash: 0,
+      wave: 0,
+      orange_money: 0,
+      other: 0
+    };
+  }
+
+  function addPaymentAmount(totals, method, amount) {
+    const key = PAYMENT_METHODS.includes(method)
+      ? method
+      : "other";
+
+    totals[key] += Number(amount || 0);
+  }
+
+  function paymentTotal(totals) {
+    return Object.values(totals)
+      .reduce((sum, value) => sum + Number(value || 0), 0);
+  }
+
+  async function getDailyPaymentTotals(date = businessDate()) {
     if (!currentBusinessId) {
       throw new Error("Entreprise non identifiée.");
     }
 
-    const { start, end } = dateBoundaries();
+    const { start, end } = dateBoundaries(date);
 
     const [salesResult, expensesResult] = await Promise.all([
       supabaseClient
@@ -100,17 +137,45 @@ window.SamaFeatures = window.SamaFeatures || {};
     if (salesResult.error) throw salesResult.error;
     if (expensesResult.error) throw expensesResult.error;
 
-    const salesCash = (salesResult.data || [])
-      .filter(item => item.payment_method === "cash")
-      .reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
+    const sales = emptyPaymentTotals();
+    const expenses = emptyPaymentTotals();
 
-    const expensesCash = (expensesResult.data || [])
-      .filter(item => item.payment_method === "cash")
-      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    (salesResult.data || []).forEach(item => {
+      addPaymentAmount(
+        sales,
+        item.payment_method,
+        item.total_amount
+      );
+    });
+
+    (expensesResult.data || []).forEach(item => {
+      addPaymentAmount(
+        expenses,
+        item.payment_method,
+        item.amount
+      );
+    });
 
     return {
-      salesCash,
-      expensesCash
+      sales,
+      expenses,
+      salesTotal: paymentTotal(sales),
+      expensesTotal: paymentTotal(expenses),
+      salesCash: sales.cash,
+      expensesCash: expenses.cash
+    };
+  }
+
+  async function getCashTotals() {
+    const totals = await getDailyPaymentTotals();
+
+    return {
+      salesCash: totals.salesCash,
+      expensesCash: totals.expensesCash,
+      sales: totals.sales,
+      expenses: totals.expenses,
+      salesTotal: totals.salesTotal,
+      expensesTotal: totals.expensesTotal
     };
   }
 
@@ -196,6 +261,21 @@ window.SamaFeatures = window.SamaFeatures || {};
     });
   }
 
+  function renderPaymentDetails(title, totals) {
+    return `
+      <div class="report-payment-details">
+        <strong>${title}</strong>
+        ${PAYMENT_METHODS.map(method => `
+          <p>
+            ${PAYMENT_LABELS[method]} :
+            ${money(totals[method] || 0)}
+          </p>
+        `).join("")}
+        <p><strong>Total : ${money(paymentTotal(totals))}</strong></p>
+      </div>
+    `;
+  }
+
   function renderReports(reports) {
     const container = $f("reportsList");
     if (!container) return;
@@ -208,17 +288,40 @@ window.SamaFeatures = window.SamaFeatures || {};
 
     container.innerHTML = reports.map(function (report) {
       const date = escapeHTML(report.business_date);
-      const sales = money(report.sales_total);
-      const expenses = money(report.expenses_total);
-      const profit = money(report.net_profit);
+
+      const sales = report.paymentTotals
+        ? report.paymentTotals.salesTotal
+        : Number(report.sales_total || 0);
+
+      const expenses = report.paymentTotals
+        ? report.paymentTotals.expensesTotal
+        : Number(report.expenses_total || 0);
+
+      const profit = Number(report.net_profit || 0);
       const difference = Number(report.cash_difference || 0);
+
+      const paymentDetails = report.paymentTotals
+        ? `
+          ${renderPaymentDetails(
+            "Détail des ventes",
+            report.paymentTotals.sales
+          )}
+          ${renderPaymentDetails(
+            "Détail des dépenses",
+            report.paymentTotals.expenses
+          )}
+        `
+        : "";
 
       return `
         <div class="record">
           <strong>Journée du ${date}</strong>
-          <p>Ventes : ${sales}</p>
-          <p>Dépenses : ${expenses}</p>
-          <p>Bénéfice net estimé : ${profit}</p>
+
+          ${paymentDetails}
+
+          <p>Chiffre d'affaires total : ${money(sales)}</p>
+          <p>Total des dépenses : ${money(expenses)}</p>
+          <p>Bénéfice net estimé : ${money(profit)}</p>
           <p>Écart de caisse : ${money(difference)}</p>
         </div>
       `;
@@ -235,7 +338,30 @@ window.SamaFeatures = window.SamaFeatures || {};
 
       const reports = await getDailyReports();
 
-      renderReports(reports);
+      const enrichedReports = await Promise.all(
+        reports.map(async function (report) {
+          try {
+            const paymentTotals = await getDailyPaymentTotals(
+              report.business_date
+            );
+
+            return {
+              ...report,
+              paymentTotals
+            };
+          } catch (error) {
+            console.error(
+              "Erreur de détail du rapport :",
+              report.business_date,
+              error
+            );
+
+            return report;
+          }
+        })
+      );
+
+      renderReports(enrichedReports);
 
       if (message) message.textContent = "";
     } catch (error) {
@@ -251,6 +377,7 @@ window.SamaFeatures = window.SamaFeatures || {};
   app.getTodayRegister = getTodayRegister;
   app.getDailyReports = getDailyReports;
   app.getCashTotals = getCashTotals;
+  app.getDailyPaymentTotals = getDailyPaymentTotals;
   app.openRegister = openRegister;
   app.closeRegister = closeRegister;
   app.refreshRegister = refreshRegister;
@@ -258,4 +385,3 @@ window.SamaFeatures = window.SamaFeatures || {};
   app.loadReports = loadReports;
 
 })(window.SamaFeatures);
-
