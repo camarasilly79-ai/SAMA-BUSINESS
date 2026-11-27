@@ -109,7 +109,28 @@ create table if not exists public.expenses (
  amount bigint not null check (amount > 0),
  category text,
  occurred_at timestamptz not null,
- created_at timestamptz not null default now()
+ created_at timestamptz not null default now(),
+ payment_method text not null default 'cash'
+   check (payment_method in ('cash','wave','orange_money','other'))
+);
+
+-- Ajoute la colonne si la table existe déjà.
+alter table public.expenses
+add column if not exists payment_method text not null default 'cash';
+
+-- Sécurise les valeurs de paiement.
+do $$
+begin
+ if not exists (
+   select 1 from pg_constraint
+   where conname = 'expenses_payment_method_check'
+     and conrelid = 'public.expenses'::regclass
+ ) then
+   alter table public.expenses
+   add constraint expenses_payment_method_check
+   check (payment_method in ('cash','wave','orange_money','other'));
+ end if;
+end $$;
 );
 
 create table if not exists public.sync_operations (
@@ -132,6 +153,120 @@ create table if not exists public.subscriptions (
  created_at timestamptz not null default now()
 );
 
+create or replace function public.create_business(
+ p_business_name text,
+ p_full_name text default ''
+)
+returns uuid
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_business_id uuid;
+begin
+  if v_uid is null then
+    raise exception 'Authentification requise';
+  end if;
+
+  if nullif(pg_catalog.btrim(p_business_name), '') is null then
+    raise exception 'Nom du commerce obligatoire';
+  end if;
+
+  insert into public.profiles (id, full_name)
+  values (v_uid, coalesce(p_full_name, ''))
+  on conflict (id) do update
+    set full_name = case
+      when pg_catalog.btrim(coalesce(excluded.full_name, '')) <> ''
+      then excluded.full_name
+      else profiles.full_name
+    end;
+
+  insert into public.businesses (name, created_by)
+  values (pg_catalog.btrim(p_business_name), v_uid)
+  returning id into v_business_id;
+
+  insert into public.business_members (business_id, user_id, role)
+  values (v_business_id, v_uid, 'owner');
+
+  insert into public.subscriptions (business_id, plan, status)
+  values (v_business_id, 'starter', 'trial');
+
+  return v_business_id;
+end;
+$function$;
+
+-- ==========================================
+-- SAMA BUSINESS V1 : CAISSE ET RAPPORTS
+-- ==========================================
+
+create table if not exists public.cash_registers (
+ id uuid primary key default gen_random_uuid(),
+ business_id uuid not null references public.businesses(id) on delete cascade,
+ business_date date not null,
+ opening_amount bigint not null check (opening_amount >= 0),
+ opened_at timestamptz not null default now(),
+ opened_by uuid not null references auth.users(id),
+ closing_amount bigint,
+ expected_amount bigint,
+ difference bigint,
+ sales_cash_total bigint not null default 0,
+ expenses_cash_total bigint not null default 0,
+ status text not null default 'open'
+   check (status in ('open','closed')),
+ closed_at timestamptz,
+ closed_by uuid references auth.users(id),
+ created_at timestamptz not null default now()
+);
+
+create unique index if not exists cash_registers_business_day_unique
+on public.cash_registers(business_id,business_date);
+
+create table if not exists public.daily_reports (
+ id uuid primary key default gen_random_uuid(),
+ business_id uuid not null references public.businesses(id) on delete cascade,
+ business_date date not null,
+ register_id uuid not null unique references public.cash_registers(id),
+ sales_count integer not null default 0,
+ sales_total bigint not null default 0,
+ expenses_total bigint not null default 0,
+ cost_of_goods bigint not null default 0,
+ gross_profit bigint not null default 0,
+ net_profit bigint not null default 0,
+ payment_totals jsonb not null default '{}'::jsonb,
+ expense_payment_totals jsonb not null default '{}'::jsonb,
+ top_products jsonb not null default '[]'::jsonb,
+ cash_expected bigint not null default 0,
+ cash_counted bigint not null default 0,
+ cash_difference bigint not null default 0,
+ snapshot jsonb not null default '{}'::jsonb,
+ created_at timestamptz not null default now(),
+ created_by uuid not null references auth.users(id)
+);
+
+create unique index if not exists daily_reports_business_day_unique
+on public.daily_reports(business_id,business_date);
+
+-- Sécurité des deux nouvelles tables.
+alter table public.cash_registers enable row level security;
+alter table public.daily_reports enable row level security;
+
+drop policy if exists "Business members can read cash registers"
+on public.cash_registers;
+
+create policy "Business members can read cash registers"
+on public.cash_registers
+for select to authenticated
+using (public.is_business_member(business_id));
+
+drop policy if exists "Business members can read daily reports"
+on public.daily_reports;
+
+create policy "Business members can read daily reports"
+on public.daily_reports
+for select to authenticated
+using (public.is_business_member(business_id));
 -- Security helper: membership is checked server-side for every tenant-owned row.
 create or replace function public.is_business_member(target_business uuid)
 returns boolean language sql stable security definer
@@ -190,6 +325,8 @@ create policy "members manage sync operations" on public.sync_operations
 for all using (public.is_business_member(business_id)) with check (public.is_business_member(business_id));
 create policy "members read subscriptions" on public.subscriptions
 for select using (public.is_business_member(business_id));
+
+
 
 -- IMPORTANT: This is a starter schema, not a complete production authorization model.
 -- Add role-based write restrictions, audited RPCs for atomic sales/stock changes,
