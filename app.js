@@ -1554,7 +1554,106 @@ async function saveNewPassword(event) {
 }
 /* DÉMARRAGE */
 
+function showForgotPassword() {
+  $("signupForm").hidden = true;
+  $("loginForm").hidden = true;
+  $("forgotPasswordForm").hidden = false;
+  $("resetPasswordForm").hidden = true;
 
+  if ($("authSwitch")) $("authSwitch").hidden = true;
+
+  const loginEmail = $("loginEmail");
+  if (loginEmail?.value) {
+    $("forgotEmail").value = loginEmail.value;
+  }
+}
+
+function showResetPassword() {
+  showAuth();
+
+  $("signupForm").hidden = true;
+  $("loginForm").hidden = true;
+  $("forgotPasswordForm").hidden = true;
+  $("resetPasswordForm").hidden = false;
+
+  if ($("authSwitch")) $("authSwitch").hidden = true;
+}
+
+async function sendPasswordReset(event) {
+  event.preventDefault();
+
+  const email = $("forgotEmail").value.trim();
+  const message = $("forgotPasswordMessage");
+  const button = $("forgotPasswordSubmit");
+
+  message.textContent = "";
+  button.disabled = true;
+
+  try {
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + window.location.pathname
+    });
+
+    if (error) throw error;
+
+    message.textContent =
+      "Lien envoyé si cette adresse correspond à un compte. Vérifie tes e-mails et tes courriers indésirables.";
+  } catch (error) {
+    message.textContent = error.message || "Impossible d'envoyer le lien.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveNewPassword(event) {
+  event.preventDefault();
+
+  const password = $("newPassword").value;
+  const confirmation = $("confirmNewPassword").value;
+  const message = $("resetPasswordMessage");
+  const button = $("resetPasswordSubmit");
+
+  message.textContent = "";
+
+  if (password.length < 8) {
+    message.textContent = "Le mot de passe doit contenir au moins 8 caractères.";
+    return;
+  }
+
+  if (password !== confirmation) {
+    message.textContent = "Les deux mots de passe ne correspondent pas.";
+    return;
+  }
+
+  button.disabled = true;
+
+  try {
+    const { error } = await supabaseClient.auth.updateUser({
+      password: password
+    });
+
+    if (error) throw error;
+
+    passwordRecoveryMode = false;
+
+    $("newPassword").value = "";
+    $("confirmNewPassword").value = "";
+
+    $("resetPasswordForm").hidden = true;
+    $("loginForm").hidden = false;
+
+    if ($("authSwitch")) $("authSwitch").hidden = false;
+
+    $("loginMessage").textContent =
+      "Mot de passe modifié avec succès. Tu peux maintenant te connecter.";
+
+  } catch (error) {
+    message.textContent =
+      error.message || "Impossible de modifier le mot de passe.";
+  } finally {
+    button.disabled = false;
+  }
+}
 
 async function init() {
   try {
@@ -1580,18 +1679,6 @@ async function init() {
 
       if (editId) editProduct(editId);
       if (deleteId) deleteProduct($("forgotPasswordButton")?.addEventListener("click", showForgotPassword);
-
-  $("forgotPasswordButton")?.addEventListener("click", showForgotPassword);
-  $("forgotPasswordForm")?.addEventListener("submit", sendPasswordReset);
-  $("resetPasswordForm")?.addEventListener("submit", saveNewPassword);
-
-  $("backToLogin")?.addEventListener("click", () => {
-    $("forgotPasswordForm").hidden = true;
-    $("resetPasswordForm").hidden = true;
-    $("signupForm").hidden = true;
-    $("loginForm").hidden = false;
-
-  if ($("authSwitch")) $("authSwitch").hidden = false;
 });
 
     $("saleForm")?.addEventListener("submit", addSale);
