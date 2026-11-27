@@ -1668,6 +1668,20 @@ async function init() {
 
     $("signupForm")?.addEventListener("submit", signup);
     $("loginForm")?.addEventListener("submit", login);
+    $("forgotPasswordButton")?.addEventListener("click", showForgotPassword);
+
+$("forgotPasswordForm")?.addEventListener("submit", sendPasswordReset);
+
+$("resetPasswordForm")?.addEventListener("submit", saveNewPassword);
+
+$("backToLogin")?.addEventListener("click", () => {
+  $("forgotPasswordForm").hidden = true;
+  $("resetPasswordForm").hidden = true;
+  $("signupForm").hidden = true;
+  $("loginForm").hidden = false;
+
+  if ($("authSwitch")) $("authSwitch").hidden = false;
+});
     $("authSwitch")?.addEventListener("click", switchAuthMode);
     $("logoutButton")?.addEventListener("click", logout);
 
