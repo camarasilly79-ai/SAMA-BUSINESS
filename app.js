@@ -1072,6 +1072,130 @@ function setupLanguage() {
 }
 
 
+/* SAMA BUSINESS - RACCORDEMENT CAISSE ET RAPPORTS */
+
+async function refreshCashInterface() {
+  const features = window.SamaFeatures;
+  if (!features) return;
+
+  const status = $("cashStatus");
+  const openForm = $("openCashForm");
+  const closeForm = $("closeCashForm");
+  const expected = $("expectedCash");
+  const difference = $("cashDifference");
+
+  try {
+    const register = await features.refreshRegister();
+
+    if (!register) {
+      if (status) status.textContent = "Aucune caisse ouverte aujourd'hui.";
+      if (openForm) openForm.hidden = false;
+      if (closeForm) closeForm.hidden = true;
+      if (expected) expected.textContent = "—";
+      if (difference) difference.textContent = "—";
+      return;
+    }
+
+    if (register.status === "open") {
+      if (status) {
+        status.textContent =
+          "Caisse ouverte. Fond initial : " +
+          features.money(register.opening_amount);
+      }
+      if (openForm) openForm.hidden = true;
+      if (closeForm) closeForm.hidden = false;
+    } else {
+      if (status) status.textContent = "Caisse clôturée pour aujourd'hui.";
+      if (openForm) openForm.hidden = true;
+      if (closeForm) closeForm.hidden = true;
+      if (expected) expected.textContent = features.money(register.expected_amount);
+      if (difference) difference.textContent = features.money(register.difference);
+    }
+  } catch (error) {
+    if (status) status.textContent = error.message;
+  }
+}
+
+function setupCashAndReports() {
+  const features = window.SamaFeatures;
+  if (!features) return;
+
+  $("openCashForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const button = event.submitter;
+    const message = $("cashMessage");
+
+    try {
+      if (button) button.disabled = true;
+
+      await features.openRegister($("openingAmount").value);
+
+      $("openingAmount").value = "";
+      if (message) message.textContent = "Caisse ouverte avec succès.";
+
+      await refreshCashInterface();
+    } catch (error) {
+      if (message) message.textContent = error.message;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+
+  $("closeCashForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const button = event.submitter;
+    const message = $("cashMessage");
+
+    try {
+      if (button) button.disabled = true;
+
+      const register = await features.refreshRegister();
+
+      if (!register || register.status !== "open") {
+        throw new Error("Aucune caisse ouverte à clôturer.");
+      }
+
+      const report = await features.closeRegister(
+        register.id,
+        $("countedAmount").value
+      );
+
+      $("countedAmount").value = "";
+
+      if ($("expectedCash")) {
+        $("expectedCash").textContent =
+          features.money(report.cash_expected);
+      }
+
+      if ($("cashDifference")) {
+        $("cashDifference").textContent =
+          features.money(report.cash_difference);
+      }
+
+      if (message) {
+        message.textContent = "Caisse clôturée. Rapport journalier enregistré.";
+      }
+
+      await refreshCashInterface();
+      await features.loadReports();
+    } catch (error) {
+      if (message) message.textContent = error.message;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+
+  document.querySelectorAll('[data-view="reports"]').forEach((button) => {
+    button.addEventListener("click", () => features.loadReports());
+  });
+
+  document.querySelectorAll('[data-view="cash"]').forEach((button) => {
+    button.addEventListener("click", refreshCashInterface);
+  });
+}
+
 /* DÉMARRAGE */
 
 async function init() {
