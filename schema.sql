@@ -197,6 +197,48 @@ begin
 end;
 $function$;
 
+create or replace function app_private.open_cash_register_impl(
+ p_business_id uuid,
+ p_opening_amount bigint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_date date := (now() at time zone 'Africa/Dakar')::date;
+  v_register public.cash_registers%rowtype;
+begin
+  if v_user_id is null then
+    raise exception 'Connexion requise.';
+  end if;
+
+  if p_business_id is null or p_opening_amount is null or p_opening_amount < 0 then
+    raise exception 'Montant initial invalide.';
+  end if;
+
+  if not public.is_business_member(p_business_id) then
+    raise exception 'Accès refusé à cette entreprise.';
+  end if;
+
+  insert into public.cash_registers (
+    business_id, business_date, opening_amount, opened_by
+  )
+  values (
+    p_business_id, v_date, p_opening_amount, v_user_id
+  )
+  returning * into v_register;
+
+  return to_jsonb(v_register);
+
+exception
+  when unique_violation then
+    raise exception 'La caisse de cette journée est déjà ouverte ou clôturée.';
+end;
+$function$;
+
 -- ==========================================
 -- SAMA BUSINESS V1 : CAISSE ET RAPPORTS
 -- ==========================================
