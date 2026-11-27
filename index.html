@@ -203,7 +203,9 @@
       <button class="tab" data-view="cash">Caisse</button>
       
       <button class="tab" data-view="reports">Rapports</button>
-      
+      <button class="tab" data-view="report-settings" id="reportSettingsTab" hidden>
+  Paramètres des rapports
+</button>
     </nav>
 
     <section id="view-dashboard" class="view">
@@ -376,7 +378,65 @@
     <div id="reportsList"></div>
   </div>
 </section>
+<!-- PARAMÈTRES DE TRANSMISSION DES RAPPORTS -->
+<section id="view-report-settings" class="view hidden">
+  <div class="panel">
+    <h2>Transmission automatique des rapports</h2>
+    <p class="muted">
+      Configure le destinataire et le mode de transmission des rapports
+      après chaque fermeture de caisse.
+    </p>
 
+    <form id="reportSettingsForm" class="form">
+
+      <label for="reportChannel">Mode de transmission</label>
+      <select id="reportChannel" required>
+        <option value="whatsapp">WhatsApp</option>
+        <option value="email">Email</option>
+      </select>
+
+      <div id="reportPhoneGroup">
+        <label for="reportPhone">Numéro WhatsApp du destinataire</label>
+        <input
+          id="reportPhone"
+          type="tel"
+          maxlength="25"
+          placeholder="Ex. +221771234567"
+        >
+      </div>
+
+      <div id="reportEmailGroup" hidden>
+        <label for="reportEmail">Adresse email du destinataire</label>
+        <input
+          id="reportEmail"
+          type="email"
+          maxlength="254"
+          placeholder="Ex. responsable@entreprise.com"
+        >
+      </div>
+
+      <label class="checkbox-label">
+        <input type="checkbox" id="reportAutoEnabled">
+        Activer l'envoi automatique après chaque fermeture de caisse
+      </label>
+
+      <button type="submit" class="button primary" id="saveReportSettings">
+        Enregistrer les paramètres
+      </button>
+
+      <p id="reportSettingsMessage" class="message" aria-live="polite"></p>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h3>Informations</h3>
+    <p class="muted">
+      Seul le propriétaire du commerce peut modifier ces paramètres.
+      Les employés peuvent continuer à fermer la caisse et consulter les rapports.
+    </p>
+  </div>
+</section>
+  
   </main>
 
   <footer>SAMA BUSINESS · FCFA</footer>
