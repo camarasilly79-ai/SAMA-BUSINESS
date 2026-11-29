@@ -1,6 +1,10 @@
 
 
-/* SAMA BUSINESS V1 - MODULE CAISSE ET RAPPORTS */
+
+/* ============================================================
+   SAMA BUSINESS V1
+   MODULE CAISSE ET RAPPORTS PROFESSIONNELS
+   ============================================================ */
 
 window.SamaFeatures = window.SamaFeatures || {};
 
@@ -47,6 +51,16 @@ window.SamaFeatures = window.SamaFeatures || {};
       start: start.toISOString(),
       end: end.toISOString()
     };
+  }
+
+  function formatReportDate(date) {
+    if (!date) return "Date non renseignée";
+
+    const parts = String(date).split("-");
+
+    if (parts.length !== 3) return escapeHTML(date);
+
+    return parts[2] + "/" + parts[1] + "/" + parts[0];
   }
 
   async function getTodayRegister() {
@@ -279,37 +293,53 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   function renderPaymentDetails(title, totals) {
+    totals = totals || emptyPaymentTotals();
+
     return `
-      <div class="report-payment-details">
-        <strong>${title}</strong>
+      <div class="sb-report-section">
+        <h4>${escapeHTML(title)}</h4>
 
         ${PAYMENT_METHODS.map(method => `
-          <p>
-            ${PAYMENT_LABELS[method]} :
-            ${money(totals[method] || 0)}
-          </p>
+          <div class="sb-report-line">
+            <span>${PAYMENT_LABELS[method]}</span>
+            <strong>${money(totals[method] || 0)}</strong>
+          </div>
         `).join("")}
 
-        <p>
-          <strong>Total : ${money(paymentTotal(totals))}</strong>
-        </p>
+        <div class="sb-report-total">
+          <span>Total</span>
+          <strong>${money(paymentTotal(totals))}</strong>
+        </div>
       </div>
     `;
   }
 
   function renderElectronicDetails(title, totals) {
+    totals = totals || emptyPaymentTotals();
+
     return `
-      <div class="report-payment-details">
-        <strong>${title}</strong>
+      <div class="sb-report-section">
+        <h4>${escapeHTML(title)}</h4>
 
-        <p>Wave : ${money(totals.wave)}</p>
-        <p>Orange Money : ${money(totals.orange_money)}</p>
-        <p>Autres : ${money(totals.other)}</p>
+        <div class="sb-report-line">
+          <span>Wave</span>
+          <strong>${money(totals.wave)}</strong>
+        </div>
 
-        <p>
-          <strong>Total électronique :
-          ${money(electronicTotal(totals))}</strong>
-        </p>
+        <div class="sb-report-line">
+          <span>Orange Money</span>
+          <strong>${money(totals.orange_money)}</strong>
+        </div>
+
+        <div class="sb-report-line">
+          <span>Autres moyens</span>
+          <strong>${money(totals.other)}</strong>
+        </div>
+
+        <div class="sb-report-total">
+          <span>Total électronique</span>
+          <strong>${money(electronicTotal(totals))}</strong>
+        </div>
       </div>
     `;
   }
@@ -321,7 +351,8 @@ window.SamaFeatures = window.SamaFeatures || {};
     const salesCash = Number(payments.salesCash || 0);
     const expensesCash = Number(payments.expensesCash || 0);
 
-    const calculatedExpected = opening + salesCash - expensesCash;
+    const calculatedExpected =
+      opening + salesCash - expensesCash;
 
     const expected = register.expected_amount != null
       ? Number(register.expected_amount)
@@ -337,57 +368,155 @@ window.SamaFeatures = window.SamaFeatures || {};
       register.closing_amount ?? report.cash_counted;
 
     return `
-      <div class="report-payment-details">
-        <strong>Situation de la caisse en espèces</strong>
+      <div class="sb-report-section">
+        <h4>Contrôle de la caisse</h4>
 
-        <p>Fond initial : ${money(opening)}</p>
-        <p>Ventes en espèces : ${money(salesCash)}</p>
-        <p>Dépenses en espèces : ${money(expensesCash)}</p>
+        <div class="sb-report-line">
+          <span>Fond initial</span>
+          <strong>${money(opening)}</strong>
+        </div>
 
-        <p>
-          <strong>Solde théorique disponible :
-          ${money(expected)}</strong>
-        </p>
+        <div class="sb-report-line">
+          <span>Ventes en espèces</span>
+          <strong>${money(salesCash)}</strong>
+        </div>
+
+        <div class="sb-report-line">
+          <span>Dépenses en espèces</span>
+          <strong>${money(expensesCash)}</strong>
+        </div>
+
+        <div class="sb-report-total">
+          <span>Solde théorique</span>
+          <strong>${money(expected)}</strong>
+        </div>
 
         ${counted != null ? `
-          <p>Montant réellement compté : ${money(counted)}</p>
+          <div class="sb-report-line">
+            <span>Montant réellement compté</span>
+            <strong>${money(counted)}</strong>
+          </div>
         ` : ""}
 
-        <p>Écart de caisse : ${money(difference)}</p>
+        <div class="sb-report-line">
+          <span>Écart de caisse</span>
+          <strong>${money(difference)}</strong>
+        </div>
 
-        <p>
-          Statut :
-          ${escapeHTML(register.status || "Non renseigné")}
-        </p>
+        <div class="sb-report-line">
+          <span>Statut</span>
+          <strong class="sb-report-status">Caisse clôturée</strong>
+        </div>
       </div>
     `;
   }
 
   function renderGeneralResult(report, payments) {
-    const sales = payments.salesTotal;
-    const expenses = payments.expensesTotal;
+    const sales = Number(payments.salesTotal || 0);
+    const expenses = Number(payments.expensesTotal || 0);
 
     const profit = report.net_profit != null
       ? Number(report.net_profit)
       : sales - expenses;
 
     return `
-      <div class="report-payment-details">
-        <strong>Résultat général de la journée</strong>
+      <div class="sb-report-section">
+        <h4>Résumé financier</h4>
 
-        <p>Ventes en espèces : ${money(payments.salesCash)}</p>
-        <p>Ventes électroniques : ${money(payments.salesElectronic)}</p>
+        <div class="sb-report-highlight">
+          <span>Chiffre d'affaires</span>
+          <strong>${money(sales)}</strong>
+        </div>
 
-        <p><strong>Chiffre d'affaires total : ${money(sales)}</strong></p>
+        <div class="sb-report-line">
+          <span>Ventes en espèces</span>
+          <strong>${money(payments.salesCash)}</strong>
+        </div>
 
-        <p>Dépenses en espèces : ${money(payments.expensesCash)}</p>
-        <p>Dépenses électroniques : ${money(payments.expensesElectronic)}</p>
+        <div class="sb-report-line">
+          <span>Ventes électroniques</span>
+          <strong>${money(payments.salesElectronic)}</strong>
+        </div>
 
-        <p><strong>Dépenses totales : ${money(expenses)}</strong></p>
+        <div class="sb-report-line">
+          <span>Dépenses totales</span>
+          <strong>${money(expenses)}</strong>
+        </div>
 
-        <p><strong>Bénéfice net estimé : ${money(profit)}</strong></p>
+        <div class="sb-report-highlight sb-report-profit">
+          <span>Bénéfice net estimé</span>
+          <strong>${money(profit)}</strong>
+        </div>
       </div>
     `;
+  }
+
+  function buildReportText(report) {
+    const payments = report.paymentTotals || {
+      sales: emptyPaymentTotals(),
+      expenses: emptyPaymentTotals(),
+      salesTotal: Number(report.sales_total || 0),
+      expensesTotal: Number(report.expenses_total || 0),
+      salesCash: 0,
+      expensesCash: 0,
+      salesElectronic: 0,
+      expensesElectronic: 0
+    };
+
+    const register = report.cashRegister || {};
+
+    const opening = Number(register.opening_amount || 0);
+    const expected = Number(register.expected_amount || 0);
+    const counted = register.closing_amount ?? report.cash_counted;
+    const difference = Number(
+      register.difference ??
+      report.cash_difference ??
+      0
+    );
+
+    const sales = Number(payments.salesTotal || 0);
+    const expenses = Number(payments.expensesTotal || 0);
+
+    const profit = report.net_profit != null
+      ? Number(report.net_profit)
+      : sales - expenses;
+
+    const date = formatReportDate(report.business_date);
+
+    return [
+      "SAMA BUSINESS",
+      "RAPPORT JOURNALIER DE CAISSE",
+      "--------------------------------",
+      "Date : " + date,
+      "Statut : CAISSE CLÔTURÉE",
+      "",
+      "RÉSUMÉ FINANCIER",
+      "Chiffre d'affaires : " + money(sales),
+      "Dépenses totales : " + money(expenses),
+      "Bénéfice net estimé : " + money(profit),
+      "",
+      "DÉTAIL DES VENTES",
+      "Espèces : " + money(payments.sales.cash),
+      "Wave : " + money(payments.sales.wave),
+      "Orange Money : " + money(payments.sales.orange_money),
+      "Autres : " + money(payments.sales.other),
+      "",
+      "DÉTAIL DES DÉPENSES",
+      "Espèces : " + money(payments.expenses.cash),
+      "Wave : " + money(payments.expenses.wave),
+      "Orange Money : " + money(payments.expenses.orange_money),
+      "Autres : " + money(payments.expenses.other),
+      "",
+      "CONTRÔLE DE CAISSE",
+      "Fond initial : " + money(opening),
+      "Solde théorique : " + money(expected),
+      "Montant compté : " +
+        (counted != null ? money(counted) : "Non renseigné"),
+      "Écart : " + money(difference),
+      "",
+      "Rapport généré par SAMA BUSINESS.",
+      "Votre commerce, mieux organisé."
+    ].join("\n");
   }
 
   function renderReports(reports) {
@@ -401,51 +530,247 @@ window.SamaFeatures = window.SamaFeatures || {};
       return;
     }
 
-    container.innerHTML = reports.map(function (report) {
-      const date = escapeHTML(report.business_date);
+    container.innerHTML = `
+      <style>
+        .sb-report-card {
+          background: #ffffff;
+          color: #24332e;
+          border: 1px solid #e1e9e5;
+          border-radius: 16px;
+          padding: 18px;
+          margin: 16px 0;
+          box-shadow: 0 4px 16px rgba(18,60,50,.06);
+          font-family: Arial, sans-serif;
+        }
 
-      const payments = report.paymentTotals || {
-        sales: emptyPaymentTotals(),
-        expenses: emptyPaymentTotals(),
-        salesTotal: Number(report.sales_total || 0),
-        expensesTotal: Number(report.expenses_total || 0),
-        salesCash: 0,
-        expensesCash: 0,
-        salesElectronic: 0,
-        expensesElectronic: 0
-      };
+        .sb-report-header {
+          background: #123c32;
+          color: white;
+          padding: 20px;
+          margin: -18px -18px 18px;
+          border-radius: 15px 15px 0 0;
+        }
 
-      return `
-        <div class="record">
-          <strong>Journée du ${date}</strong>
-          <hr>
+        .sb-report-brand {
+          font-size: 22px;
+          font-weight: 800;
+          letter-spacing: 1px;
+        }
 
-          <h4>Paiements électroniques</h4>
+        .sb-report-subtitle {
+          font-size: 12px;
+          opacity: .85;
+          margin-top: 5px;
+        }
 
-          ${renderElectronicDetails(
-            "Détail des ventes électroniques",
-            payments.sales
-          )}
+        .sb-report-date {
+          margin-top: 14px;
+          font-size: 14px;
+        }
 
-          ${renderElectronicDetails(
-            "Détail des dépenses électroniques",
-            payments.expenses
-          )}
+        .sb-report-badge {
+          display: inline-block;
+          margin-top: 10px;
+          padding: 6px 10px;
+          background: #d9f4e5;
+          color: #17623e;
+          border-radius: 20px;
+          font-size: 11px;
+          font-weight: bold;
+        }
 
-          <hr>
+        .sb-report-section {
+          border: 1px solid #e8eeeb;
+          border-radius: 11px;
+          padding: 13px;
+          margin: 13px 0;
+        }
 
-          <h4>Espèces</h4>
+        .sb-report-section h4 {
+          color: #123c32;
+          font-size: 14px;
+          margin: 0 0 12px;
+        }
 
-          ${renderCashDetails(report, payments)}
+        .sb-report-line,
+        .sb-report-total {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          padding: 8px 0;
+          border-bottom: 1px solid #edf1ef;
+          font-size: 13px;
+        }
 
-          <hr>
+        .sb-report-line:last-child {
+          border-bottom: none;
+        }
 
-          <h4>Résultat général</h4>
+        .sb-report-line strong,
+        .sb-report-total strong {
+          text-align: right;
+        }
 
-          ${renderGeneralResult(report, payments)}
-        </div>
-      `;
-    }).join("");
+        .sb-report-total {
+          margin-top: 7px;
+          padding-top: 12px;
+          border-top: 1px solid #dce7e1;
+          border-bottom: none;
+          font-weight: bold;
+        }
+
+        .sb-report-highlight {
+          background: #f0f7f3;
+          border-radius: 9px;
+          padding: 13px;
+          margin: 8px 0;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 10px;
+          font-size: 13px;
+        }
+
+        .sb-report-highlight strong {
+          text-align: right;
+        }
+
+        .sb-report-profit {
+          background: #123c32;
+          color: #ffffff;
+        }
+
+        .sb-report-status {
+          color: #18834e;
+        }
+
+        .sb-report-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 9px;
+          margin-top: 17px;
+        }
+
+        .sb-report-actions a {
+          flex: 1;
+          min-width: 120px;
+          box-sizing: border-box;
+          text-align: center;
+          text-decoration: none;
+          padding: 12px 10px;
+          border-radius: 9px;
+          font-size: 13px;
+          font-weight: bold;
+        }
+
+        .sb-report-whatsapp {
+          background: #168b52;
+          color: white;
+        }
+
+        .sb-report-email {
+          background: #123c32;
+          color: white;
+        }
+
+        .sb-report-footer {
+          text-align: center;
+          color: #77847e;
+          font-size: 11px;
+          margin-top: 17px;
+          border-top: 1px solid #e8eeeb;
+          padding-top: 12px;
+        }
+      </style>
+
+      ${reports.map(function (report) {
+        const date = formatReportDate(report.business_date);
+
+        const payments = report.paymentTotals || {
+          sales: emptyPaymentTotals(),
+          expenses: emptyPaymentTotals(),
+          salesTotal: Number(report.sales_total || 0),
+          expensesTotal: Number(report.expenses_total || 0),
+          salesCash: 0,
+          expensesCash: 0,
+          salesElectronic: 0,
+          expensesElectronic: 0
+        };
+
+        const shareText = buildReportText(report);
+        const whatsappUrl =
+          "https://wa.me/?text=" + encodeURIComponent(shareText);
+
+        const emailSubject =
+          "Rapport journalier de caisse - " + date;
+
+        const emailUrl =
+          "mailto:?subject=" +
+          encodeURIComponent(emailSubject) +
+          "&body=" +
+          encodeURIComponent(shareText);
+
+        return `
+          <article class="sb-report-card">
+
+            <div class="sb-report-header">
+              <div class="sb-report-brand">SAMA BUSINESS</div>
+
+              <div class="sb-report-subtitle">
+                RAPPORT JOURNALIER DE CAISSE
+              </div>
+
+              <div class="sb-report-date">
+                Journée du <strong>${escapeHTML(date)}</strong>
+              </div>
+
+              <span class="sb-report-badge">
+                CAISSE CLÔTURÉE
+              </span>
+            </div>
+
+            ${renderGeneralResult(report, payments)}
+
+            ${renderPaymentDetails(
+              "Détail des ventes par moyen de paiement",
+              payments.sales
+            )}
+
+            ${renderPaymentDetails(
+              "Détail des dépenses par moyen de paiement",
+              payments.expenses
+            )}
+
+            ${renderCashDetails(report, payments)}
+
+            <div class="sb-report-actions">
+              <a
+                class="sb-report-whatsapp"
+                href="${whatsappUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Partager WhatsApp
+              </a>
+
+              <a
+                class="sb-report-email"
+                href="${emailUrl}"
+              >
+                Envoyer par e-mail
+              </a>
+            </div>
+
+            <div class="sb-report-footer">
+              Document généré par SAMA BUSINESS<br>
+              Votre commerce, mieux organisé.
+            </div>
+
+          </article>
+        `;
+      }).join("")}
+    `;
   }
 
   async function loadReports() {
@@ -490,8 +815,12 @@ window.SamaFeatures = window.SamaFeatures || {};
         const paymentTotals = {
           sales,
           expenses,
-          salesTotal: Number(report.sales_total || 0),
-          expensesTotal: Number(report.expenses_total || 0),
+          salesTotal: Number(
+            report.sales_total ?? snapshot.sales_total ?? 0
+          ),
+          expensesTotal: Number(
+            report.expenses_total ?? snapshot.expenses_total ?? 0
+          ),
           salesCash: sales.cash,
           expensesCash: expenses.cash,
           salesElectronic: electronicTotal(sales),
@@ -499,18 +828,27 @@ window.SamaFeatures = window.SamaFeatures || {};
         };
 
         const cashRegister = {
-          opening_amount: Number(snapshot.opening_amount || 0),
+          opening_amount: Number(
+            report.opening_amount ??
+            snapshot.opening_amount ??
+            0
+          ),
 
           expected_amount: Number(
-            report.cash_expected ?? snapshot.cash_expected ?? 0
+            report.cash_expected ??
+            snapshot.cash_expected ??
+            0
           ),
 
-          closing_amount: Number(
-            report.cash_counted ?? snapshot.cash_counted ?? 0
-          ),
+          closing_amount:
+            report.cash_counted ??
+            snapshot.cash_counted ??
+            null,
 
           difference: Number(
-            report.cash_difference ?? snapshot.cash_difference ?? 0
+            report.cash_difference ??
+            snapshot.cash_difference ??
+            0
           ),
 
           status: "closed"
@@ -539,7 +877,9 @@ window.SamaFeatures = window.SamaFeatures || {};
     }
   }
 
-  // Fonctions accessibles depuis app.js
+  // ==========================================================
+  // FONCTIONS ACCESSIBLES DEPUIS APP.JS
+  // ==========================================================
 
   app.money = money;
   app.businessDate = businessDate;
@@ -555,5 +895,6 @@ window.SamaFeatures = window.SamaFeatures || {};
   app.loadReports = loadReports;
 
 })(window.SamaFeatures);
+
 
 
