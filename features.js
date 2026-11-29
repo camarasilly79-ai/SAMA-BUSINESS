@@ -446,40 +446,99 @@ window.SamaFeatures = window.SamaFeatures || {};
     }).join("");
   }
 
-  async function loadReports() {
-    const message = $f("reportsMessage");
+  
+async function loadReports() {
+  const message = $f("reportsMessage");
 
-    try {
-      if (message) {
-        message.textContent = "Chargement des rapports...";
-      }
+  try {
+    if (message) {
+      message.textContent = "Chargement des rapports...";
+    }
 
-      const reports = await getDailyReports();
+    const reports = await getDailyReports();
 
-      const enrichedReports = await Promise.all(
-        reports.map(async function (report) {
-          try {
-            const [paymentTotals, cashRegister] = await Promise.all([
-              getDailyPaymentTotals(report.business_date),
-              getDailyCashRegister(report.business_date)
-            ]);
+    const enrichedReports = reports.map(function (report) {
+      const snapshot = report.snapshot || {};
 
-            return {
-              ...report,
-              paymentTotals,
-              cashRegister
-            };
-          } catch (error) {
-            console.error(
-              "Erreur de chargement du rapport :",
-              report.business_date,
-              error
-            );
+      const storedSales =
+        report.payment_totals ||
+        snapshot.payment_totals ||
+        {};
 
-            return report;
-          }
-        })
-      );
+      const storedExpenses =
+        report.expense_payment_totals ||
+        snapshot.expense_payment_totals ||
+        {};
+
+      const sales = {
+        ...emptyPaymentTotals(),
+        cash: Number(storedSales.cash || 0),
+        wave: Number(storedSales.wave || 0),
+        orange_money: Number(storedSales.orange_money || 0),
+        other: Number(storedSales.other || 0)
+      };
+
+      const expenses = {
+        ...emptyPaymentTotals(),
+        cash: Number(storedExpenses.cash || 0),
+        wave: Number(storedExpenses.wave || 0),
+        orange_money: Number(storedExpenses.orange_money || 0),
+        other: Number(storedExpenses.other || 0)
+      };
+
+      const salesElectronic =
+        sales.wave + sales.orange_money + sales.other;
+
+      const expensesElectronic =
+        expenses.wave + expenses.orange_money + expenses.other;
+
+      const paymentTotals = {
+        sales,
+        expenses,
+        salesTotal: Number(report.sales_total || 0),
+        expensesTotal: Number(report.expenses_total || 0),
+        salesCash: sales.cash,
+        expensesCash: expenses.cash,
+        salesElectronic,
+        expensesElectronic
+      };
+
+      const cashRegister = {
+        opening_amount: Number(snapshot.opening_amount || 0),
+        expected_amount: Number(
+          report.cash_expected ?? snapshot.cash_expected ?? 0
+        ),
+        closing_amount: Number(
+          report.cash_counted ?? snapshot.cash_counted ?? 0
+        ),
+        difference: Number(
+          report.cash_difference ?? snapshot.cash_difference ?? 0
+        ),
+        status: "closed"
+      };
+
+      return {
+        ...report,
+        paymentTotals,
+        cashRegister
+      };
+    });
+
+    renderReports(enrichedReports);
+
+    if (message) {
+      message.textContent = "";
+    }
+
+  } catch (error) {
+    console.error("Erreur de chargement des rapports :", error);
+
+    if (message) {
+      message.textContent =
+        "Impossible de charger les rapports : " + error.message;
+    }
+  }
+}
 
       renderReports(enrichedReports);
 
