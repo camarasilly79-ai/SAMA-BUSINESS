@@ -1,4 +1,5 @@
 
+
 /* SAMA BUSINESS V1 - MODULE CAISSE ET RAPPORTS */
 
 window.SamaFeatures = window.SamaFeatures || {};
@@ -314,25 +315,26 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   function renderCashDetails(report, payments) {
-    const register = report.cashRegister;
+    const register = report.cashRegister || {};
 
-    const opening = Number(register?.opening_amount || 0);
+    const opening = Number(register.opening_amount || 0);
     const salesCash = Number(payments.salesCash || 0);
     const expensesCash = Number(payments.expensesCash || 0);
 
     const calculatedExpected = opening + salesCash - expensesCash;
 
-    const expected = register?.expected_amount != null
+    const expected = register.expected_amount != null
       ? Number(register.expected_amount)
       : calculatedExpected;
 
     const difference = Number(
-      register?.difference ??
+      register.difference ??
       report.cash_difference ??
       0
     );
 
-    const counted = register?.closing_amount ?? report.cash_counted;
+    const counted =
+      register.closing_amount ?? report.cash_counted;
 
     return `
       <div class="report-payment-details">
@@ -355,7 +357,7 @@ window.SamaFeatures = window.SamaFeatures || {};
 
         <p>
           Statut :
-          ${escapeHTML(register?.status || "Non renseigné")}
+          ${escapeHTML(register.status || "Non renseigné")}
         </p>
       </div>
     `;
@@ -388,179 +390,145 @@ window.SamaFeatures = window.SamaFeatures || {};
     `;
   }
 
-  
+  function renderReports(reports) {
+    const container = $f("reportsList");
 
-function renderReports(reports) {
-  const container = $f("reportsList");
-  if (!container) return;
+    if (!container) return;
 
-  if (!reports.length) {
-    container.innerHTML =
-      "<p>Aucun rapport enregistré pour le moment.</p>";
-    return;
-  }
-
-  container.innerHTML = reports.map(function (report) {
-    const date = escapeHTML(report.business_date);
-
-    const payments = report.paymentTotals || {
-      sales: emptyPaymentTotals(),
-      expenses: emptyPaymentTotals(),
-      salesTotal: Number(report.sales_total || 0),
-      expensesTotal: Number(report.expenses_total || 0),
-      salesCash: 0,
-      expensesCash: 0,
-      salesElectronic: 0,
-      expensesElectronic: 0
-    };
-
-    return `
-      <div class="record">
-        <strong>Journée du ${date}</strong>
-        <hr>
-        <h4>Paiements électroniques</h4>
-        ${renderElectronicDetails(
-          "Détail des ventes électroniques",
-          payments.sales
-        )}
-        ${renderElectronicDetails(
-          "Détail des dépenses électroniques",
-          payments.expenses
-        )}
-        <hr>
-        <h4>Espèces</h4>
-        ${renderCashDetails(report, payments)}
-        <hr>
-        <h4>Résultat général</h4>
-        ${renderGeneralResult(report, payments)}
-      </div>
-    `;
-  }).join("");
-}
-
-
-
-async function loadReports() {
-  const message = $f("reportsMessage");
-
-  try {
-    if (message) {
-      message.textContent = "Chargement des rapports...";
+    if (!reports.length) {
+      container.innerHTML =
+        "<p>Aucun rapport enregistré pour le moment.</p>";
+      return;
     }
 
-    const reports = await getDailyReports();
+    container.innerHTML = reports.map(function (report) {
+      const date = escapeHTML(report.business_date);
 
-    const enrichedReports = reports.map(function (report) {
-      const snapshot = report.snapshot || {};
-
-      const storedSales =
-        report.payment_totals ||
-        snapshot.payment_totals ||
-        {};
-
-      const storedExpenses =
-        report.expense_payment_totals ||
-        snapshot.expense_payment_totals ||
-        {};
-
-      const sales = {
-        ...emptyPaymentTotals(),
-        cash: Number(storedSales.cash || 0),
-        wave: Number(storedSales.wave || 0),
-        orange_money: Number(storedSales.orange_money || 0),
-        other: Number(storedSales.other || 0)
-      };
-
-      const expenses = {
-        ...emptyPaymentTotals(),
-        cash: Number(storedExpenses.cash || 0),
-        wave: Number(storedExpenses.wave || 0),
-        orange_money: Number(storedExpenses.orange_money || 0),
-        other: Number(storedExpenses.other || 0)
-      };
-
-      const paymentTotals = {
-        sales,
-        expenses,
+      const payments = report.paymentTotals || {
+        sales: emptyPaymentTotals(),
+        expenses: emptyPaymentTotals(),
         salesTotal: Number(report.sales_total || 0),
         expensesTotal: Number(report.expenses_total || 0),
-        salesCash: sales.cash,
-        expensesCash: expenses.cash,
-        salesElectronic: electronicTotal(sales),
-        expensesElectronic: electronicTotal(expenses)
+        salesCash: 0,
+        expensesCash: 0,
+        salesElectronic: 0,
+        expensesElectronic: 0
       };
 
-      const cashRegister = {
-        opening_amount: Number(snapshot.opening_amount || 0),
-        expected_amount: Number(
-          report.cash_expected ?? snapshot.cash_expected ?? 0
-        ),
-        closing_amount: Number(
-          report.cash_counted ?? snapshot.cash_counted ?? 0
-        ),
-        difference: Number(
-          report.cash_difference ?? snapshot.cash_difference ?? 0
-        ),
-        status: "closed"
-      };
+      return `
+        <div class="record">
+          <strong>Journée du ${date}</strong>
+          <hr>
 
-      return {
-        ...report,
-        paymentTotals,
-        cashRegister
-      };
-    });
+          <h4>Paiements électroniques</h4>
 
-    renderReports(enrichedReports);
+          ${renderElectronicDetails(
+            "Détail des ventes électroniques",
+            payments.sales
+          )}
 
-    if (message) {
-      message.textContent = "";
-    }
+          ${renderElectronicDetails(
+            "Détail des dépenses électroniques",
+            payments.expenses
+          )}
 
-  } catch (error) {
-    console.error("Erreur de chargement des rapports :", error);
+          <hr>
 
-    if (message) {
-      message.textContent =
-        "Impossible de charger les rapports : " + error.message;
-    }
+          <h4>Espèces</h4>
+
+          ${renderCashDetails(report, payments)}
+
+          <hr>
+
+          <h4>Résultat général</h4>
+
+          ${renderGeneralResult(report, payments)}
+        </div>
+      `;
+    }).join("");
   }
-}
 
-app.money = money;
-app.businessDate = businessDate;
-app.getTodayRegister = getTodayRegister;
-app.getDailyReports = getDailyReports;
-app.getCashTotals = getCashTotals;
-app.getDailyPaymentTotals = getDailyPaymentTotals;
-app.getDailyCashRegister = getDailyCashRegister;
-app.openRegister = openRegister;
-app.closeRegister = closeRegister;
-app.refreshRegister = refreshRegister;
-app.renderReports = renderReports;
-app.loadReports = loadReports;
+  async function loadReports() {
+    const message = $f("reportsMessage");
 
-})(window.SamaFeatures);
+    try {
+      if (message) {
+        message.textContent = "Chargement des rapports...";
+      }
 
-    renderReports(enrichedReports);
+      const reports = await getDailyReports();
 
-    if (message) {
-      message.textContent = "";
-    }
+      const enrichedReports = reports.map(function (report) {
+        const snapshot = report.snapshot || {};
 
-  } catch (error) {
-    console.error("Erreur de chargement des rapports :", error);
+        const storedSales =
+          report.payment_totals ||
+          snapshot.payment_totals ||
+          {};
 
-    if (message) {
-      message.textContent =
-        "Impossible de charger les rapports : " + error.message;
-    }
-  }
-}
+        const storedExpenses =
+          report.expense_payment_totals ||
+          snapshot.expense_payment_totals ||
+          {};
+
+        const sales = {
+          ...emptyPaymentTotals(),
+          cash: Number(storedSales.cash || 0),
+          wave: Number(storedSales.wave || 0),
+          orange_money: Number(storedSales.orange_money || 0),
+          other: Number(storedSales.other || 0)
+        };
+
+        const expenses = {
+          ...emptyPaymentTotals(),
+          cash: Number(storedExpenses.cash || 0),
+          wave: Number(storedExpenses.wave || 0),
+          orange_money: Number(storedExpenses.orange_money || 0),
+          other: Number(storedExpenses.other || 0)
+        };
+
+        const paymentTotals = {
+          sales,
+          expenses,
+          salesTotal: Number(report.sales_total || 0),
+          expensesTotal: Number(report.expenses_total || 0),
+          salesCash: sales.cash,
+          expensesCash: expenses.cash,
+          salesElectronic: electronicTotal(sales),
+          expensesElectronic: electronicTotal(expenses)
+        };
+
+        const cashRegister = {
+          opening_amount: Number(snapshot.opening_amount || 0),
+
+          expected_amount: Number(
+            report.cash_expected ?? snapshot.cash_expected ?? 0
+          ),
+
+          closing_amount: Number(
+            report.cash_counted ?? snapshot.cash_counted ?? 0
+          ),
+
+          difference: Number(
+            report.cash_difference ?? snapshot.cash_difference ?? 0
+          ),
+
+          status: "closed"
+        };
+
+        return {
+          ...report,
+          paymentTotals,
+          cashRegister
+        };
+      });
 
       renderReports(enrichedReports);
 
-      if (message) message.textContent = "";
+      if (message) {
+        message.textContent = "";
+      }
+
     } catch (error) {
       console.error("Erreur de chargement des rapports :", error);
 
@@ -570,6 +538,8 @@ app.loadReports = loadReports;
       }
     }
   }
+
+  // Fonctions accessibles depuis app.js
 
   app.money = money;
   app.businessDate = businessDate;
@@ -585,4 +555,5 @@ app.loadReports = loadReports;
   app.loadReports = loadReports;
 
 })(window.SamaFeatures);
+
 
