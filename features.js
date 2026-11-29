@@ -332,7 +332,7 @@ window.SamaFeatures = window.SamaFeatures || {};
       0
     );
 
-    const counted = register?.counted_amount;
+    const counted = register?.closing_amount ?? report.cash_counted;
 
     return `
       <div class="report-payment-details">
