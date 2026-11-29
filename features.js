@@ -439,6 +439,7 @@ function renderReports(reports) {
 }
 
 
+
 async function loadReports() {
   const message = $f("reportsMessage");
 
@@ -478,12 +479,6 @@ async function loadReports() {
         other: Number(storedExpenses.other || 0)
       };
 
-      const salesElectronic =
-        sales.wave + sales.orange_money + sales.other;
-
-      const expensesElectronic =
-        expenses.wave + expenses.orange_money + expenses.other;
-
       const paymentTotals = {
         sales,
         expenses,
@@ -491,8 +486,8 @@ async function loadReports() {
         expensesTotal: Number(report.expenses_total || 0),
         salesCash: sales.cash,
         expensesCash: expenses.cash,
-        salesElectronic,
-        expensesElectronic
+        salesElectronic: electronicTotal(sales),
+        expensesElectronic: electronicTotal(expenses)
       };
 
       const cashRegister = {
@@ -515,6 +510,37 @@ async function loadReports() {
         cashRegister
       };
     });
+
+    renderReports(enrichedReports);
+
+    if (message) {
+      message.textContent = "";
+    }
+
+  } catch (error) {
+    console.error("Erreur de chargement des rapports :", error);
+
+    if (message) {
+      message.textContent =
+        "Impossible de charger les rapports : " + error.message;
+    }
+  }
+}
+
+app.money = money;
+app.businessDate = businessDate;
+app.getTodayRegister = getTodayRegister;
+app.getDailyReports = getDailyReports;
+app.getCashTotals = getCashTotals;
+app.getDailyPaymentTotals = getDailyPaymentTotals;
+app.getDailyCashRegister = getDailyCashRegister;
+app.openRegister = openRegister;
+app.closeRegister = closeRegister;
+app.refreshRegister = refreshRegister;
+app.renderReports = renderReports;
+app.loadReports = loadReports;
+
+})(window.SamaFeatures);
 
     renderReports(enrichedReports);
 
