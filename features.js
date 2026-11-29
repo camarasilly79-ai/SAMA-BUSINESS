@@ -389,24 +389,14 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   
+
 function renderReports(reports) {
   const container = $f("reportsList");
   if (!container) return;
 
   if (!reports.length) {
-    container.innerHTML = `
-      <div style="
-        padding:28px 18px;
-        text-align:center;
-        background:#ffffff;
-        border:1px solid #e5ebe8;
-        border-radius:14px;
-        color:#64748b;
-      ">
-        <strong>Aucun rapport disponible</strong>
-        <p>Les rapports apparaîtront ici après chaque fermeture de caisse.</p>
-      </div>
-    `;
+    container.innerHTML =
+      "<p>Aucun rapport enregistré pour le moment.</p>";
     return;
   }
 
@@ -424,196 +414,30 @@ function renderReports(reports) {
       expensesElectronic: 0
     };
 
-    const sales = Number(payments.salesTotal || 0);
-    const expenses = Number(payments.expensesTotal || 0);
-    const profit = Number(report.net_profit || 0);
-
-    const status = "Clôturée";
-
     return `
-      <div class="record" style="
-        background:#ffffff;
-        border:1px solid #dfe8e3;
-        border-radius:16px;
-        padding:18px;
-        margin-bottom:20px;
-        box-shadow:0 3px 12px rgba(18,60,50,0.06);
-        color:#26352f;
-        overflow:hidden;
-      ">
-
-        <!-- EN-TÊTE -->
-        <div style="
-          display:flex;
-          justify-content:space-between;
-          align-items:center;
-          gap:10px;
-          flex-wrap:wrap;
-          margin-bottom:18px;
-        ">
-          <div>
-            <div style="
-              font-size:12px;
-              color:#718078;
-              margin-bottom:5px;
-            ">
-              RAPPORT JOURNALIER
-            </div>
-
-            <div style="
-              font-size:19px;
-              font-weight:800;
-              color:#123c32;
-            ">
-              Journée du ${date}
-            </div>
-          </div>
-
-          <span style="
-            background:#e6f4ec;
-            color:#187044;
-            padding:7px 12px;
-            border-radius:30px;
-            font-size:12px;
-            font-weight:700;
-          ">
-            ✓ ${status}
-          </span>
-        </div>
-
-        <!-- INDICATEURS FINANCIERS -->
-        <div style="
-          display:grid;
-          grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
-          gap:10px;
-          margin-bottom:22px;
-        ">
-
-          <div style="
-            background:#edf6f1;
-            padding:14px;
-            border-radius:12px;
-          ">
-            <div style="font-size:12px;color:#527063;">
-              Chiffre d'affaires
-            </div>
-            <div style="
-              font-size:19px;
-              font-weight:800;
-              color:#123c32;
-              margin-top:7px;
-              overflow-wrap:anywhere;
-            ">
-              ${money(sales)}
-            </div>
-          </div>
-
-          <div style="
-            background:#fff4ed;
-            padding:14px;
-            border-radius:12px;
-          ">
-            <div style="font-size:12px;color:#96634b;">
-              Dépenses
-            </div>
-            <div style="
-              font-size:19px;
-              font-weight:800;
-              color:#a64d22;
-              margin-top:7px;
-              overflow-wrap:anywhere;
-            ">
-              ${money(expenses)}
-            </div>
-          </div>
-
-          <div style="
-            background:#eaf1fa;
-            padding:14px;
-            border-radius:12px;
-          ">
-            <div style="font-size:12px;color:#526d91;">
-              Bénéfice net
-            </div>
-            <div style="
-              font-size:19px;
-              font-weight:800;
-              color:#24558b;
-              margin-top:7px;
-              overflow-wrap:anywhere;
-            ">
-              ${money(profit)}
-            </div>
-          </div>
-
-        </div>
-
-        <!-- PAIEMENTS ÉLECTRONIQUES -->
-        <div style="
-          border-top:1px solid #e5ebe8;
-          padding-top:16px;
-          margin-bottom:18px;
-        ">
-          <h3 style="
-            font-size:16px;
-            color:#123c32;
-            margin:0 0 12px;
-          ">
-            Paiements électroniques
-          </h3>
-
-          ${renderElectronicDetails(
-            "Détail des ventes électroniques",
-            payments.sales
-          )}
-
-          ${renderElectronicDetails(
-            "Détail des dépenses électroniques",
-            payments.expenses
-          )}
-        </div>
-
-        <!-- ESPÈCES -->
-        <div style="
-          border-top:1px solid #e5ebe8;
-          padding-top:16px;
-          margin-bottom:18px;
-        ">
-          <h3 style="
-            font-size:16px;
-            color:#123c32;
-            margin:0 0 12px;
-          ">
-            Situation de la caisse en espèces
-          </h3>
-
-          ${renderCashDetails(report, payments)}
-        </div>
-
-        <!-- RÉSULTAT GÉNÉRAL -->
-        <div style="
-          border-top:1px solid #e5ebe8;
-          padding-top:16px;
-        ">
-          ${renderGeneralResult(report, payments)}
-        </div>
-
-        <!-- PIED DE RAPPORT -->
-        <div style="
-          margin-top:20px;
-          padding-top:12px;
-          border-top:1px solid #e5ebe8;
-          text-align:center;
-          color:#87948d;
-          font-size:11px;
-        ">
-          SAMA BUSINESS · Votre commerce, mieux organisé.
-        </div>
-
+      <div class="record">
+        <strong>Journée du ${date}</strong>
+        <hr>
+        <h4>Paiements électroniques</h4>
+        ${renderElectronicDetails(
+          "Détail des ventes électroniques",
+          payments.sales
+        )}
+        ${renderElectronicDetails(
+          "Détail des dépenses électroniques",
+          payments.expenses
+        )}
+        <hr>
+        <h4>Espèces</h4>
+        ${renderCashDetails(report, payments)}
+        <hr>
+        <h4>Résultat général</h4>
+        ${renderGeneralResult(report, payments)}
       </div>
     `;
   }).join("");
 }
+
 
 async function loadReports() {
   const message = $f("reportsMessage");
