@@ -293,7 +293,21 @@
 
       <form id="saleForm" class="panel form">
 
-        <label>Produit<select id="saleProduct" required></select></label>
+        <label for="saleProductSearch">Rechercher un produit</label>
+
+<input
+  id="saleProductSearch"
+  type="search"
+  placeholder="Tape le nom du produit..."
+  autocomplete="off"
+>
+
+<div
+  id="saleProductResults"
+  class="sale-product-results"
+></div>
+
+<select id="saleProduct" required hidden></select>
 
         <div class="two">
 
