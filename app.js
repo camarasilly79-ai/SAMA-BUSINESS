@@ -1372,10 +1372,13 @@ async function refreshCashInterface() {
   }
 }
 
+
+
 function setupCashAndReports() {
   const features = window.SamaFeatures;
   if (!features) return;
 
+  // OUVERTURE DE CAISSE
   $("openCashForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -1388,16 +1391,24 @@ function setupCashAndReports() {
       await features.openRegister($("openingAmount").value);
 
       $("openingAmount").value = "";
-      if (message) message.textContent = "Caisse ouverte avec succès.";
+
+      if (message) {
+        message.textContent = "Caisse ouverte avec succès.";
+      }
 
       await refreshCashInterface();
+
     } catch (error) {
-      if (message) message.textContent = error.message;
+      if (message) {
+        message.textContent =
+          error.message || "Impossible d'ouvrir la caisse.";
+      }
     } finally {
       if (button) button.disabled = false;
     }
   });
 
+  // FERMETURE DE CAISSE + ENVOI AUTOMATIQUE DU RAPPORT
   $("closeCashForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -1413,42 +1424,116 @@ function setupCashAndReports() {
         throw new Error("Aucune caisse ouverte à clôturer.");
       }
 
-      const report = await features.closeRegister(
+      // 1. Enregistrer définitivement la clôture
+      const reportResult = await features.closeRegister(
         register.id,
         $("countedAmount").value
       );
 
       $("countedAmount").value = "";
 
+      // 2. Récupérer l'identifiant du rapport
+      const report = Array.isArray(reportResult)
+        ? reportResult[0]
+        : reportResult?.report ||
+          reportResult?.data ||
+          reportResult;
+
+      const reportId =
+        report?.id ||
+        report?.report_id ||
+        report?.daily_report_id;
+
+      // 3. Afficher les résultats de la clôture
       if ($("expectedCash")) {
         $("expectedCash").textContent =
-          features.money(report.cash_expected);
+          features.money(report?.cash_expected ?? 0);
       }
 
       if ($("cashDifference")) {
         $("cashDifference").textContent =
-          features.money(report.cash_difference);
+          features.money(report?.cash_difference ?? 0);
       }
 
       if (message) {
-        message.textContent = "Caisse clôturée. Rapport journalier enregistré.";
+        message.textContent =
+          "Caisse clôturée. Rapport journalier enregistré.";
       }
 
+      // 4. Actualiser la caisse et les rapports
       await refreshCashInterface();
       await features.loadReports();
+
+      // 5. Envoyer automatiquement le rapport par email
+      if (!reportId) {
+        if (message) {
+          message.textContent =
+            "Caisse clôturée et rapport enregistré, mais son identifiant est introuvable. Envoi automatique impossible.";
+        }
+        return;
+      }
+
+      try {
+        const { data, error } =
+          await supabaseClient.functions.invoke(
+            "send-cash-report",
+            {
+              body: {
+                report_id: reportId
+              }
+            }
+          );
+
+        if (error) {
+          throw error;
+        }
+
+        if (data?.skipped) {
+          if (message) {
+            message.textContent =
+              "Caisse clôturée et rapport enregistré. Envoi email ignoré : vérifie les paramètres de transmission.";
+          }
+        } else {
+          if (message) {
+            message.textContent =
+              "Caisse clôturée. Rapport enregistré et envoi email effectué.";
+          }
+        }
+
+      } catch (emailError) {
+        console.error(
+          "Erreur d'envoi automatique du rapport :",
+          emailError
+        );
+
+        if (message) {
+          message.textContent =
+            "Caisse clôturée et rapport enregistré, mais l'email n'a pas pu être envoyé. Tu peux réessayer ultérieurement.";
+        }
+      }
+
     } catch (error) {
-      if (message) message.textContent = error.message;
+      if (message) {
+        message.textContent =
+          error.message || "Une erreur est survenue lors de la clôture.";
+      }
     } finally {
       if (button) button.disabled = false;
     }
   });
 
+  // ACTUALISATION DES RAPPORTS
   document.querySelectorAll('[data-view="reports"]').forEach((button) => {
-    button.addEventListener("click", () => features.loadReports());
+    button.addEventListener("click", () => {
+      features.loadReports();
+    });
   });
 
+  // ACTUALISATION DE LA CAISSE
   document.querySelectorAll('[data-view="cash"]').forEach((button) => {
-    button.addEventListener("click", refreshCashInterface);
+    button.addEventListener("click", () => {
+      refreshCashInterface();
+    });
   });
 }
 
