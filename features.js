@@ -566,16 +566,21 @@ window.SamaFeatures = window.SamaFeatures || {};
           }
         );
 
-      if (error) throw error;
+            if (error) throw error;
 
-      if (data && data.success === false) {
+      if (data?.skipped) {
         throw new Error(
-          data.error || "L'envoi du rapport a échoué."
+          data.reason || "L'envoi du rapport a été ignoré."
+        );
+      }
+
+      if (!data || data.success !== true) {
+        throw new Error(
+          data?.error || "L'envoi du rapport n'a pas été confirmé."
         );
       }
 
       await loadReports();
-
       if (message) {
         message.textContent =
           "Rapport envoyé avec succès par email.";
