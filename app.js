@@ -1504,6 +1504,11 @@ function setupCashAndReports() {
         console.error(
           "Erreur d'envoi automatique du rapport :",
           emailError
+        finally {
+         // Actualiser les rapports après chaque tentative d'envoi,
+          // qu'elle réussisse ou échoue.
+         await features.loadReports();
+         }
         );
 
         if (message) {
