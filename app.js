@@ -800,8 +800,11 @@ async function render() {
       select.appendChild(option);
     });
 
-    if (previous) select.value = previous;
+        if (previous) select.value = previous;
   }
+
+  // Actualiser les résultats de recherche des produits
+  await renderSaleProductResults("", products);
 }
 
 function renderProducts(products) {
@@ -1539,15 +1542,20 @@ function setupCashAndReports() {
           }
         }
 
-      } catch (emailError) {
+            } catch (emailError) {
         console.error(
           "Erreur d'envoi automatique du rapport :",
           emailError
-        finally {
-         // Actualiser les rapports après chaque tentative d'envoi,
-          // qu'elle réussisse ou échoue.
-         await features.loadReports();
-         }
+        );
+
+        if (message) {
+          message.textContent =
+            "Caisse clôturée et rapport enregistré, mais l'email n'a pas pu être envoyé. Tu peux réessayer ultérieurement.";
+        }
+      } finally {
+        // Actualiser les rapports après chaque tentative.
+        await features.loadReports();
+      }
         );
 
         if (message) {
