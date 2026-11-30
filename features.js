@@ -1,9 +1,9 @@
 
 
-
 /* ============================================================
    SAMA BUSINESS V1
    MODULE CAISSE ET RAPPORTS PROFESSIONNELS
+   AVEC RENVOI EMAIL DES RAPPORTS EN ÉCHEC
    ============================================================ */
 
 window.SamaFeatures = window.SamaFeatures || {};
@@ -61,6 +61,11 @@ window.SamaFeatures = window.SamaFeatures || {};
     if (parts.length !== 3) return escapeHTML(date);
 
     return parts[2] + "/" + parts[1] + "/" + parts[0];
+  }
+
+  function isOwner() {
+    return typeof isBusinessOwner !== "undefined" &&
+      isBusinessOwner === true;
   }
 
   async function getTodayRegister() {
@@ -519,6 +524,90 @@ window.SamaFeatures = window.SamaFeatures || {};
     ].join("\n");
   }
 
+  // ==========================================================
+  // RENVOI MANUEL D'UN RAPPORT PAR EMAIL
+  // ==========================================================
+
+  async function resendReportEmail(reportId, button) {
+    if (!isOwner()) {
+      alert("Seul le propriétaire peut renvoyer un rapport.");
+      return;
+    }
+
+    if (!reportId) {
+      alert("Identifiant du rapport introuvable.");
+      return;
+    }
+
+    if (!currentBusinessId) {
+      alert("Entreprise non identifiée.");
+      return;
+    }
+
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Envoi en cours...";
+    }
+
+    const message = $f("reportsMessage");
+
+    try {
+      if (message) {
+        message.textContent = "Envoi du rapport par email...";
+      }
+
+      const { data, error } =
+        await supabaseClient.functions.invoke(
+          "send-cash-report",
+          {
+            body: {
+              report_id: reportId
+            }
+          }
+        );
+
+      if (error) throw error;
+
+      if (data && data.success === false) {
+        throw new Error(
+          data.error || "L'envoi du rapport a échoué."
+        );
+      }
+
+      await loadReports();
+
+      if (message) {
+        message.textContent =
+          "Rapport envoyé avec succès par email.";
+      }
+
+    } catch (error) {
+      console.error(
+        "Erreur de renvoi du rapport :",
+        error
+      );
+
+      await loadReports();
+
+      if (message) {
+        message.textContent =
+          "Échec du renvoi : " +
+          (error.message || "Erreur inconnue") +
+          ". Vous pouvez réessayer.";
+      }
+
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Renvoyer par email";
+      }
+    }
+  }
+
+  // ==========================================================
+  // AFFICHAGE DES RAPPORTS
+  // ==========================================================
+
   function renderReports(reports) {
     const container = $f("reportsList");
 
@@ -674,6 +763,43 @@ window.SamaFeatures = window.SamaFeatures || {};
           color: white;
         }
 
+        .sb-report-resend {
+          width: 100%;
+          box-sizing: border-box;
+          border: none;
+          border-radius: 9px;
+          padding: 13px 12px;
+          background: #b45309;
+          color: white;
+          font-size: 13px;
+          font-weight: bold;
+          cursor: pointer;
+          margin-top: 10px;
+        }
+
+        .sb-report-resend:disabled {
+          opacity: .6;
+          cursor: wait;
+        }
+
+        .sb-report-email-status {
+          margin-top: 12px;
+          padding: 10px;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: bold;
+        }
+
+        .sb-report-email-failed {
+          background: #fff2e8;
+          color: #a34212;
+        }
+
+        .sb-report-email-sent {
+          background: #e5f6ec;
+          color: #17623e;
+        }
+
         .sb-report-footer {
           text-align: center;
           color: #77847e;
@@ -699,6 +825,7 @@ window.SamaFeatures = window.SamaFeatures || {};
         };
 
         const shareText = buildReportText(report);
+
         const whatsappUrl =
           "https://wa.me/?text=" + encodeURIComponent(shareText);
 
@@ -710,6 +837,47 @@ window.SamaFeatures = window.SamaFeatures || {};
           encodeURIComponent(emailSubject) +
           "&body=" +
           encodeURIComponent(shareText);
+
+        const emailStatus = report.email_status || null;
+
+        const failed = emailStatus === "failed";
+        const sent = emailStatus === "sent";
+
+        const resendButton =
+          failed && isOwner()
+            ? `
+              <button
+                type="button"
+                class="sb-report-resend"
+                data-resend-report="${escapeHTML(report.id)}"
+              >
+                Renvoyer par email
+              </button>
+            `
+            : "";
+
+        const emailStatusHTML = failed
+          ? `
+            <div class="sb-report-email-status sb-report-email-failed">
+              Échec de l'envoi automatique par email.
+              ${report.email_error
+                ? "<br>" + escapeHTML(report.email_error)
+                : ""}
+            </div>
+          `
+          : sent
+            ? `
+              <div class="sb-report-email-status sb-report-email-sent">
+                Email envoyé avec succès.
+                ${report.email_sent_at
+                  ? "<br>Envoyé le " +
+                    escapeHTML(
+                      new Date(report.email_sent_at).toLocaleString("fr-FR")
+                    )
+                  : ""}
+              </div>
+            `
+            : "";
 
         return `
           <article class="sb-report-card">
@@ -744,6 +912,8 @@ window.SamaFeatures = window.SamaFeatures || {};
 
             ${renderCashDetails(report, payments)}
 
+            ${emailStatusHTML}
+
             <div class="sb-report-actions">
               <a
                 class="sb-report-whatsapp"
@@ -762,6 +932,8 @@ window.SamaFeatures = window.SamaFeatures || {};
               </a>
             </div>
 
+            ${resendButton}
+
             <div class="sb-report-footer">
               Document généré par SAMA BUSINESS<br>
               Votre commerce, mieux organisé.
@@ -771,7 +943,30 @@ window.SamaFeatures = window.SamaFeatures || {};
         `;
       }).join("")}
     `;
+
+    // Un seul écouteur pour tous les boutons de renvoi.
+    if (!container.dataset.resendListenerAttached) {
+      container.addEventListener("click", function (event) {
+        const button = event.target.closest(
+          "[data-resend-report]"
+        );
+
+        if (!button) return;
+
+        const reportId = button.getAttribute(
+          "data-resend-report"
+        );
+
+        resendReportEmail(reportId, button);
+      });
+
+      container.dataset.resendListenerAttached = "true";
+    }
   }
+
+  // ==========================================================
+  // CHARGEMENT ET RECONSTRUCTION DES RAPPORTS
+  // ==========================================================
 
   async function loadReports() {
     const message = $f("reportsMessage");
@@ -893,8 +1088,6 @@ window.SamaFeatures = window.SamaFeatures || {};
   app.refreshRegister = refreshRegister;
   app.renderReports = renderReports;
   app.loadReports = loadReports;
+  app.resendReportEmail = resendReportEmail;
 
 })(window.SamaFeatures);
-
-
-
