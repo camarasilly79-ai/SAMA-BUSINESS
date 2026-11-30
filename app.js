@@ -708,6 +708,45 @@ async function logout() {
 }
 
 /* TABLEAU DE BORD */
+/* RECHERCHE RAPIDE DES PRODUITS POUR LES VENTES */
+
+async function renderSaleProductResults(query = "", products = null) {
+  const target = $("saleProductResults");
+  if (!target) return;
+
+  const availableProducts = products || await all("products");
+
+  const search = String(query)
+    .trim()
+    .toLocaleLowerCase("fr");
+
+  const results = availableProducts.filter((product) => {
+    return Number(product.stock) > 0 &&
+      String(product.name || "")
+        .toLocaleLowerCase("fr")
+        .includes(search);
+  }).slice(0, 30);
+
+  if (!results.length) {
+    target.innerHTML =
+      '<p class="muted">Aucun produit disponible correspondant.</p>';
+    return;
+  }
+
+  target.innerHTML = results.map((product) => `
+    <button
+      type="button"
+      class="record sale-product-option"
+      data-sale-product-id="${escapeHTML(product.id)}"
+    >
+      <strong>${escapeHTML(product.name)}</strong>
+      <span>${formatMoney(product.price)}</span>
+      <small class="muted">
+        Stock disponible : ${escapeHTML(product.stock)}
+      </small>
+    </button>
+  `).join("");
+}
 
 async function render() {
   if (!db) return;
@@ -1686,6 +1725,35 @@ async function init() {
     });
 
     $("saleForm")?.addEventListener("submit", addSale);
+
+$("saleProductSearch")?.addEventListener("input", async (event) => {
+  $("saleProduct").value = "";
+  await renderSaleProductResults(event.target.value);
+});
+
+$("saleProductResults")?.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-sale-product-id]");
+  if (!button) return;
+
+  const productId = button.dataset.saleProductId;
+  const products = await all("products");
+  const product = products.find((item) => item.id === productId);
+
+  if (!product || Number(product.stock) <= 0) return;
+
+  $("saleProduct").value = product.id;
+  $("saleProductSearch").value = product.name;
+
+  $("saleProductResults").innerHTML = `
+    <div class="record">
+      <strong>${escapeHTML(product.name)}</strong>
+      <span>${formatMoney(product.price)}</span>
+      <small class="muted">
+        Stock disponible : ${escapeHTML(product.stock)}
+      </small>
+    </div>
+  `;
+});
     $("expenseForm")?.addEventListener("submit", addExpense);
     $("refresh")?.addEventListener("click", render);
 
