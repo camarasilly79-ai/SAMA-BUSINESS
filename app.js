@@ -1507,6 +1507,8 @@ function setupCashAndReports() {
       await features.loadReports();
 
       // 5. Envoyer automatiquement le rapport par email
+      
+      // 5. Envoyer automatiquement le rapport par email
       if (!reportId) {
         if (message) {
           message.textContent =
@@ -1526,23 +1528,25 @@ function setupCashAndReports() {
             }
           );
 
-        if (error) {
-          throw error;
-        }
+        if (error) throw error;
 
         if (data?.skipped) {
           if (message) {
             message.textContent =
               "Caisse clôturée et rapport enregistré. Envoi email ignoré : vérifie les paramètres de transmission.";
           }
-        } else {
+        } else if (data?.success === true) {
           if (message) {
             message.textContent =
-              "Caisse clôturée. Rapport enregistré et envoi email effectué.";
+              "Caisse clôturée. Rapport enregistré et email envoyé.";
           }
+        } else {
+          throw new Error(
+            data?.error || "L'envoi de l'email n'a pas été confirmé."
+          );
         }
 
-            } catch (emailError) {
+      } catch (emailError) {
         console.error(
           "Erreur d'envoi automatique du rapport :",
           emailError
@@ -1552,15 +1556,15 @@ function setupCashAndReports() {
           message.textContent =
             "Caisse clôturée et rapport enregistré, mais l'email n'a pas pu être envoyé. Tu peux réessayer ultérieurement.";
         }
-      } finally {
-        // Actualiser les rapports après chaque tentative.
-        await features.loadReports();
-      }
-        );
 
-        if (message) {
-          message.textContent =
-            "Caisse clôturée et rapport enregistré, mais l'email n'a pas pu être envoyé. Tu peux réessayer ultérieurement.";
+      } finally {
+        try {
+          await features.loadReports();
+        } catch (refreshError) {
+          console.error(
+            "Actualisation des rapports impossible :",
+            refreshError
+          );
         }
       }
 
