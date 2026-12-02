@@ -1,534 +1,399 @@
 
-
-<!doctype html>
-
+<!DOCTYPE html>
 <html lang="fr">
-
 <head>
-
-  <meta charset="utf-8">
-
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#123c32">
-
-  <meta name="description" content="SAMA BUSINESS - gestion simple de votre commerce">
-
-  <link rel="manifest" href="manifest.webmanifest">
-
-  <link rel="icon" href="assets/icon.svg">
-
-  <link rel="stylesheet" href="styles.css">
-
+  <meta name="description" content="SAMA BUSINESS — Votre commerce, mieux organisé.">
   <title>SAMA BUSINESS</title>
 
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="styles.css?v=20261202">
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="features.js?v=20261129fix2" defer></script>
+  <script src="app.js?v=20261202" defer></script>
 </head>
 
 <body>
-
-<section id="authScreen" class="auth-screen">
-
-  <div class="auth-card">
-
-    <div class="auth-brand">
-
-      <span class="logo">SB</span>
-
-      <div>
-
-        <b>SAMA BUSINESS</b>
-
-        <small>Votre commerce, mieux organisé.</small>
-
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="brand-logo">SB</div>
+        <h1>SAMA BUSINESS</h1>
+        <p>Votre commerce, mieux organisé.</p>
       </div>
 
+      <section id="loginSection">
+        <h2>Connexion</h2>
+        <form id="loginForm">
+          <label for="loginEmail">Adresse e-mail</label>
+          <input id="loginEmail" type="email" autocomplete="email" required>
+
+          <label for="loginPassword">Mot de passe</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" required>
+
+          <button id="loginButton" type="submit">Se connecter</button>
+          <p id="loginMessage" class="message" aria-live="polite"></p>
+        </form>
+
+        <button id="forgotPasswordButton" type="button" class="text-button">
+          Mot de passe oublié ?
+        </button>
+
+        <p class="auth-switch">
+          Vous n'avez pas de compte ?
+          <button id="authSwitch" type="button" class="text-button">Créer un compte</button>
+        </p>
+      </section>
+
+      <section id="signupSection" class="hidden">
+        <h2>Créer votre compte</h2>
+        <form id="signupForm">
+          <label for="fullName">Nom complet</label>
+          <input id="fullName" type="text" autocomplete="name" required>
+
+          <label for="businessName">Nom du commerce</label>
+          <input id="businessName" type="text" required>
+
+          <label for="authEmail">Adresse e-mail</label>
+          <input id="authEmail" type="email" autocomplete="email" required>
+
+          <label for="authPassword">Mot de passe</label>
+          <input id="authPassword" type="password" minlength="8" autocomplete="new-password" required>
+
+          <button id="signupButton" type="submit">Créer mon compte</button>
+          <p id="signupMessage" class="message" aria-live="polite"></p>
+        </form>
+
+        <p class="auth-switch">
+          Vous avez déjà un compte ?
+          <button id="authSwitchBack" type="button" class="text-button">Se connecter</button>
+        </p>
+      </section>
+
+      <section id="forgotPasswordForm" class="hidden">
+        <h2>Mot de passe oublié</h2>
+        <p>Entrez votre adresse e-mail pour recevoir un lien de réinitialisation.</p>
+        <form id="forgotPasswordSubmit">
+          <label for="forgotEmail">Adresse e-mail</label>
+          <input id="forgotEmail" type="email" autocomplete="email" required>
+          <button type="submit">Envoyer le lien</button>
+          <p id="forgotPasswordMessage" class="message" aria-live="polite"></p>
+        </form>
+        <button id="backToLogin" type="button" class="text-button">Retour à la connexion</button>
+      </section>
+
+      <section id="resetPasswordForm" class="hidden">
+        <h2>Nouveau mot de passe</h2>
+        <form id="resetPasswordSubmit">
+          <label for="newPassword">Nouveau mot de passe</label>
+          <input id="newPassword" type="password" minlength="8" autocomplete="new-password" required>
+
+          <label for="confirmNewPassword">Confirmer le mot de passe</label>
+          <input id="confirmNewPassword" type="password" minlength="8" autocomplete="new-password" required>
+
+          <button type="submit">Enregistrer le nouveau mot de passe</button>
+          <p id="resetPasswordMessage" class="message" aria-live="polite"></p>
+        </form>
+      </section>
     </div>
-
-    <div class="auth-intro">
-
-      <p class="eyebrow">BIENVENUE</p>
-
-      <h1 id="authTitle">Créer votre compte</h1>
-
-      <p class="muted" id="authSubtitle">Démarrez avec 7 jours d'essai gratuit.</p>
-
-    </div>
-
-    <form id="signupForm" class="form">
-
-      <label>Votre nom
-
-        <input id="fullName" type="text" maxlength="100" autocomplete="name" required placeholder="Votre nom complet">
-
-      </label>
-
-      <label>Nom du commerce
-
-        <input id="businessName" type="text" maxlength="100" required placeholder="Ex. Boutique Camara">
-
-      </label>
-
-      <label>Adresse e-mail
-
-        <input id="authEmail" type="email" autocomplete="email" required placeholder="exemple@email.com">
-
-      </label>
-
-      <label>Mot de passe
-
-        <input id="authPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="8 caractères minimum">
-
-      </label>
-
-      <button class="button primary" type="submit" id="signupButton">Créer mon compte</button>
-
-      <p id="signupMessage" class="message" aria-live="polite"></p>
-
-    </form>
-
-    <form id="loginForm" class="form" hidden>
-
-      <label>Adresse e-mail
-
-        <input id="loginEmail" type="email" autocomplete="email" required placeholder="exemple@email.com">
-
-      </label>
-
-      <label>Mot de passe
-
-        <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Votre mot de passe">
-
-      </label>
-
-      <button class="button primary" type="submit">Se connecter</button>
-
-     <button type="button" id="forgotPasswordButton" class="text-button">
-     Mot de passe oublié ?
-    </button>
-
-<p id="loginMessage" class="message" aria-live="polite"></p>
-
-    </form>
-    <!-- FORMULAIRE MOT DE PASSE OUBLIÉ -->
-<form id="forgotPasswordForm" class="form" hidden>
-  <h2>Mot de passe oublié ?</h2>
-  <p class="muted">
-    Entre ton adresse e-mail. Nous t'enverrons un lien pour réinitialiser ton mot de passe.
-  </p>
-
-  <label>Adresse e-mail
-    <input
-      id="forgotEmail"
-      type="email"
-      autocomplete="email"
-      required
-      placeholder="exemple@email.com"
-    >
-  </label>
-
-  <button class="button primary" type="submit" id="forgotPasswordSubmit">
-    Envoyer le lien
-  </button>
-
-  <p id="forgotPasswordMessage" class="message" aria-live="polite"></p>
-
-  <button type="button" id="backToLogin" class="text-button">
-    Retour à la connexion
-  </button>
-</form>
-
-<!-- FORMULAIRE NOUVEAU MOT DE PASSE -->
-<form id="resetPasswordForm" class="form" hidden>
-  <h2>Nouveau mot de passe</h2>
-  <p class="muted">
-    Choisis un nouveau mot de passe pour ton compte.
-  </p>
-
-  <label>Nouveau mot de passe
-    <input
-      id="newPassword"
-      type="password"
-      minlength="8"
-      autocomplete="new-password"
-      required
-      placeholder="8 caractères minimum"
-    >
-  </label>
-
-  <label>Confirmer le nouveau mot de passe
-    <input
-      id="confirmNewPassword"
-      type="password"
-      minlength="8"
-      autocomplete="new-password"
-      required
-      placeholder="Répète ton mot de passe"
-    >
-  </label>
-
-  <button class="button primary" type="submit" id="resetPasswordSubmit">
-    Enregistrer le nouveau mot de passe
-  </button>
-
-  <p id="resetPasswordMessage" class="message" aria-live="polite"></p>
-</form>
-
-    <div class="auth-switch">
-
-      <span id="authSwitchText">Vous avez déjà un compte ?</span>
-
-      <button type="button" id="authSwitch" class="text-button">Se connecter</button>
-
-    </div>
-
   </div>
 
-</section>
-
-<div id="appShell" hidden>
-
-  <header class="topbar">
-
-    <div class="brand">
-
-      <span class="logo">SB</span>
-
-      <span><b>SAMA BUSINESS</b><small>Votre commerce, mieux organisé.</small></span>
-
-    </div>
-
-    <div class="header-actions">
-
-      <span id="connection" class="pill">Vérification…</span>
-
-      <button id="logoutButton" class="button light">Déconnexion</button>
-
-    </div>
-
-  </header>
-
-  <main>
-
-    <section class="welcome">
-
-      <div>
-
-        <p class="eyebrow">ESPACE COMMERÇANT</p>
-
-        <h1>Bonjour <span id="welcomeName"></span> 👋</h1>
-
-        <p class="muted" id="businessLabel">Voici la situation de votre commerce.</p>
-
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-logo">SB</div>
+        <div>
+          <strong>SAMA BUSINESS</strong>
+          <small id="businessLabel">Votre commerce</small>
+        </div>
       </div>
 
-      <label class="lang">Langue
-
-        <select id="language">
-
+      <div class="topbar-actions">
+        <span id="connection" class="connection-status">Connexion</span>
+        <select id="language" aria-label="Langue">
           <option value="fr">Français</option>
-
           <option value="wo">Wolof</option>
-
           <option value="en">English</option>
-
         </select>
+        <button id="logoutButton" type="button">Déconnexion</button>
+      </div>
+    </header>
 
-      </label>
-
-    </section>
-
-    <section id="subscriptionBanner" class="panel">
-
-      <h3>Votre abonnement</h3>
-
-      <p id="subscriptionInfo" class="muted">Chargement de votre abonnement…</p>
-
-    </section>
-
-    <section class="metrics">
-
-      <article class="metric"><span>Chiffre d'affaires</span><strong id="revenue">0 F</strong><small>Aujourd'hui</small></article>
-
-      <article class="metric"><span>Dépenses</span><strong id="expenses">0 F</strong><small>Aujourd'hui</small></article>
-
-      <article class="metric"><span>Résultat estimé</span><strong id="profit">0 F</strong><small>Ventes - coûts - dépenses</small></article>
-
-      <article class="metric"><span>Articles en stock</span><strong id="stockCount">0</strong><small>Unités disponibles</small></article>
-
-    </section>
-
-    <nav class="tabs" aria-label="Navigation">
-
-      <button class="tab active" data-view="dashboard">Accueil</button>
-
-      <button class="tab" data-view="sales">Ventes</button>
-
-      <button class="tab" data-view="products">Produits</button>
-
-      <button class="tab" data-view="expenses">Dépenses</button>
-      
-      <button class="tab" data-view="cash">Caisse</button>
-      
-      <button class="tab" data-view="reports">Rapports</button>
-      <button class="tab" data-view="report-settings" id="reportSettingsTab" hidden>
-  Paramètres des rapports
-</button>
+    <nav class="main-navigation" aria-label="Navigation principale">
+      <button type="button" data-view="dashboard" class="active">Accueil</button>
+      <button type="button" data-view="sales">Ventes</button>
+      <button type="button" data-view="products">Produits</button>
+      <button type="button" data-view="expenses">Dépenses</button>
+      <button type="button" data-view="cash">Caisse</button>
+      <button type="button" data-view="reports">Rapports</button>
+      <button type="button" data-view="report-settings" id="reportSettingsTab" class="hidden">
+        Paramètres des rapports
+      </button>
     </nav>
 
-    <section id="view-dashboard" class="view">
+    <main class="main-content">
+      <section id="subscriptionBanner" class="subscription-banner hidden">
+        <div id="subscriptionInfo"></div>
+      </section>
 
-      <div class="section-heading"><h2>Vue d'ensemble</h2><button id="refresh" class="button light">Actualiser</button></div>
-
-      <div class="panel"><h3>Alertes de stock</h3><div id="alerts" class="empty">Aucune alerte.</div></div>
-
-      <div class="panel"><h3>Dernières opérations</h3><div id="recent" class="empty">Aucune opération enregistrée.</div></div>
-
-      <p class="note">Vos données seront progressivement synchronisées avec votre espace sécurisé.</p>
-
-    </section>
-
-    <section id="view-sales" class="view hidden">
-
-      <h2>Nouvelle vente</h2>
-
-      <form id="saleForm" class="panel form">
-
-        <label for="saleProductSearch">Rechercher un produit</label>
-
-<input
-  id="saleProductSearch"
-  type="search"
-  placeholder="Tape le nom du produit..."
-  autocomplete="off"
->
-
-<div
-  id="saleProductResults"
-  class="sale-product-results"
-></div>
-
-<select id="saleProduct" required hidden></select>
-
-        <div class="two">
-
-          <label>Quantité<input id="saleQty" type="number" min="1" step="1" value="1" required></label>
-
-          <label>Paiement
-
-  <select id="salePayment">
-
-    <option value="cash">Espèces</option>
-
-    <option value="wave">Wave</option>
-
-    <option value="orange_money">Orange Money</option>
-
-    <option value="other">Autre</option>
-
-  </select>
-
-</label>
-
+      <!-- ACCUEIL -->
+      <section id="view-dashboard" class="view active">
+        <div class="page-heading">
+          <div>
+            <h1>Tableau de bord</h1>
+            <p>Vue générale de votre commerce</p>
+          </div>
+          <button id="refresh" type="button">Actualiser</button>
         </div>
 
-        <button class="button primary" type="submit">Enregistrer la vente</button>
-
-        <p id="saleMessage" class="message" aria-live="polite"></p>
-
-      </form>
-
-      <div class="panel"><h3>Historique des ventes</h3><div id="salesList" class="empty">Aucune vente.</div></div>
-
-    </section>
-
-    <section id="view-products" class="view hidden">
-
-      <h2>Produits et stocks</h2>
-
-      <form id="productForm" class="panel form">
-
-        <label>Nom du produit<input id="productName" required maxlength="80" placeholder="Ex. Baguette"></label>
-
-        <div class="two">
-
-          <label>Prix de vente (FCFA)<input id="productPrice" type="number" min="1" step="1" required></label>
-
-          <label>Coût unitaire (FCFA)<input id="productCost" type="number" min="0" step="1" value="0" required></label>
-
+        <div class="dashboard-grid">
+          <article class="metric-card">
+            <span>Chiffre d'affaires</span>
+            <strong id="revenue">0 FCFA</strong>
+          </article>
+          <article class="metric-card">
+            <span>Dépenses</span>
+            <strong id="expenses">0 FCFA</strong>
+          </article>
+          <article class="metric-card">
+            <span>Bénéfice net</span>
+            <strong id="profit">0 FCFA</strong>
+          </article>
+          <article class="metric-card">
+            <span>Produits en stock</span>
+            <strong id="stockCount">0</strong>
+          </article>
         </div>
 
-        <label>Stock initial<input id="productStock" type="number" min="0" step="1" value="0" required></label>
+        <div class="dashboard-panels">
+          <article class="panel">
+            <h2>Alertes de stock</h2>
+            <div id="alerts"></div>
+          </article>
+          <article class="panel">
+            <h2>Activité récente</h2>
+            <div id="recent"></div>
+          </article>
+        </div>
+      </section>
 
-        <button class="button primary" type="submit">Ajouter le produit</button>
+      <!-- VENTES -->
+      <section id="view-sales" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Ventes</h1>
+            <p>Enregistrer et suivre les ventes</p>
+          </div>
+        </div>
 
-        <p id="productMessage" class="message" aria-live="polite"></p>
+        <div class="panel">
+          <h2>Nouvelle vente</h2>
+          <form id="saleForm">
+            <label for="saleProductSearch">Rechercher un produit</label>
+            <input id="saleProductSearch" type="search" placeholder="Nom du produit">
 
-      </form>
+            <div id="saleProductResults"></div>
+            <input id="saleProduct" type="hidden">
 
-      <div class="panel"><h3>Inventaire</h3><div id="productsList" class="empty">Aucun produit.</div></div>
+            <label for="saleQty">Quantité</label>
+            <input id="saleQty" type="number" min="1" step="1" value="1" required>
 
-    </section>
-
-    <section id="view-expenses" class="view hidden">
-
-      <h2>Enregistrer une dépense</h2>
-
-      <form id="expenseForm" class="panel form">
-
-        <label>Motif<input id="expenseName" maxlength="100" required placeholder="Ex. Électricité"></label>
-
-        <label>Montant (FCFA)<input id="expenseAmount" type="number" min="1" step="1" required></label>
-
-       <label for="expensePayment">Mode de paiement</label>
-            <select id="expensePayment" required>
-                   <option value="cash">Espèces</option>
-                   <option value="wave">Wave</option>
-                   <option value="orange_money">Orange Money</option>
-                   <option value="other">Autre</option>
+            <label for="salePayment">Mode de paiement</label>
+            <select id="salePayment" required>
+              <option value="cash">Espèces</option>
+              <option value="wave">Wave</option>
+              <option value="orange_money">Orange Money</option>
+              <option value="other">Autres moyens</option>
             </select>
 
-        <button class="button primary" type="submit">Enregistrer la dépense</button>
+            <button type="submit">Enregistrer la vente</button>
+            <p id="saleMessage" class="message" aria-live="polite"></p>
+          </form>
+        </div>
 
-        <p id="expenseMessage" class="message" aria-live="polite"></p>
+        <div class="panel">
+          <h2>Historique des ventes</h2>
+          <div id="salesList"></div>
+        </div>
+      </section>
 
-      </form>
+      <!-- PRODUITS -->
+      <section id="view-products" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Produits et stock</h1>
+            <p>Gérer les articles de votre commerce</p>
+          </div>
+        </div>
 
-      <div class="panel"><h3>Historique des dépenses</h3><div id="expensesList" class="empty">Aucune dépense.</div></div>
+        <div class="panel">
+          <h2>Ajouter un produit</h2>
+          <form id="productForm">
+            <label for="productName">Nom du produit</label>
+            <input id="productName" type="text" required>
 
-    </section>
+            <label for="productPrice">Prix de vente (FCFA)</label>
+            <input id="productPrice" type="number" min="0" required>
 
-   
-<!-- ÉCRAN CAISSE -->
-<section id="view-cash" class="view">
-  <div class="panel">
-    <h2>Gestion de la caisse</h2>
-    <p id="cashStatus">Chargement de la caisse...</p>
-    <p id="cashMessage" class="message"></p>
+            <label for="productCost">Prix d'achat (FCFA)</label>
+            <input id="productCost" type="number" min="0" required>
+
+            <label for="productStock">Quantité en stock</label>
+            <input id="productStock" type="number" min="0" required>
+
+            <button type="submit">Enregistrer le produit</button>
+            <p id="productMessage" class="message" aria-live="polite"></p>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Liste des produits</h2>
+          <div id="productsList"></div>
+        </div>
+      </section>
+
+      <!-- DÉPENSES -->
+      <section id="view-expenses" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Dépenses</h1>
+            <p>Suivre les charges de votre commerce</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Nouvelle dépense</h2>
+          <form id="expenseForm">
+            <label for="expenseName">Description</label>
+            <input id="expenseName" type="text" required>
+
+            <label for="expenseAmount">Montant (FCFA)</label>
+            <input id="expenseAmount" type="number" min="1" required>
+
+            <label for="expensePayment">Mode de paiement</label>
+            <select id="expensePayment" required>
+              <option value="cash">Espèces</option>
+              <option value="wave">Wave</option>
+              <option value="orange_money">Orange Money</option>
+              <option value="other">Autres moyens</option>
+            </select>
+
+            <button type="submit">Enregistrer la dépense</button>
+            <p id="expenseMessage" class="message" aria-live="polite"></p>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Historique des dépenses</h2>
+          <div id="expensesList"></div>
+        </div>
+      </section>
+
+      <!-- CAISSE -->
+      <section id="view-cash" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Gestion de la caisse</h1>
+            <p>Ouverture, suivi et clôture journalière</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div id="cashStatus" aria-live="polite"></div>
+          <p id="cashMessage" class="message" aria-live="polite"></p>
+        </div>
+
+        <div class="panel">
+          <h2>Ouvrir la caisse</h2>
+          <form id="openCashForm">
+            <label for="openingAmount">Montant initial (FCFA)</label>
+            <input id="openingAmount" type="number" min="0" step="1" required>
+            <button type="submit">Ouvrir la caisse</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Clôturer la caisse</h2>
+          <p>Vérifiez le montant réellement présent dans la caisse avant la clôture.</p>
+
+          <div class="cash-summary">
+            <div>
+              <span>Montant théorique</span>
+              <strong id="expectedCash">0 FCFA</strong>
+            </div>
+            <div>
+              <span>Écart</span>
+              <strong id="cashDifference">0 FCFA</strong>
+            </div>
+          </div>
+
+          <form id="closeCashForm">
+            <label for="countedAmount">Montant compté (FCFA)</label>
+            <input id="countedAmount" type="number" min="0" step="1" required>
+            <button type="submit">Clôturer la caisse</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- RAPPORTS -->
+      <section id="view-reports" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Rapports journaliers</h1>
+            <p>Historique des clôtures et résultats de votre commerce</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <p id="reportsMessage" class="message" aria-live="polite"></p>
+          <div id="reportsList"></div>
+        </div>
+      </section>
+
+      <!-- PARAMÈTRES DES RAPPORTS -->
+      <section id="view-report-settings" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Transmission des rapports</h1>
+            <p>Configurer l'envoi automatique des rapports de caisse</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <form id="reportSettingsForm">
+            <label for="reportChannel">Canal de transmission</label>
+            <select id="reportChannel" required>
+              <option value="email">E-mail</option>
+              <option value="whatsapp">WhatsApp</option>
+            </select>
+
+            <label for="reportPhone">Numéro WhatsApp du responsable</label>
+            <input id="reportPhone" type="tel" placeholder="+221...">
+
+            <label for="reportEmail">Adresse e-mail du responsable</label>
+            <input id="reportEmail" type="email" placeholder="responsable@exemple.com">
+
+            <label class="checkbox-label" for="reportAutoEnabled">
+              <input id="reportAutoEnabled" type="checkbox">
+              Activer la transmission automatique
+            </label>
+
+            <button id="saveReportSettings" type="submit">Enregistrer les paramètres</button>
+            <p id="reportSettingsMessage" class="message" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <strong>SAMA BUSINESS</strong>
+      <span>Votre commerce, mieux organisé.</span>
+    </footer>
   </div>
-
-  <div class="panel">
-    <h3>Ouverture de la journée</h3>
-    <form id="openCashForm">
-      <label for="openingAmount">Fond de caisse initial (FCFA)</label>
-      <input
-        id="openingAmount"
-        type="number"
-        min="0"
-        step="1"
-        required
-        placeholder="Ex : 50000"
-      >
-      <button type="submit">Ouvrir la caisse</button>
-    </form>
-  </div>
-
-  <div class="panel">
-    <h3>Fermeture de la journée</h3>
-    <p>Compte physiquement l'argent présent dans le tiroir avant de fermer.</p>
-    <form id="closeCashForm">
-      <label for="countedAmount">Montant réellement compté (FCFA)</label>
-      <input
-        id="countedAmount"
-        type="number"
-        min="0"
-        step="1"
-        required
-        placeholder="Ex : 125000"
-      >
-      <button type="submit">Fermer la caisse et enregistrer le rapport</button>
-    </form>
-  </div>
-
-  <div class="panel">
-    <h3>Résultat de la clôture</h3>
-    <p>Montant théorique : <strong id="expectedCash">—</strong></p>
-    <p>Écart constaté : <strong id="cashDifference">—</strong></p>
-  </div>
-</section>
-
-<!-- ÉCRAN RAPPORTS -->
-<section id="view-reports" class="view">
-  <div class="panel">
-    <h2>Historique des rapports</h2>
-    <p>Retrouve les rapports journaliers enregistrés pour ton entreprise.</p>
-  </div>
-
-  <div class="panel">
-    <h3>Rapports enregistrés</h3>
-    <div id="reportsMessage" class="message"></div>
-    <div id="reportsList"></div>
-  </div>
-</section>
-<!-- PARAMÈTRES DE TRANSMISSION DES RAPPORTS -->
-<section id="view-report-settings" class="view hidden">
-  <div class="panel">
-    <h2>Transmission automatique des rapports</h2>
-    <p class="muted">
-      Configure le destinataire et le mode de transmission des rapports
-      après chaque fermeture de caisse.
-    </p>
-
-    <form id="reportSettingsForm" class="form">
-
-      <label for="reportChannel">Mode de transmission</label>
-      <select id="reportChannel" required>
-        <option value="whatsapp">WhatsApp</option>
-        <option value="email">Email</option>
-      </select>
-
-      <div id="reportPhoneGroup">
-        <label for="reportPhone">Numéro WhatsApp du destinataire</label>
-        <input
-          id="reportPhone"
-          type="tel"
-          maxlength="25"
-          placeholder="Ex. +221771234567"
-        >
-      </div>
-
-      <div id="reportEmailGroup" hidden>
-        <label for="reportEmail">Adresse email du destinataire</label>
-        <input
-          id="reportEmail"
-          type="email"
-          maxlength="254"
-          placeholder="Ex. responsable@entreprise.com"
-        >
-      </div>
-
-      <label class="checkbox-label">
-        <input type="checkbox" id="reportAutoEnabled">
-        Activer l'envoi automatique après chaque fermeture de caisse
-      </label>
-
-      <button type="submit" class="button primary" id="saveReportSettings">
-        Enregistrer les paramètres
-      </button>
-
-      <p id="reportSettingsMessage" class="message" aria-live="polite"></p>
-    </form>
-  </div>
-
-  <div class="panel">
-    <h3>Informations</h3>
-    <p class="muted">
-      Seul le propriétaire du commerce peut modifier ces paramètres.
-      Les employés peuvent continuer à fermer la caisse et consulter les rapports.
-    </p>
-  </div>
-</section>
-  
-  </main>
-
-  <footer>SAMA BUSINESS · FCFA</footer>
-
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-<script src="features.js?v=20261129fix2"></script>
-<script src="app.js"></script>
-
 </body>
-
 </html>
+
