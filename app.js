@@ -12,7 +12,7 @@
 
 const SUPABASE_URL = "https://pumazxowmymwmfthlbqw.supabase.co";
 
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhdXRoIiwicmVmIjoicHVtYXp4b3dteW13bWZ0aGxicXciLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc5NTAzNzkxMiwiZXhwIjoyMTEwNjEzOTEyfQ.2gVhfIMDxx4JlU5LG-pIDuht7T5D50loJOi7TQE3hYY";
+const SUPABASE_KEY = "sb_publishable_P2l8NGP6cJPBoWvburtXCg_mz7HI1kL";
 
 let supabaseClient = null;
 
