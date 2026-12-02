@@ -569,10 +569,10 @@ window.SamaFeatures = window.SamaFeatures || {};
             if (error) throw error;
 
       if (data?.skipped) {
-        throw new Error(
-          data.reason || "L'envoi du rapport a été ignoré."
-        );
-      }
+  throw new Error(
+    data.message || data.reason || "L'envoi du rapport a été ignoré."
+  );
+}
 
       if (!data || data.success !== true) {
         throw new Error(
