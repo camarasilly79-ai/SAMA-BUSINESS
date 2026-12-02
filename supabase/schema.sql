@@ -196,3 +196,203 @@ for select using (public.is_business_member(business_id));
 -- Add role-based write restrictions, audited RPCs for atomic sales/stock changes,
 -- secure onboarding/invitations, rate limits, backup policies and automated tests
 -- before onboarding real paying businesses.
+
+
+-- ============================================================
+-- SAMA BUSINESS V1 - MISE A JOUR RAPPORTS ET SECURITE
+-- Migration additive : conserve les donnees existantes
+-- ============================================================
+
+-- 1. SUIVI DES ENVOIS EMAIL DES RAPPORTS
+ALTER TABLE public.daily_reports
+ADD COLUMN IF NOT EXISTS email_status text NOT NULL DEFAULT 'pending';
+
+ALTER TABLE public.daily_reports
+ADD COLUMN IF NOT EXISTS email_error text;
+
+ALTER TABLE public.daily_reports
+ADD COLUMN IF NOT EXISTS email_sent_at timestamptz;
+
+ALTER TABLE public.daily_reports
+ADD COLUMN IF NOT EXISTS email_attempted_at timestamptz;
+
+ALTER TABLE public.daily_reports
+ADD COLUMN IF NOT EXISTS email_attempts integer NOT NULL DEFAULT 0;
+
+
+-- 2. PARAMETRES DE TRANSMISSION DES RAPPORTS
+CREATE TABLE IF NOT EXISTS public.report_delivery_settings (
+    business_id uuid PRIMARY KEY
+        REFERENCES public.businesses(id) ON DELETE CASCADE,
+
+    channel text NOT NULL DEFAULT 'email'
+        CHECK (channel IN ('email', 'whatsapp')),
+
+    recipient_phone text,
+    recipient_email text,
+
+    enabled boolean NOT NULL DEFAULT false,
+
+    updated_by uuid REFERENCES auth.users(id),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+
+-- 3. FONCTION DE VERIFICATION DU PROPRIETAIRE
+CREATE OR REPLACE FUNCTION public.is_business_owner(
+    target_business uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.business_members bm
+        WHERE bm.business_id = target_business
+          AND bm.user_id = auth.uid()
+          AND bm.role = 'owner'
+    );
+$$;
+
+
+-- 4. ACTIVATION DE LA SECURITE DES PARAMETRES
+ALTER TABLE public.report_delivery_settings
+ENABLE ROW LEVEL SECURITY;
+
+
+-- Tous les membres peuvent consulter les parametres.
+DROP POLICY IF EXISTS "Members read report settings"
+ON public.report_delivery_settings;
+
+CREATE POLICY "Members read report settings"
+ON public.report_delivery_settings
+FOR SELECT
+TO authenticated
+USING (
+    public.is_business_member(business_id)
+);
+
+
+-- Seul le proprietaire peut creer les parametres.
+DROP POLICY IF EXISTS "Owners insert report settings"
+ON public.report_delivery_settings;
+
+CREATE POLICY "Owners insert report settings"
+ON public.report_delivery_settings
+FOR INSERT
+TO authenticated
+WITH CHECK (
+    public.is_business_owner(business_id)
+);
+
+
+-- Seul le proprietaire peut modifier les parametres.
+DROP POLICY IF EXISTS "Owners update report settings"
+ON public.report_delivery_settings;
+
+CREATE POLICY "Owners update report settings"
+ON public.report_delivery_settings
+FOR UPDATE
+TO authenticated
+USING (
+    public.is_business_owner(business_id)
+)
+WITH CHECK (
+    public.is_business_owner(business_id)
+);
+
+
+-- Seul le proprietaire peut supprimer les parametres.
+DROP POLICY IF EXISTS "Owners delete report settings"
+ON public.report_delivery_settings;
+
+CREATE POLICY "Owners delete report settings"
+ON public.report_delivery_settings
+FOR DELETE
+TO authenticated
+USING (
+    public.is_business_owner(business_id)
+);
+
+
+-- 5. AUTORISATIONS SUR LA TABLE
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON public.report_delivery_settings
+TO authenticated;
+
+
+-- 6. CORRECTION SECURISEE DE L'OUVERTURE DE CAISSE
+-- Le wrapper public execute la fonction interne avec les droits
+-- de son proprietaire. La fonction interne verifie auth.uid()
+-- et l'appartenance au commerce.
+
+CREATE OR REPLACE FUNCTION public.open_cash_register(
+    p_business_id uuid,
+    p_opening_amount bigint
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT app_private.open_cash_register_impl(
+        p_business_id,
+        p_opening_amount
+    );
+$$;
+
+
+-- 7. CORRECTION SECURISEE DE LA FERMETURE DE CAISSE
+
+CREATE OR REPLACE FUNCTION public.close_cash_register(
+    p_register_id uuid,
+    p_counted_amount bigint
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT app_private.close_cash_register_impl(
+        p_register_id,
+        p_counted_amount
+    );
+$$;
+
+
+-- 8. PROTECTION DES FONCTIONS INTERNES
+REVOKE ALL ON FUNCTION app_private.open_cash_register_impl(uuid, bigint)
+FROM PUBLIC, anon;
+
+REVOKE ALL ON FUNCTION app_private.close_cash_register_impl(uuid, bigint)
+FROM PUBLIC, anon;
+
+
+-- 9. AUTORISATION DES UTILISATEURS CONNECTES
+REVOKE ALL ON FUNCTION public.open_cash_register(uuid, bigint)
+FROM PUBLIC, anon;
+
+REVOKE ALL ON FUNCTION public.close_cash_register(uuid, bigint)
+FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.open_cash_register(uuid, bigint)
+TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.close_cash_register(uuid, bigint)
+TO authenticated;
+
+
+-- 10. INDEX POUR ACCELERER LES RAPPORTS
+CREATE INDEX IF NOT EXISTS daily_reports_business_date_idx
+ON public.daily_reports(business_id, business_date DESC);
+
+CREATE INDEX IF NOT EXISTS daily_reports_email_status_idx
+ON public.daily_reports(email_status);
+
+
+-- 11. FIN DE LA MISE A JOUR
+-- Les donnees existantes ne sont pas supprimees.
+-- ============================================================
