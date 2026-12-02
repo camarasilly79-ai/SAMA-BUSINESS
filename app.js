@@ -367,15 +367,37 @@ async function syncExpensesFromCloud() {
    AUTHENTIFICATION
    ============================================================ */
 
+
 function showAuth() {
-  if ($("authScreen")) $("authScreen").hidden = false;
-  if ($("appShell")) $("appShell").hidden = true;
+  const authScreen = $("authScreen");
+  const appShell = $("appShell");
+
+  if (authScreen) {
+    authScreen.hidden = false;
+    authScreen.classList.remove("hidden");
+  }
+
+  if (appShell) {
+    appShell.hidden = true;
+    appShell.classList.add("hidden");
+  }
 }
 
 function showApp() {
-  if ($("authScreen")) $("authScreen").hidden = true;
-  if ($("appShell")) $("appShell").hidden = false;
+  const authScreen = $("authScreen");
+  const appShell = $("appShell");
+
+  if (authScreen) {
+    authScreen.hidden = true;
+    authScreen.classList.add("hidden");
+  }
+
+  if (appShell) {
+    appShell.hidden = false;
+    appShell.classList.remove("hidden");
+  }
 }
+
 
 function switchAuthMode() {
   const signupForm = $("signupForm");
