@@ -15,32 +15,41 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="features.js?v=20261129fix2" defer></script>
   <script src="app.js?v=20261202" defer></script>
-<script>
-window.addEventListener("error", function (event) {
-  document.addEventListener("DOMContentLoaded", function () {
-    const box = document.createElement("pre");
-    box.style.cssText =
-      "background:#fff0f0;color:#a00000;padding:15px;" +
-      "margin:15px;border:2px solid #a00000;" +
-      "white-space:pre-wrap;overflow-wrap:anywhere;";
-    box.textContent =
-      "ERREUR SAMA BUSINESS :\n" +
-      event.message + "\nFichier : " +
-      event.filename + "\nLigne : " + event.lineno;
-    document.body.prepend(box);
-  });
-});
 
-window.addEventListener("unhandledrejection", function (event) {
-  document.addEventListener("DOMContentLoaded", function () {
-    const box = document.createElement("pre");
-    box.style.cssText =
-      "background:#fff0f0;color:#a00000;padding:15px;margin:15px;";
-    box.textContent = "ERREUR ASYNCHRONE : " + event.reason;
-    document.body.prepend(box);
+<script>
+(function () {
+  function showError(title, details) {
+    function display() {
+      var box = document.createElement("div");
+      box.style.cssText =
+        "position:fixed;z-index:999999;top:0;left:0;" +
+        "width:100%;padding:20px;background:#fff0f0;" +
+        "color:#a00000;font:14px monospace;" +
+        "white-space:pre-wrap;overflow-wrap:anywhere;" +
+        "max-height:90vh;overflow:auto;";
+      box.textContent = title + "\n\n" + details;
+      document.body.appendChild(box);
+    }
+
+    if (document.body) {
+      display();
+    } else {
+      document.addEventListener("DOMContentLoaded", display);
+    }
+  }
+
+  window.addEventListener("error", function (e) {
+    showError("ERREUR JAVASCRIPT", 
+      e.message + "\nFichier : " + e.filename +
+      "\nLigne : " + e.lineno);
   });
-});
+
+  window.addEventListener("unhandledrejection", function (e) {
+    showError("ERREUR ASYNCHRONE", String(e.reason));
+  });
+})();
 </script>
+
 </head>
 
 <body>
