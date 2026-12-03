@@ -690,6 +690,7 @@ function renderSubscription() {
    SEUL LE PROPRIÉTAIRE PEUT LES MODIFIER
    ============================================================ */
 
+
 function setupReportSettings() {
   $("reportChannel")?.addEventListener(
     "change",
@@ -702,31 +703,65 @@ function setupReportSettings() {
   );
 }
 
+function setReportTabVisibility(visible) {
+  const tab = $("reportSettingsTab");
+  if (!tab) return;
+
+  tab.hidden = !visible;
+  tab.classList.toggle("hidden", !visible);
+  tab.setAttribute("aria-hidden", String(!visible));
+}
+
+function setReportFieldVisibility(inputId, visible) {
+  const input = $(inputId);
+  if (!input) return;
+
+  const container =
+    input.closest("[data-report-field]") ||
+    input.closest("label") ||
+    input.parentElement;
+
+  if (!container) return;
+
+  container.hidden = !visible;
+  container.classList.toggle("hidden", !visible);
+}
+
 function updateReportChannelFields() {
   const channel = $("reportChannel")?.value || "whatsapp";
 
-  if ($("reportPhoneGroup")) {
-    $("reportPhoneGroup").hidden = channel !== "whatsapp";
+  const showPhone = channel === "whatsapp";
+  const showEmail = channel === "email";
+
+  const phoneGroup = $("reportPhoneGroup");
+  const emailGroup = $("reportEmailGroup");
+
+  if (phoneGroup) {
+    phoneGroup.hidden = !showPhone;
+    phoneGroup.classList.toggle("hidden", !showPhone);
+  } else {
+    setReportFieldVisibility("reportPhone", showPhone);
   }
 
-  if ($("reportEmailGroup")) {
-    $("reportEmailGroup").hidden = channel !== "email";
+  if (emailGroup) {
+    emailGroup.hidden = !showEmail;
+    emailGroup.classList.toggle("hidden", !showEmail);
+  } else {
+    setReportFieldVisibility("reportEmail", showEmail);
   }
 
   if ($("reportPhone")) {
-    $("reportPhone").required = channel === "whatsapp";
+    $("reportPhone").required = showPhone;
   }
 
   if ($("reportEmail")) {
-    $("reportEmail").required = channel === "email";
+    $("reportEmail").required = showEmail;
   }
 }
 
+
 async function loadReportSettings() {
-  const tab = $("reportSettingsTab");
-
-  if (tab) tab.hidden = true;
-
+  setReportTabVisibility(false);
   isBusinessOwner = false;
 
   if (!currentUser || !currentBusinessId) return;
@@ -744,9 +779,21 @@ async function loadReportSettings() {
 
     isBusinessOwner = membership?.role === "owner";
 
-    if (!isBusinessOwner) return;
+    if (!isBusinessOwner) {
+      setReportTabVisibility(false);
 
-    if (tab) tab.hidden = false;
+      const settingsView = $("view-report-settings");
+
+      if (settingsView) {
+        settingsView.hidden = true;
+        settingsView.classList.add("hidden");
+        settingsView.classList.remove("active");
+      }
+
+      return;
+    }
+
+    setReportTabVisibility(true);
 
     const { data, error } = await supabaseClient
       .from("report_delivery_settings")
@@ -756,34 +803,20 @@ async function loadReportSettings() {
 
     if (error) throw error;
 
-    if (data) {
-      if ($("reportChannel")) {
-        $("reportChannel").value = data.channel || "whatsapp";
-      }
+    if ($("reportChannel")) {
+      $("reportChannel").value = data?.channel || "whatsapp";
+    }
 
-      if ($("reportPhone")) {
-        $("reportPhone").value = data.recipient_phone || "";
-      }
+    if ($("reportPhone")) {
+      $("reportPhone").value = data?.recipient_phone || "";
+    }
 
-      if ($("reportEmail")) {
-        $("reportEmail").value = data.recipient_email || "";
-      }
+    if ($("reportEmail")) {
+      $("reportEmail").value = data?.recipient_email || "";
+    }
 
-      if ($("reportAutoEnabled")) {
-        $("reportAutoEnabled").checked = Boolean(data.enabled);
-      }
-
-    } else {
-      if ($("reportChannel")) {
-        $("reportChannel").value = "whatsapp";
-      }
-
-      if ($("reportPhone")) $("reportPhone").value = "";
-      if ($("reportEmail")) $("reportEmail").value = "";
-
-      if ($("reportAutoEnabled")) {
-        $("reportAutoEnabled").checked = false;
-      }
+    if ($("reportAutoEnabled")) {
+      $("reportAutoEnabled").checked = Boolean(data?.enabled);
     }
 
     updateReportChannelFields();
@@ -794,6 +827,8 @@ async function loadReportSettings() {
       error
     );
 
+    setReportTabVisibility(false);
+
     setMessage(
       "reportSettingsMessage",
       "Impossible de charger les paramètres : " + error.message,
@@ -802,77 +837,86 @@ async function loadReportSettings() {
   }
 }
 
+
 async function saveReportSettings(event) {
   event.preventDefault();
-
-  if (!isBusinessOwner) {
-    setMessage(
-      "reportSettingsMessage",
-      "Seul le propriétaire peut modifier ces paramètres.",
-      true
-    );
-    return;
-  }
-
-  const channel = $("reportChannel")?.value;
-  const phone = $("reportPhone")?.value.trim() || "";
-  const email = $("reportEmail")?.value.trim() || "";
-  const enabled = Boolean($("reportAutoEnabled")?.checked);
-
-  if (!["whatsapp", "email"].includes(channel)) {
-    setMessage(
-      "reportSettingsMessage",
-      "Mode de transmission invalide.",
-      true
-    );
-    return;
-  }
-
-  if (channel === "whatsapp" && !phone) {
-    setMessage(
-      "reportSettingsMessage",
-      "Entre le numéro WhatsApp du destinataire.",
-      true
-    );
-    return;
-  }
-
-  if (channel === "email" && !email) {
-    setMessage(
-      "reportSettingsMessage",
-      "Entre l'adresse email du destinataire.",
-      true
-    );
-    return;
-  }
-
-  if (
-    channel === "email" &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  ) {
-    setMessage(
-      "reportSettingsMessage",
-      "L'adresse email n'est pas valide.",
-      true
-    );
-    return;
-  }
 
   const button = $("saveReportSettings");
 
   if (button) button.disabled = true;
 
-  setMessage(
-    "reportSettingsMessage",
-    "Enregistrement en cours..."
-  );
-
   try {
+    if (!currentUser || !currentBusinessId) {
+      throw new Error("Session ou commerce introuvable.");
+    }
+
+    /*
+     * Vérification du rôle réel auprès de Supabase.
+     * La variable JavaScript seule ne donne aucun droit.
+     */
+
+    const { data: membership, error: membershipError } =
+      await supabaseClient
+        .from("business_members")
+        .select("role")
+        .eq("business_id", currentBusinessId)
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+    if (membershipError) throw membershipError;
+
+    if (membership?.role !== "owner") {
+      isBusinessOwner = false;
+      setReportTabVisibility(false);
+
+      throw new Error(
+        "Seul le propriétaire peut modifier ces paramètres."
+      );
+    }
+
+    isBusinessOwner = true;
+
+    const channel = $("reportChannel")?.value;
+    const phone = $("reportPhone")?.value.trim() || "";
+    const email = $("reportEmail")?.value.trim() || "";
+    const enabled = Boolean($("reportAutoEnabled")?.checked);
+
+    if (!["whatsapp", "email"].includes(channel)) {
+      throw new Error("Mode de transmission invalide.");
+    }
+
+    if (enabled && channel === "whatsapp" && !phone) {
+      throw new Error(
+        "Entre le numéro WhatsApp du destinataire."
+      );
+    }
+
+    if (enabled && channel === "email" && !email) {
+      throw new Error(
+        "Entre l'adresse email du destinataire."
+      );
+    }
+
+    if (
+      channel === "email" &&
+      email &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      throw new Error("L'adresse email n'est pas valide.");
+    }
+
+    setMessage(
+      "reportSettingsMessage",
+      "Enregistrement en cours..."
+    );
+
     const settings = {
       business_id: currentBusinessId,
       channel,
-      recipient_phone: channel === "whatsapp" ? phone : null,
-      recipient_email: channel === "email" ? email : null,
+      recipient_phone:
+        channel === "whatsapp" ? phone : null,
+      recipient_email:
+        channel === "email" ? email : null,
       enabled,
       updated_by: currentUser.id,
       updated_at: new Date().toISOString()
@@ -892,11 +936,14 @@ async function saveReportSettings(event) {
     );
 
   } catch (error) {
-    console.error("Enregistrement des paramètres :", error);
+    console.error(
+      "Enregistrement des paramètres :",
+      error
+    );
 
     setMessage(
       "reportSettingsMessage",
-      "Enregistrement impossible : " + error.message,
+      error.message || "Enregistrement impossible.",
       true
     );
 
@@ -904,6 +951,7 @@ async function saveReportSettings(event) {
     if (button) button.disabled = false;
   }
 }
+
 
 /* ============================================================
    DÉMARRAGE DE L'APPLICATION
@@ -1642,6 +1690,13 @@ function setupNavigation() {
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => {
       const viewName = button.dataset.view;
+       if (viewName === "report-settings") {
+  if (!isBusinessOwner) {
+    alert("Seul le propriétaire peut accéder à ces paramètres.");
+    setReportTabVisibility(false);
+    return;
+  }
+}
 
       document.querySelectorAll("[data-view]").forEach((item) => {
         item.classList.toggle("active", item === button);
