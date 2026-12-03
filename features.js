@@ -9,6 +9,9 @@
    - Détails des rapports
    - Partage WhatsApp
    - Envoi et renvoi des rapports par email
+   - Rapports hebdomadaires automatiques
+   - Archive des rapports hebdomadaires
+   - Destinataires hebdomadaires réservés au propriétaire
    ============================================================ */
 
 window.SamaFeatures = window.SamaFeatures || {};
@@ -34,8 +37,14 @@ window.SamaFeatures = window.SamaFeatures || {};
 
   let currentRegister = null;
   let currentReports = [];
+  let currentWeeklyReports = [];
+  let currentWeeklyRecipients = [];
   let reportDetailsOpen = null;
+  let weeklyDetailsOpen = null;
   let reportBusy = false;
+  let weeklyBusy = false;
+  let isBusinessOwner = false;
+  let weeklyRecipientEventsReady = false;
 
   /* ============================================================
      OUTILS GÉNÉRAUX
@@ -100,14 +109,6 @@ window.SamaFeatures = window.SamaFeatures || {};
       dateStyle: "medium",
       timeStyle: "short"
     });
-  }
-
-  function dateStart(date) {
-    return `${date}T00:00:00.000Z`;
-  }
-
-  function dateEnd(date) {
-    return `${date}T23:59:59.999Z`;
   }
 
   function getBusinessId() {
@@ -192,6 +193,21 @@ window.SamaFeatures = window.SamaFeatures || {};
     return { start, end };
   }
 
+  function isSunday(dateString) {
+    if (!dateString) return false;
+
+    const date = new Date(`${dateString}T12:00:00Z`);
+
+    return !Number.isNaN(date.getTime()) &&
+      date.getUTCDay() === 0;
+  }
+
+  function getMondayFromSunday(sunday) {
+    const date = new Date(`${sunday}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - 6);
+    return date.toISOString().slice(0, 10);
+  }
+
   /* ============================================================
      RECHERCHE DE LA CAISSE DU JOUR
      ============================================================ */
@@ -239,29 +255,23 @@ window.SamaFeatures = window.SamaFeatures || {};
 
     const period = getPeriod(register);
 
-    const start = period.start;
-    const end = period.end;
-
-    let salesQuery = client
-      .from("sales")
-      .select("total_amount,payment_method,occurred_at,status")
-      .eq("business_id", businessId)
-      .gte("occurred_at", start)
-      .lte("occurred_at", end);
-
-    let expensesQuery = client
-      .from("expenses")
-      .select("amount,payment_method,occurred_at")
-      .eq("business_id", businessId)
-      .gte("occurred_at", start)
-      .lte("occurred_at", end);
-
     const [
       { data: sales, error: salesError },
       { data: expenses, error: expensesError }
     ] = await Promise.all([
-      salesQuery,
-      expensesQuery
+      client
+        .from("sales")
+        .select("total_amount,payment_method,occurred_at,status")
+        .eq("business_id", businessId)
+        .gte("occurred_at", period.start)
+        .lte("occurred_at", period.end),
+
+      client
+        .from("expenses")
+        .select("amount,payment_method,occurred_at")
+        .eq("business_id", businessId)
+        .gte("occurred_at", period.start)
+        .lte("occurred_at", period.end)
     ]);
 
     if (salesError) throw salesError;
@@ -302,7 +312,6 @@ window.SamaFeatures = window.SamaFeatures || {};
 
     const cashSales = number(paymentTotals.cash);
     const cashExpenses = number(expensePaymentTotals.cash);
-
     const openingAmount = number(register.opening_amount);
 
     const expectedAmount =
@@ -321,7 +330,6 @@ window.SamaFeatures = window.SamaFeatures || {};
 
   async function getDailyPaymentTotals(register) {
     const totals = await getCashTotals(register);
-
     return totals.paymentTotals;
   }
 
@@ -356,6 +364,675 @@ window.SamaFeatures = window.SamaFeatures || {};
     if (error) throw error;
 
     return data || [];
+  }
+
+  /* ============================================================
+     VÉRIFICATION DU PROPRIÉTAIRE
+     ============================================================ */
+
+  async function checkBusinessOwner() {
+    const client = getClient();
+    const businessId = getBusinessId();
+
+    isBusinessOwner = false;
+
+    if (!businessId) return false;
+
+    const { data: userData, error: userError } =
+      await client.auth.getUser();
+
+    if (userError || !userData?.user) {
+      return false;
+    }
+
+    const { data, error } = await client
+      .from("business_members")
+      .select("role")
+      .eq("business_id", businessId)
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Vérification du propriétaire :", error);
+      return false;
+    }
+
+    isBusinessOwner = data?.role === "owner";
+
+    return isBusinessOwner;
+  }
+
+  /* ============================================================
+     RAPPORTS HEBDOMADAIRES
+     ============================================================ */
+
+  async function getWeeklyReports() {
+    const client = getClient();
+    const businessId = getBusinessId();
+
+    if (!businessId) {
+      throw new Error("Entreprise introuvable.");
+    }
+
+    const { data, error } = await client
+      .from("weekly_reports")
+      .select("*")
+      .eq("business_id", businessId)
+      .order("week_start", { ascending: false })
+      .limit(52);
+
+    if (error) throw error;
+
+    currentWeeklyReports = data || [];
+
+    return currentWeeklyReports;
+  }
+
+  async function loadWeeklyRecipients() {
+    const client = getClient();
+    const businessId = getBusinessId();
+
+    currentWeeklyRecipients = [];
+
+    if (!businessId || !isBusinessOwner) {
+      return [];
+    }
+
+    const { data, error } = await client
+      .from("weekly_report_recipients")
+      .select("id,recipient_email,label,is_active")
+      .eq("business_id", businessId)
+      .order("created_at", { ascending: true });
+
+    if (error) throw error;
+
+    currentWeeklyRecipients = data || [];
+
+    return currentWeeklyRecipients;
+  }
+
+  async function addWeeklyRecipient(email, label = "") {
+    const client = getClient();
+    const businessId = getBusinessId();
+
+    if (!isBusinessOwner) {
+      throw new Error("Seul le propriétaire peut gérer les destinataires.");
+    }
+
+    const normalizedEmail = String(email || "")
+      .trim()
+      .toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      throw new Error("Adresse email invalide.");
+    }
+
+    const { data: userData } = await client.auth.getUser();
+
+    const { error } = await client
+      .from("weekly_report_recipients")
+      .upsert({
+        business_id: businessId,
+        recipient_email: normalizedEmail,
+        label: String(label || "").trim() || null,
+        is_active: true,
+        created_by: userData?.user?.id || null
+      }, {
+        onConflict: "business_id,recipient_email"
+      });
+
+    if (error) throw error;
+
+    await loadWeeklyRecipients();
+    renderWeeklySection();
+
+    return true;
+  }
+
+  async function removeWeeklyRecipient(recipientId) {
+    const client = getClient();
+    const businessId = getBusinessId();
+
+    if (!isBusinessOwner) {
+      throw new Error("Seul le propriétaire peut gérer les destinataires.");
+    }
+
+    if (!recipientId) {
+      throw new Error("Destinataire introuvable.");
+    }
+
+    const { error } = await client
+      .from("weekly_report_recipients")
+      .delete()
+      .eq("id", recipientId)
+      .eq("business_id", businessId);
+
+    if (error) throw error;
+
+    await loadWeeklyRecipients();
+    renderWeeklySection();
+
+    return true;
+  }
+
+  async function generateWeeklyReport(weekEnd) {
+    const client = getClient();
+    const businessId = getBusinessId();
+
+    if (!businessId) {
+      throw new Error("Entreprise introuvable.");
+    }
+
+    if (!weekEnd || !isSunday(weekEnd)) {
+      throw new Error("La date de fin doit être un dimanche.");
+    }
+
+    if (weeklyBusy) {
+      throw new Error("Une génération hebdomadaire est déjà en cours.");
+    }
+
+    weeklyBusy = true;
+
+    try {
+      const { data, error } = await client.functions.invoke(
+        "generate-weekly-report",
+        {
+          body: {
+            business_id: businessId,
+            week_end: weekEnd
+          }
+        }
+      );
+
+      if (error) throw error;
+
+      if (!data?.success) {
+        throw new Error(
+          data?.error || "La génération du rapport hebdomadaire a échoué."
+        );
+      }
+
+      await getWeeklyReports();
+
+      renderWeeklySection();
+
+      return data;
+
+    } finally {
+      weeklyBusy = false;
+    }
+  }
+
+  async function tryGenerateWeeklyAfterClosing(register) {
+    if (!register || !isSunday(register.business_date)) {
+      return null;
+    }
+
+    try {
+      setMessage(
+        "Clôture enregistrée. Génération du rapport hebdomadaire..."
+      );
+
+      const result = await generateWeeklyReport(register.business_date);
+
+      if (result.email_status === "sent") {
+        setMessage(
+          "Clôture enregistrée. Rapport hebdomadaire généré et envoyé."
+        );
+      } else {
+        setMessage(
+          "Clôture enregistrée. Rapport hebdomadaire archivé. Vérifiez le statut de l'email."
+        );
+      }
+
+      return result;
+
+    } catch (error) {
+      console.error("Génération hebdomadaire :", error);
+
+      setMessage(
+        "Clôture enregistrée. Le rapport hebdomadaire pourra être généré ultérieurement : " +
+        getErrorMessage(error),
+        true
+      );
+
+      return null;
+    }
+  }
+
+  function renderWeeklyDetails(report) {
+    const snapshot = report.snapshot || {};
+    const totals = snapshot.totals || {};
+    const payments = snapshot.payments || {};
+    const stock = snapshot.stock || {};
+
+    const topProducts = Array.isArray(snapshot.top_products)
+      ? snapshot.top_products
+      : [];
+
+    const closures = Array.isArray(snapshot.cash_closures)
+      ? snapshot.cash_closures
+      : [];
+
+    const lowStock = Array.isArray(stock.low_stock)
+      ? stock.low_stock
+      : [];
+
+    const productRows = topProducts.map((product, index) => `
+      <div class="report-line">
+        <span>${index + 1}. ${escapeHTML(product.name)}</span>
+        <strong>${number(product.quantity)} vendu(s)</strong>
+      </div>
+    `).join("") || `
+      <p class="muted">Aucun classement de produit disponible.</p>
+    `;
+
+    const stockRows = lowStock.map((product) => `
+      <div class="report-line">
+        <span>${escapeHTML(product.name)}</span>
+        <strong>
+          ${number(product.current)} restant(s)
+          ${product.out_of_stock ? " — Rupture" : " — Stock bas"}
+        </strong>
+      </div>
+    `).join("") || `
+      <p class="muted">Aucune alerte de stock.</p>
+    `;
+
+    const closureRows = closures.map((closure) => `
+      <div class="report-line">
+        <span>${escapeHTML(closure.date)}</span>
+        <strong>
+          Écart : ${money(closure.difference)}
+        </strong>
+      </div>
+    `).join("") || `
+      <p class="muted">Aucune clôture détaillée disponible.</p>
+    `;
+
+    return `
+      <div class="report-detail">
+
+        <div class="report-section">
+          <h4>Résumé financier de la semaine</h4>
+
+          <div class="report-line">
+            <span>Chiffre d'affaires</span>
+            <strong>${money(totals.sales_total)}</strong>
+          </div>
+
+          <div class="report-line">
+            <span>Nombre de ventes</span>
+            <strong>${number(totals.sales_count)}</strong>
+          </div>
+
+          <div class="report-line">
+            <span>Dépenses</span>
+            <strong>${money(totals.expenses_total)}</strong>
+          </div>
+
+          <div class="report-line">
+            <span>Coût des marchandises</span>
+            <strong>${money(totals.cost_of_goods)}</strong>
+          </div>
+
+          <div class="report-line">
+            <span>Bénéfice brut</span>
+            <strong>${money(totals.gross_profit)}</strong>
+          </div>
+
+          <div class="report-line">
+            <span>Bénéfice net</span>
+            <strong>${money(totals.net_profit)}</strong>
+          </div>
+
+          <div class="report-line">
+            <span>Jours clôturés</span>
+            <strong>${number(totals.closed_days)} / 7</strong>
+          </div>
+        </div>
+
+        <div class="report-section">
+          <h4>Répartition des paiements reçus</h4>
+          ${paymentRows(payments.sales)}
+        </div>
+
+        <div class="report-section">
+          <h4>Répartition des dépenses</h4>
+          ${paymentRows(payments.expenses)}
+        </div>
+
+        <div class="report-section">
+          <h4>Produits les plus vendus</h4>
+          ${productRows}
+        </div>
+
+        <div class="report-section">
+          <h4>Alertes de stock</h4>
+          ${stockRows}
+        </div>
+
+        <div class="report-section">
+          <h4>Clôtures de caisse</h4>
+          ${closureRows}
+        </div>
+
+        <div class="report-section">
+          <h4>État du rapport</h4>
+
+          <div class="report-line">
+            <span>Complétude</span>
+            <strong>
+              ${report.status === "complete" ? "Complet" : "Incomplet"}
+            </strong>
+          </div>
+
+          <div class="report-line">
+            <span>Transmission email</span>
+            <strong>
+              ${report.email_status === "sent"
+                ? "Envoyé"
+                : report.email_status === "failed"
+                  ? "Échec"
+                  : "En attente"}
+            </strong>
+          </div>
+
+          ${report.email_error ? `
+            <p class="report-error">
+              ${escapeHTML(report.email_error)}
+            </p>
+          ` : ""}
+
+          <small class="muted">
+            Généré le ${escapeHTML(formatDate(report.generated_at))}
+          </small>
+        </div>
+
+      </div>
+    `;
+  }
+
+  function renderWeeklySection() {
+    const target = $("reportsList");
+
+    if (!target) return;
+
+    const reports = currentWeeklyReports || [];
+
+    const recipientHTML = isBusinessOwner ? `
+      <div class="report-section weekly-recipient-panel">
+        <h4>Destinataires du rapport hebdomadaire</h4>
+
+        <p class="muted">
+          Le propriétaire reçoit automatiquement le rapport.
+          Vous pouvez ajouter d'autres destinataires.
+        </p>
+
+        <form id="weeklyRecipientForm" class="weekly-recipient-form">
+          <input
+            type="email"
+            id="weeklyRecipientEmail"
+            placeholder="Adresse email du destinataire"
+            required
+          >
+
+          <input
+            type="text"
+            id="weeklyRecipientLabel"
+            placeholder="Nom ou fonction (facultatif)"
+          >
+
+          <button type="submit" class="button">
+            Ajouter le destinataire
+          </button>
+        </form>
+
+        <div class="weekly-recipient-list">
+          ${currentWeeklyRecipients.map((recipient) => `
+            <div class="report-line">
+              <span>
+                <strong>${escapeHTML(recipient.recipient_email)}</strong>
+                ${recipient.label ? `
+                  <small class="muted">
+                    ${escapeHTML(recipient.label)}
+                  </small>
+                ` : ""}
+              </span>
+
+              <button
+                type="button"
+                class="button secondary"
+                data-remove-weekly-recipient="${escapeHTML(recipient.id)}"
+              >
+                Retirer
+              </button>
+            </div>
+          `).join("") || `
+            <p class="muted">Aucun destinataire supplémentaire.</p>
+          `}
+        </div>
+      </div>
+    ` : "";
+
+    const reportsHTML = reports.length
+      ? reports.map((report) => {
+          const snapshot = report.snapshot || {};
+          const totals = snapshot.totals || {};
+          const open = weeklyDetailsOpen === report.id;
+
+          const emailLabel = report.email_status === "sent"
+            ? "Email envoyé"
+            : report.email_status === "failed"
+              ? "Échec de l'envoi"
+              : "Email en attente";
+
+          return `
+            <article class="record report-record weekly-report-record">
+
+              <div class="report-record-header">
+                <div>
+                  <strong>
+                    Rapport hebdomadaire
+                  </strong>
+
+                  <small class="muted">
+                    Du ${escapeHTML(report.week_start)}
+                    au ${escapeHTML(report.week_end)}
+                  </small>
+
+                  <small class="muted">
+                    ${report.status === "complete"
+                      ? "Semaine complète"
+                      : "Rapport incomplet"}
+                  </small>
+                </div>
+
+                <div class="report-record-total">
+                  <strong>
+                    ${money(totals.sales_total)}
+                  </strong>
+
+                  <small class="${report.email_status === "sent"
+                    ? "success"
+                    : report.email_status === "failed"
+                      ? "danger"
+                      : "muted"}">
+                    ${escapeHTML(emailLabel)}
+                  </small>
+                </div>
+              </div>
+
+              <div class="report-record-actions">
+                <button
+                  type="button"
+                  class="button secondary"
+                  data-toggle-weekly-report="${escapeHTML(report.id)}"
+                >
+                  ${open ? "Masquer les détails" : "Voir le rapport"}
+                </button>
+              </div>
+
+              ${open ? renderWeeklyDetails(report) : ""}
+
+            </article>
+          `;
+        }).join("")
+      : `
+        <div class="record">
+          <p class="muted">
+            Aucun rapport hebdomadaire archivé pour le moment.
+          </p>
+        </div>
+      `;
+
+    const section = `
+      <section class="weekly-reports-section">
+        <h3>Rapports hebdomadaires</h3>
+
+        <p class="muted">
+          Synthèse du lundi au dimanche, après clôture de la caisse du dimanche.
+        </p>
+
+        ${recipientHTML}
+
+        <div class="weekly-report-history">
+          ${reportsHTML}
+        </div>
+      </section>
+    `;
+
+    target.insertAdjacentHTML(
+      "afterbegin",
+      section
+    );
+
+    setupWeeklyRecipientEvents();
+  }
+
+  async function loadWeeklyReports() {
+    try {
+      await checkBusinessOwner();
+
+      const tasks = [
+        getWeeklyReports()
+      ];
+
+      if (isBusinessOwner) {
+        tasks.push(loadWeeklyRecipients());
+      }
+
+      await Promise.all(tasks);
+
+      renderWeeklySection();
+
+      return currentWeeklyReports;
+
+    } catch (error) {
+      console.error("Chargement des rapports hebdomadaires :", error);
+
+      setMessage(
+        "Impossible de charger les rapports hebdomadaires : " +
+        getErrorMessage(error),
+        true
+      );
+
+      throw error;
+    }
+  }
+
+  function setupWeeklyRecipientEvents() {
+    const target = $("reportsList");
+
+    if (!target || weeklyRecipientEventsReady) return;
+
+    weeklyRecipientEventsReady = true;
+
+    target.addEventListener("submit", async (event) => {
+      if (event.target.id !== "weeklyRecipientForm") return;
+
+      event.preventDefault();
+
+      if (!isBusinessOwner) {
+        setMessage(
+          "Seul le propriétaire peut gérer les destinataires.",
+          true
+        );
+        return;
+      }
+
+      const email = $("weeklyRecipientEmail")?.value;
+      const label = $("weeklyRecipientLabel")?.value;
+      const button = event.target.querySelector("button[type='submit']");
+
+      if (button) button.disabled = true;
+
+      try {
+        await addWeeklyRecipient(email, label);
+
+        setMessage("Destinataire hebdomadaire ajouté.");
+
+      } catch (error) {
+        setMessage(
+          "Ajout impossible : " + getErrorMessage(error),
+          true
+        );
+
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+
+    target.addEventListener("click", async (event) => {
+      const remove = event.target.closest(
+        "[data-remove-weekly-recipient]"
+      );
+
+      const toggle = event.target.closest(
+        "[data-toggle-weekly-report]"
+      );
+
+      if (toggle) {
+        const id = toggle.dataset.toggleWeeklyReport;
+
+        weeklyDetailsOpen = weeklyDetailsOpen === id
+          ? null
+          : id;
+
+        renderWeeklySection();
+
+        return;
+      }
+
+      if (remove) {
+        if (!isBusinessOwner) {
+          setMessage(
+            "Seul le propriétaire peut retirer un destinataire.",
+            true
+          );
+          return;
+        }
+
+        remove.disabled = true;
+
+        try {
+          await removeWeeklyRecipient(
+            remove.dataset.removeWeeklyRecipient
+          );
+
+          setMessage("Destinataire retiré.");
+
+        } catch (error) {
+          setMessage(
+            "Suppression impossible : " + getErrorMessage(error),
+            true
+          );
+
+        } finally {
+          remove.disabled = false;
+        }
+      }
+    });
   }
 
   /* ============================================================
@@ -414,12 +1091,10 @@ window.SamaFeatures = window.SamaFeatures || {};
 
     const totals = await getCashTotals(register);
 
-    const expectedAmount = totals.expectedAmount;
-
     if (register.status === "open") {
       currentRegister = {
         ...register,
-        expected_amount: expectedAmount,
+        expected_amount: totals.expectedAmount,
         sales_cash_total: totals.cashSales,
         expenses_cash_total: totals.cashExpenses
       };
@@ -511,7 +1186,7 @@ window.SamaFeatures = window.SamaFeatures || {};
       }
     }
 
-    return {
+    const closedReport = {
       ...report,
       id: reportId || report.id || null,
       report_id: reportId || null,
@@ -526,10 +1201,27 @@ window.SamaFeatures = window.SamaFeatures || {};
         currentRegister?.difference ??
         0
     };
+
+    /*
+     * La clôture quotidienne est déjà enregistrée.
+     * Le rapport hebdomadaire est généré ensuite, sans
+     * annuler ni bloquer la clôture si l'email échoue.
+     */
+
+    await tryGenerateWeeklyAfterClosing(register);
+
+    try {
+      await loadReports();
+      await loadWeeklyReports();
+    } catch (refreshError) {
+      console.error("Actualisation des rapports :", refreshError);
+    }
+
+    return closedReport;
   }
 
   /* ============================================================
-     ENVOI D'UN RAPPORT PAR EMAIL
+     ENVOI D'UN RAPPORT JOURNALIER PAR EMAIL
      ============================================================ */
 
   async function sendReportEmail(reportId) {
@@ -670,7 +1362,7 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   /* ============================================================
-     DÉTAIL D'UN RAPPORT
+     DÉTAIL D'UN RAPPORT JOURNALIER
      ============================================================ */
 
   function renderReportDetails(report) {
@@ -841,7 +1533,7 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   /* ============================================================
-     HISTORIQUE DES RAPPORTS
+     HISTORIQUE DES RAPPORTS JOURNALIERS
      ============================================================ */
 
   function renderReports(reports = currentReports) {
@@ -851,12 +1543,22 @@ window.SamaFeatures = window.SamaFeatures || {};
 
     currentReports = reports || [];
 
+    const weeklySection = target.querySelector(
+      ".weekly-reports-section"
+    );
+
+    if (weeklySection) {
+      weeklySection.remove();
+    }
+
     if (!currentReports.length) {
       target.innerHTML = `
         <div class="record">
           <p class="muted">Aucun rapport de clôture enregistré.</p>
         </div>
       `;
+
+      renderWeeklySection();
       return;
     }
 
@@ -945,6 +1647,8 @@ window.SamaFeatures = window.SamaFeatures || {};
         </article>
       `;
     }).join("");
+
+    renderWeeklySection();
   }
 
   async function loadReports() {
@@ -1014,7 +1718,7 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   /* ============================================================
-     ÉVÉNEMENTS DE L'HISTORIQUE
+     ÉVÉNEMENTS DE L'HISTORIQUE JOURNALIER
      ============================================================ */
 
   function setupReportEvents() {
@@ -1067,10 +1771,6 @@ window.SamaFeatures = window.SamaFeatures || {};
      ============================================================ */
 
   function setupReportFilters() {
-    const target = $("reportsList");
-
-    if (!target) return;
-
     if ($("reportSearch")) {
       $("reportSearch").addEventListener("input", filterReports);
     }
@@ -1118,6 +1818,7 @@ window.SamaFeatures = window.SamaFeatures || {};
   function init() {
     setupReportEvents();
     setupReportFilters();
+    setupWeeklyRecipientEvents();
   }
 
   if (document.readyState === "loading") {
@@ -1152,5 +1853,12 @@ window.SamaFeatures = window.SamaFeatures || {};
 
   app.shareWhatsApp = shareWhatsApp;
 
+  app.getWeeklyReports = getWeeklyReports;
+  app.loadWeeklyReports = loadWeeklyReports;
+  app.generateWeeklyReport = generateWeeklyReport;
+  app.addWeeklyRecipient = addWeeklyRecipient;
+  app.removeWeeklyRecipient = removeWeeklyRecipient;
+
 })(window.SamaFeatures);
+
 
