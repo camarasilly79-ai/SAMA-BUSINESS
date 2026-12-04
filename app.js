@@ -2798,20 +2798,30 @@ window.SamaStaffSession = (function () {
   let sessionExpiresAt = null;
 
   function getClient() {
-    return window.supabaseClient;
-  }
+  return typeof supabaseClient !== "undefined"
+    ? supabaseClient
+    : window.supabaseClient;
+}
+
+function getBusinessId() {
+  return typeof currentBusinessId !== "undefined"
+    ? currentBusinessId
+    : window.currentBusinessId;
+}
 
   async function authenticate(payload) {
     const client = getClient();
 
-    if (!client || !window.currentBusinessId) {
-      throw new Error("Connexion au commerce indisponible.");
-    }
+    const businessId = getBusinessId();
+
+if (!client || !businessId) {
+  throw new Error("Connexion au commerce indisponible.");
+}
 
     const { data, error } = await client.functions.invoke(
       "manage-business-staff",
       { body: {
-          business_id: window.currentBusinessId,
+          business_id: businessId,
           ...payload
         }
       }
