@@ -2784,88 +2784,120 @@ window.SamaStaff = (() => {
 })();
 
 
+
 /* ============================================================
-   SAMA BUSINESS V1
-   FRAGMENT 2 — SESSION DU PROFIL ACTIF
+   SAMA BUSINESS — GESTION DES SESSIONS PROFILS
+   Fragment 4 — Remplace entièrement l'ancien Fragment 2
    ============================================================ */
 
-window.SamaStaffSession = (() => {
+window.SamaStaffSession = (function () {
+  "use strict";
 
   let activeProfile = null;
+  let sessionToken = null;
+  let sessionExpiresAt = null;
 
-  function activate(profile) {
-    if (!profile || !profile.id || !profile.role) {
-      throw new Error("Profil utilisateur invalide.");
+  function getClient() {
+    return window.supabaseClient;
+  }
+
+  async function authenticate(payload) {
+    const client = getClient();
+
+    if (!client || !window.currentBusinessId) {
+      throw new Error("Connexion au commerce indisponible.");
     }
 
-    activeProfile = {
-      id: profile.id,
-      full_name: profile.full_name,
-      role: profile.role,
-      activated_at: new Date().toISOString()
-    };
+    const { data, error } = await client.functions.invoke(
+      "manage-business-staff",
+      { body: {
+          business_id: window.currentBusinessId,
+          ...payload
+        }
+      }
+    );
 
-    document.dispatchEvent(
+    if (error) throw error;
+    if (!data || !data.success || !data.session_token) {
+      throw new Error(data?.error || "Connexion refusée.");
+    }
+
+    activeProfile = data.profile;
+    sessionToken = data.session_token;
+    sessionExpiresAt = data.expires_at;
+
+    window.dispatchEvent(
       new CustomEvent("sama:profile-changed", {
-        detail: { profile: { ...activeProfile } }
+        detail: { profile: activeProfile }
       })
     );
 
-    return { ...activeProfile };
+    return activeProfile;
   }
 
   async function loginOwner(pin) {
-    const result = await window.SamaStaff.verifyOwnerPin(pin);
-
-    if (!result.success) {
-      throw new Error("Vérification du propriétaire impossible.");
-    }
-
-    return activate(result.profile);
+    return authenticate({
+      action: "verify_pin",
+      identity: "owner",
+      pin: String(pin)
+    });
   }
 
   async function loginStaff(staffId, pin) {
-    const result = await window.SamaStaff.verifyStaffPin(
-      staffId,
-      pin
-    );
-
-    if (!result.success) {
-      throw new Error("Vérification du profil impossible.");
-    }
-
-    return activate(result.profile);
+    return authenticate({
+      action: "verify_pin",
+      identity: "staff",
+      staff_id: staffId,
+      pin: String(pin)
+    });
   }
 
-  function loginViewer(staff) {
-    if (!staff || staff.role !== "viewer" || !staff.is_active) {
-      throw new Error("Profil lecteur indisponible.");
+  async function loginViewer(staff) {
+    if (!staff || !staff.id) {
+      throw new Error("Profil lecteur invalide.");
     }
 
-    return activate({
-      id: staff.id,
-      full_name: staff.full_name,
-      role: "viewer"
+    return authenticate({
+      action: "start_viewer_session",
+      identity: "staff",
+      staff_id: staff.id
     });
   }
 
   function getActiveProfile() {
-    return activeProfile ? { ...activeProfile } : null;
+    return activeProfile;
+  }
+
+  function getSessionToken() {
+    if (!sessionToken || !sessionExpiresAt) return null;
+
+    if (Date.now() >= new Date(sessionExpiresAt).getTime()) {
+      logoutProfile();
+      return null;
+    }
+
+    return sessionToken;
+  }
+
+  function getSessionExpiry() {
+    return sessionExpiresAt;
   }
 
   function logoutProfile() {
     activeProfile = null;
+    sessionToken = null;
+    sessionExpiresAt = null;
 
-    document.dispatchEvent(
+    window.dispatchEvent(
       new CustomEvent("sama:profile-changed", {
         detail: { profile: null }
       })
     );
   }
 
-  function hasRole(...allowedRoles) {
+  function hasRole(...roles) {
     return !!activeProfile &&
-      allowedRoles.includes(activeProfile.role);
+      roles.includes(activeProfile.role);
   }
 
   return {
@@ -2873,11 +2905,13 @@ window.SamaStaffSession = (() => {
     loginStaff,
     loginViewer,
     getActiveProfile,
+    getSessionToken,
+    getSessionExpiry,
     logoutProfile,
     hasRole
   };
-
 })();
+
 
 
 /* DÉMARRAGE APRÈS CHARGEMENT DU HTML */
