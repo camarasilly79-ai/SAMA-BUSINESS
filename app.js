@@ -2783,6 +2783,103 @@ window.SamaStaff = (() => {
 
 })();
 
+
+/* ============================================================
+   SAMA BUSINESS V1
+   FRAGMENT 2 — SESSION DU PROFIL ACTIF
+   ============================================================ */
+
+window.SamaStaffSession = (() => {
+
+  let activeProfile = null;
+
+  function activate(profile) {
+    if (!profile || !profile.id || !profile.role) {
+      throw new Error("Profil utilisateur invalide.");
+    }
+
+    activeProfile = {
+      id: profile.id,
+      full_name: profile.full_name,
+      role: profile.role,
+      activated_at: new Date().toISOString()
+    };
+
+    document.dispatchEvent(
+      new CustomEvent("sama:profile-changed", {
+        detail: { profile: { ...activeProfile } }
+      })
+    );
+
+    return { ...activeProfile };
+  }
+
+  async function loginOwner(pin) {
+    const result = await window.SamaStaff.verifyOwnerPin(pin);
+
+    if (!result.success) {
+      throw new Error("Vérification du propriétaire impossible.");
+    }
+
+    return activate(result.profile);
+  }
+
+  async function loginStaff(staffId, pin) {
+    const result = await window.SamaStaff.verifyStaffPin(
+      staffId,
+      pin
+    );
+
+    if (!result.success) {
+      throw new Error("Vérification du profil impossible.");
+    }
+
+    return activate(result.profile);
+  }
+
+  function loginViewer(staff) {
+    if (!staff || staff.role !== "viewer" || !staff.is_active) {
+      throw new Error("Profil lecteur indisponible.");
+    }
+
+    return activate({
+      id: staff.id,
+      full_name: staff.full_name,
+      role: "viewer"
+    });
+  }
+
+  function getActiveProfile() {
+    return activeProfile ? { ...activeProfile } : null;
+  }
+
+  function logoutProfile() {
+    activeProfile = null;
+
+    document.dispatchEvent(
+      new CustomEvent("sama:profile-changed", {
+        detail: { profile: null }
+      })
+    );
+  }
+
+  function hasRole(...allowedRoles) {
+    return !!activeProfile &&
+      allowedRoles.includes(activeProfile.role);
+  }
+
+  return {
+    loginOwner,
+    loginStaff,
+    loginViewer,
+    getActiveProfile,
+    logoutProfile,
+    hasRole
+  };
+
+})();
+
+
 /* DÉMARRAGE APRÈS CHARGEMENT DU HTML */
 
 if (document.readyState === "loading") {
