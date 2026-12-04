@@ -2671,6 +2671,118 @@ async function init() {
   }
 }
 
+
+/* ============================================================
+   SAMA BUSINESS V1
+   FRAGMENT 1 — GESTION DES PROFILS ET DES PIN
+   Communication sécurisée avec Supabase Edge Function
+   ============================================================ */
+
+window.SamaStaff = (() => {
+
+  const FUNCTION_NAME = "manage-business-staff";
+
+  async function call(action, payload = {}) {
+    if (!window.supabaseClient && typeof supabaseClient === "undefined") {
+      throw new Error("Connexion Supabase indisponible.");
+    }
+
+    const client = window.supabaseClient || supabaseClient;
+
+    const { data: sessionData, error: sessionError } =
+      await client.auth.getSession();
+
+    if (sessionError || !sessionData.session) {
+      throw new Error("Veuillez vous reconnecter.");
+    }
+
+    if (typeof currentBusinessId === "undefined" ||
+        !currentBusinessId) {
+      throw new Error("Commerce non identifié.");
+    }
+
+    const { data, error } = await client.functions.invoke(
+      FUNCTION_NAME,
+      {
+        body: {
+          action,
+          business_id: currentBusinessId,
+          ...payload
+        }
+      }
+    );
+
+    if (error) {
+      throw new Error(
+        data?.error || error.message || "Erreur de communication."
+      );
+    }
+
+    if (data?.error) {
+      throw new Error(data.error);
+    }
+
+    return data;
+  }
+
+  return {
+
+    // Enregistrer le PIN du propriétaire
+    setOwnerPin(pin) {
+      return call("set_owner_pin", { pin: String(pin) });
+    },
+
+    // Vérifier le PIN du propriétaire
+    verifyOwnerPin(pin) {
+      return call("verify_pin", {
+        identity: "owner",
+        pin: String(pin)
+      });
+    },
+
+    // Créer un employé
+    createStaff(fullName, role, pin = null) {
+      return call("create_staff", {
+        full_name: fullName,
+        role,
+        ...(pin ? { pin: String(pin) } : {})
+      });
+    },
+
+    // Charger les profils employés
+    listStaff() {
+      return call("list_staff");
+    },
+
+    // Vérifier le PIN d'un employé
+    verifyStaffPin(staffId, pin) {
+      return call("verify_pin", {
+        identity: "staff",
+        staff_id: staffId,
+        pin: String(pin)
+      });
+    },
+
+    // Modifier le PIN d'un employé
+    changeStaffPin(staffId, pin) {
+      return call("set_staff_pin", {
+        staff_id: staffId,
+        pin: String(pin)
+      });
+    },
+
+    // Modifier un profil
+    updateStaff(staffId, changes) {
+      return call("update_staff", {
+        staff_id: staffId,
+        ...changes
+      });
+    }
+
+  };
+
+})();
+
 /* DÉMARRAGE APRÈS CHARGEMENT DU HTML */
 
 if (document.readyState === "loading") {
