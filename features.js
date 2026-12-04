@@ -754,192 +754,193 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   function renderWeeklySection() {
-    const target = $("reportsList");
+  const target = $("reportsList");
 
-    if (!target) return;
+  if (!target) return;
 
-    const reports = currentWeeklyReports || [];
+  // Éviter les sections hebdomadaires en double.
+  target.querySelector(".weekly-reports-section")?.remove();
 
-    const recipientHTML = isBusinessOwner ? `
-      <div class="report-section weekly-recipient-panel">
-        <h4>Destinataires du rapport hebdomadaire</h4>
+  const reports = currentWeeklyReports || [];
 
-        <p class="muted">
-          Le propriétaire reçoit automatiquement le rapport.
-          Vous pouvez ajouter d'autres destinataires.
-        </p>
+  const recipientHTML = isBusinessOwner ? `
+    <div class="report-section weekly-recipient-panel">
+      <h4>Destinataires du rapport hebdomadaire</h4>
 
-        <form id="weeklyRecipientForm" class="weekly-recipient-form">
-          <input
-            type="email"
-            id="weeklyRecipientEmail"
-            placeholder="Adresse email du destinataire"
-            required
-          >
+      <p class="muted">
+        Le propriétaire reçoit automatiquement le rapport.
+        Vous pouvez ajouter d'autres destinataires.
+      </p>
 
-          <input
-            type="text"
-            id="weeklyRecipientLabel"
-            placeholder="Nom ou fonction (facultatif)"
-          >
+      <form id="weeklyRecipientForm" class="weekly-recipient-form">
+        <input
+          type="email"
+          id="weeklyRecipientEmail"
+          placeholder="Adresse email du destinataire"
+          required
+        >
 
-          <button type="submit" class="button">
-            Ajouter le destinataire
-          </button>
-        </form>
+        <input
+          type="text"
+          id="weeklyRecipientLabel"
+          placeholder="Nom ou fonction (facultatif)"
+        >
 
-        <div class="weekly-recipient-list">
-          ${currentWeeklyRecipients.map((recipient) => `
-            <div class="report-line">
-              <span>
-                <strong>${escapeHTML(recipient.recipient_email)}</strong>
-                ${recipient.label ? `
-                  <small class="muted">
-                    ${escapeHTML(recipient.label)}
-                  </small>
-                ` : ""}
-              </span>
+        <button type="submit" class="button">
+          Ajouter le destinataire
+        </button>
+      </form>
 
+      <div class="weekly-recipient-list">
+        ${currentWeeklyRecipients.map((recipient) => `
+          <div class="report-line">
+            <span>
+              <strong>${escapeHTML(recipient.recipient_email)}</strong>
+              ${recipient.label ? `
+                <small class="muted">
+                  ${escapeHTML(recipient.label)}
+                </small>
+              ` : ""}
+            </span>
+
+            <button
+              type="button"
+              class="button secondary"
+              data-remove-weekly-recipient="${escapeHTML(recipient.id)}"
+            >
+              Retirer
+            </button>
+          </div>
+        `).join("") || `
+          <p class="muted">
+            Aucun destinataire supplémentaire.
+          </p>
+        `}
+      </div>
+    </div>
+  ` : "";
+
+  const reportsHTML = reports.length
+    ? reports.map((report) => {
+        const snapshot = report.snapshot || {};
+        const totals = snapshot.totals || {};
+        const open = weeklyDetailsOpen === report.id;
+
+        const emailLabel = report.email_status === "sent"
+          ? "Email envoyé"
+          : report.email_status === "failed"
+            ? "Échec de l'envoi"
+            : "Email en attente";
+
+        return `
+          <article class="record report-record weekly-report-record">
+
+            <div class="report-record-header">
+              <div>
+                <strong>Rapport hebdomadaire</strong>
+
+                <small class="muted">
+                  Du ${escapeHTML(report.week_start)}
+                  au ${escapeHTML(report.week_end)}
+                </small>
+
+                <small class="muted">
+                  ${report.status === "complete"
+                    ? "Semaine complète"
+                    : "Rapport incomplet"}
+                </small>
+              </div>
+
+              <div class="report-record-total">
+                <strong>${money(totals.sales_total)}</strong>
+
+                <small class="${report.email_status === "sent"
+                  ? "success"
+                  : report.email_status === "failed"
+                    ? "danger"
+                    : "muted"}">
+                  ${escapeHTML(emailLabel)}
+                </small>
+              </div>
+            </div>
+
+            <div class="report-record-actions">
               <button
                 type="button"
                 class="button secondary"
-                data-remove-weekly-recipient="${escapeHTML(recipient.id)}"
+                data-toggle-weekly-report="${escapeHTML(report.id)}"
               >
-                Retirer
+                ${open ? "Masquer les détails" : "Voir le rapport"}
               </button>
             </div>
-          `).join("") || `
-            <p class="muted">Aucun destinataire supplémentaire.</p>
-          `}
-        </div>
-      </div>
-    ` : "";
 
-    const reportsHTML = reports.length
-      ? reports.map((report) => {
-          const snapshot = report.snapshot || {};
-          const totals = snapshot.totals || {};
-          const open = weeklyDetailsOpen === report.id;
+            ${open ? renderWeeklyDetails(report) : ""}
 
-          const emailLabel = report.email_status === "sent"
-            ? "Email envoyé"
-            : report.email_status === "failed"
-              ? "Échec de l'envoi"
-              : "Email en attente";
-
-          return `
-            <article class="record report-record weekly-report-record">
-
-              <div class="report-record-header">
-                <div>
-                  <strong>
-                    Rapport hebdomadaire
-                  </strong>
-
-                  <small class="muted">
-                    Du ${escapeHTML(report.week_start)}
-                    au ${escapeHTML(report.week_end)}
-                  </small>
-
-                  <small class="muted">
-                    ${report.status === "complete"
-                      ? "Semaine complète"
-                      : "Rapport incomplet"}
-                  </small>
-                </div>
-
-                <div class="report-record-total">
-                  <strong>
-                    ${money(totals.sales_total)}
-                  </strong>
-
-                  <small class="${report.email_status === "sent"
-                    ? "success"
-                    : report.email_status === "failed"
-                      ? "danger"
-                      : "muted"}">
-                    ${escapeHTML(emailLabel)}
-                  </small>
-                </div>
-              </div>
-
-              <div class="report-record-actions">
-                <button
-                  type="button"
-                  class="button secondary"
-                  data-toggle-weekly-report="${escapeHTML(report.id)}"
-                >
-                  ${open ? "Masquer les détails" : "Voir le rapport"}
-                </button>
-              </div>
-
-              ${open ? renderWeeklyDetails(report) : ""}
-
-            </article>
-          `;
-        }).join("")
-      : `
-        <div class="record">
-          <p class="muted">
-            Aucun rapport hebdomadaire archivé pour le moment.
-          </p>
-        </div>
-      `;
-
-    const section = `
-      <section class="weekly-reports-section">
-        <h3>Rapports hebdomadaires</h3>
-
+          </article>
+        `;
+      }).join("")
+    : `
+      <div class="record">
         <p class="muted">
-          Synthèse du lundi au dimanche, après clôture de la caisse du dimanche.
+          Aucun rapport hebdomadaire archivé pour le moment.
         </p>
-
-        ${recipientHTML}
-
-        <div class="weekly-report-history">
-          ${reportsHTML}
-        </div>
-      </section>
+      </div>
     `;
 
-    target.insertAdjacentHTML(
-      "afterbegin",
-      section
-    );
+  target.insertAdjacentHTML("afterbegin", `
+    <section class="weekly-reports-section">
+      <h3>Rapports hebdomadaires</h3>
 
-    setupWeeklyRecipientEvents();
-  }
+      <p class="muted">
+        Synthèse du lundi au dimanche, après clôture de la caisse du dimanche.
+      </p>
+
+      ${recipientHTML}
+
+      <div class="weekly-report-history">
+        ${reportsHTML}
+      </div>
+    </section>
+  `);
+
+  setupWeeklyRecipientEvents();
+}
 
   async function loadWeeklyReports() {
-    try {
-      await checkBusinessOwner();
+  try {
+    await checkBusinessOwner();
 
-      const tasks = [
-        getWeeklyReports()
-      ];
+    const tasks = [
+      getWeeklyReports()
+    ];
 
-      if (isBusinessOwner) {
-        tasks.push(loadWeeklyRecipients());
-      }
-
-      await Promise.all(tasks);
-
-      renderWeeklySection();
-
-      return currentWeeklyReports;
-
-    } catch (error) {
-      console.error("Chargement des rapports hebdomadaires :", error);
-
-      setMessage(
-        "Impossible de charger les rapports hebdomadaires : " +
-        getErrorMessage(error),
-        true
-      );
-
-      throw error;
+    if (isBusinessOwner) {
+      tasks.push(loadWeeklyRecipients());
+    } else {
+      currentWeeklyRecipients = [];
     }
+
+    await Promise.all(tasks);
+
+    renderWeeklySection();
+
+    return currentWeeklyReports;
+
+  } catch (error) {
+    console.error(
+      "Chargement des rapports hebdomadaires :",
+      error
+    );
+
+    setMessage(
+      "Impossible de charger les rapports hebdomadaires : " +
+      getErrorMessage(error),
+      true
+    );
+
+    throw error;
   }
+}
 
   function setupWeeklyRecipientEvents() {
     const target = $("reportsList");
@@ -1651,28 +1652,40 @@ window.SamaFeatures = window.SamaFeatures || {};
     renderWeeklySection();
   }
 
-  async function loadReports() {
-    try {
-      const reports = await getDailyReports();
+ async function loadReports() {
+  try {
+    const reports = await getDailyReports();
 
-      currentReports = reports;
+    await checkBusinessOwner();
 
-      renderReports(reports);
+    const tasks = [
+      getWeeklyReports()
+    ];
 
-      return reports;
-
-    } catch (error) {
-      console.error("Chargement des rapports :", error);
-
-      setMessage(
-        "Impossible de charger les rapports : " + getErrorMessage(error),
-        true
-      );
-
-      throw error;
+    if (isBusinessOwner) {
+      tasks.push(loadWeeklyRecipients());
     }
-  }
 
+    await Promise.all(tasks);
+
+    currentReports = reports || [];
+
+    renderReports(currentReports);
+
+    return currentReports;
+
+  } catch (error) {
+    console.error("Chargement des rapports :", error);
+
+    setMessage(
+      "Impossible de charger les rapports : " +
+      getErrorMessage(error),
+      true
+    );
+
+    throw error;
+  }
+}
   /* ============================================================
      RENVOI MANUEL DES EMAILS EN ÉCHEC
      ============================================================ */
