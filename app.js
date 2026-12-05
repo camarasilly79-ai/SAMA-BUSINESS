@@ -3108,6 +3108,54 @@ window.SamaGateway = (function () {
 })();
 
 
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 7
+   OUVERTURE ET FERMETURE DE CAISSE SÉCURISÉES
+   ============================================================ */
+
+(function () {
+  "use strict";
+
+  if (!window.SamaGateway) {
+    console.error("SAMA Gateway indisponible.");
+    return;
+  }
+
+  window.SamaGateway.openRegister = async function (openingAmount) {
+    const amount = Number(openingAmount);
+
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+      throw new Error("Le montant initial est invalide.");
+    }
+
+    return window.SamaGateway.call("open_register", {
+      opening_amount: amount
+    });
+  };
+
+  window.SamaGateway.closeRegister = async function (
+    registerId,
+    countedAmount
+  ) {
+    const amount = Number(countedAmount);
+
+    if (!registerId) {
+      throw new Error("Caisse introuvable.");
+    }
+
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+      throw new Error("Le montant compté est invalide.");
+    }
+
+    return window.SamaGateway.call("close_register", {
+      register_id: registerId,
+      counted_amount: amount
+    });
+  };
+
+})();
+
+
 /* DÉMARRAGE APRÈS CHARGEMENT DU HTML */
 
 if (document.readyState === "loading") {
