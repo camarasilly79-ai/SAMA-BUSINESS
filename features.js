@@ -208,163 +208,175 @@ window.SamaFeatures = window.SamaFeatures || {};
     return date.toISOString().slice(0, 10);
   }
 
-  /* ============================================================
-     RECHERCHE DE LA CAISSE DU JOUR
-     ============================================================ */
 
-  async function getTodayRegister() {
-    const client = getClient();
-    const businessId = getBusinessId();
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 10
+   LECTURE SÉCURISÉE CAISSE ET RAPPORTS
+   ============================================================ */
 
-    if (!businessId) {
-      throw new Error("Entreprise introuvable.");
-    }
+/* CAISSE DU JOUR */
 
-    const { data, error } = await client
-      .from("cash_registers")
-      .select("*")
-      .eq("business_id", businessId)
-      .eq("business_date", businessDate())
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    if (error) throw error;
-
-    return data?.[0] || null;
+async function getTodayRegister() {
+  if (!getBusinessId()) {
+    throw new Error("Entreprise introuvable.");
   }
 
-  /* ============================================================
-     CALCUL DES VENTES ET DES DÉPENSES
-     ============================================================ */
+  if (!window.SamaGateway) {
+    throw new Error("Gateway sécurisé indisponible.");
+  }
 
-  async function getCashTotals(register) {
-    const client = getClient();
-    const businessId = getBusinessId();
+  const registers = await window.SamaGateway.call(
+    "get_cash_registers"
+  );
 
-    if (!businessId || !register) {
-      return {
-        salesTotal: 0,
-        expensesTotal: 0,
-        cashSales: 0,
-        cashExpenses: 0,
-        expectedAmount: 0,
-        paymentTotals: {},
-        expensePaymentTotals: {}
-      };
-    }
+  const today = businessDate();
 
-    const period = getPeriod(register);
+  return (registers || []).find(
+    (register) => register.business_date === today
+  ) || null;
+}
 
-    const [
-      { data: sales, error: salesError },
-      { data: expenses, error: expensesError }
-    ] = await Promise.all([
-      client
-        .from("sales")
-        .select("total_amount,payment_method,occurred_at,status")
-        .eq("business_id", businessId)
-        .gte("occurred_at", period.start)
-        .lte("occurred_at", period.end),
 
-      client
-        .from("expenses")
-        .select("amount,payment_method,occurred_at")
-        .eq("business_id", businessId)
-        .gte("occurred_at", period.start)
-        .lte("occurred_at", period.end)
-    ]);
+/* CALCUL DES TOTAUX DE CAISSE */
 
-    if (salesError) throw salesError;
-    if (expensesError) throw expensesError;
-
-    const paymentTotals = {};
-    const expensePaymentTotals = {};
-
-    PAYMENT_METHODS.forEach((method) => {
-      paymentTotals[method] = 0;
-      expensePaymentTotals[method] = 0;
-    });
-
-    let salesTotal = 0;
-    let expensesTotal = 0;
-
-    (sales || []).forEach((sale) => {
-      if (sale.status && sale.status !== "completed") return;
-
-      const amount = number(sale.total_amount);
-      const method = PAYMENT_METHODS.includes(sale.payment_method)
-        ? sale.payment_method
-        : "other";
-
-      salesTotal += amount;
-      paymentTotals[method] += amount;
-    });
-
-    (expenses || []).forEach((expense) => {
-      const amount = number(expense.amount);
-      const method = PAYMENT_METHODS.includes(expense.payment_method)
-        ? expense.payment_method
-        : "other";
-
-      expensesTotal += amount;
-      expensePaymentTotals[method] += amount;
-    });
-
-    const cashSales = number(paymentTotals.cash);
-    const cashExpenses = number(expensePaymentTotals.cash);
-    const openingAmount = number(register.opening_amount);
-
-    const expectedAmount =
-      openingAmount + cashSales - cashExpenses;
-
+async function getCashTotals(register) {
+  if (!getBusinessId() || !register) {
     return {
-      salesTotal,
-      expensesTotal,
-      cashSales,
-      cashExpenses,
-      expectedAmount,
-      paymentTotals,
-      expensePaymentTotals
+      salesTotal: 0,
+      expensesTotal: 0,
+      cashSales: 0,
+      cashExpenses: 0,
+      expectedAmount: 0,
+      paymentTotals: {},
+      expensePaymentTotals: {}
     };
   }
 
-  async function getDailyPaymentTotals(register) {
-    const totals = await getCashTotals(register);
-    return totals.paymentTotals;
+  if (!window.SamaGateway) {
+    throw new Error("Gateway sécurisé indisponible.");
   }
 
-  async function getDailyCashRegister() {
-    const register = await getTodayRegister();
+  const period = getPeriod(register);
 
-    if (!register) return null;
+  const endDate = new Date(period.end);
 
-    const totals = await getCashTotals(register);
-
-    return {
-      ...register,
-      ...totals
-    };
+  if (Number.isNaN(endDate.getTime())) {
+    throw new Error("Période de caisse invalide.");
   }
 
-  async function getDailyReports() {
-    const client = getClient();
-    const businessId = getBusinessId();
+  // Le Gateway utilise une borne finale exclusive.
+  endDate.setMilliseconds(endDate.getMilliseconds() + 1);
 
-    if (!businessId) {
-      throw new Error("Entreprise introuvable.");
-    }
+  const filters = {
+    from: period.start,
+    to: endDate.toISOString()
+  };
 
-    const { data, error } = await client
-      .from("daily_reports")
-      .select("*")
-      .eq("business_id", businessId)
-      .order("created_at", { ascending: false })
-      .limit(100);
+  const [sales, expenses] = await Promise.all([
+    window.SamaGateway.call("get_sales", filters),
+    window.SamaGateway.call("get_expenses", filters)
+  ]);
 
-    if (error) throw error;
+  const paymentTotals = {};
+  const expensePaymentTotals = {};
 
-    return data || [];
+  PAYMENT_METHODS.forEach((method) => {
+    paymentTotals[method] = 0;
+    expensePaymentTotals[method] = 0;
+  });
+
+  let salesTotal = 0;
+  let expensesTotal = 0;
+
+  (sales || []).forEach((sale) => {
+    if (sale.status && sale.status !== "completed") return;
+
+    const amount = number(sale.total_amount);
+
+    const method = PAYMENT_METHODS.includes(
+      sale.payment_method
+    )
+      ? sale.payment_method
+      : "other";
+
+    salesTotal += amount;
+    paymentTotals[method] += amount;
+  });
+
+  (expenses || []).forEach((expense) => {
+    const amount = number(expense.amount);
+
+    const method = PAYMENT_METHODS.includes(
+      expense.payment_method
+    )
+      ? expense.payment_method
+      : "other";
+
+    expensesTotal += amount;
+    expensePaymentTotals[method] += amount;
+  });
+
+  const cashSales = number(paymentTotals.cash);
+  const cashExpenses = number(expensePaymentTotals.cash);
+  const openingAmount = number(register.opening_amount);
+
+  const expectedAmount =
+    openingAmount + cashSales - cashExpenses;
+
+  return {
+    salesTotal,
+    expensesTotal,
+    cashSales,
+    cashExpenses,
+    expectedAmount,
+    paymentTotals,
+    expensePaymentTotals
+  };
+}
+
+
+/* TOTAUX PAR MOYEN DE PAIEMENT */
+
+async function getDailyPaymentTotals(register) {
+  const totals = await getCashTotals(register);
+  return totals.paymentTotals;
+}
+
+
+/* DONNÉES COMPLÈTES DE LA CAISSE */
+
+async function getDailyCashRegister() {
+  const register = await getTodayRegister();
+
+  if (!register) return null;
+
+  const totals = await getCashTotals(register);
+
+  return {
+    ...register,
+    ...totals
+  };
+}
+
+
+/* RAPPORTS JOURNALIERS */
+
+async function getDailyReports() {
+  if (!getBusinessId()) {
+    throw new Error("Entreprise introuvable.");
   }
+
+  if (!window.SamaGateway) {
+    throw new Error("Gateway sécurisé indisponible.");
+  }
+
+  const reports = await window.SamaGateway.call(
+    "get_daily_reports"
+  );
+
+  return reports || [];
+}
+
 
   /* ============================================================
      VÉRIFICATION DU PROPRIÉTAIRE
