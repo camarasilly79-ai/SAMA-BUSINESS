@@ -1036,190 +1036,155 @@ window.SamaFeatures = window.SamaFeatures || {};
     });
   }
 
-  /* ============================================================
-     OUVERTURE DE CAISSE
-     ============================================================ */
+ 
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 9
+   OUVERTURE, ACTUALISATION ET FERMETURE DE CAISSE
+   ============================================================ */
 
-  async function openRegister(openingAmount) {
-    const client = getClient();
-    const businessId = getBusinessId();
+/* OUVERTURE DE CAISSE */
 
-    const amount = Number(openingAmount);
+async function openRegister(openingAmount) {
+  const businessId = getBusinessId();
+  const amount = Number(openingAmount);
 
-    if (!businessId) {
-      throw new Error("Entreprise introuvable.");
-    }
-
-    if (!Number.isFinite(amount) || amount < 0) {
-      throw new Error("Le montant initial est invalide.");
-    }
-
-    const existing = await getTodayRegister();
-
-    if (existing?.status === "open") {
-      throw new Error("Une caisse est déjà ouverte aujourd'hui.");
-    }
-
-    const { data, error } = await client.rpc(
-      "open_cash_register",
-      {
-        p_business_id: businessId,
-        p_opening_amount: Math.round(amount)
-      }
-    );
-
-    if (error) throw error;
-
-    currentRegister = await getTodayRegister();
-
-    if (!currentRegister && data) {
-      currentRegister = Array.isArray(data) ? data[0] : data;
-    }
-
-    return currentRegister;
+  if (!businessId) {
+    throw new Error("Entreprise introuvable.");
   }
 
-  /* ============================================================
-     ACTUALISATION DE LA CAISSE
-     ============================================================ */
-
-  async function refreshRegister() {
-    const register = await getTodayRegister();
-
-    currentRegister = register;
-
-    if (!register) return null;
-
-    const totals = await getCashTotals(register);
-
-    if (register.status === "open") {
-      currentRegister = {
-        ...register,
-        expected_amount: totals.expectedAmount,
-        sales_cash_total: totals.cashSales,
-        expenses_cash_total: totals.cashExpenses
-      };
-    } else {
-      currentRegister = register;
-    }
-
-    return currentRegister;
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount < 0
+  ) {
+    throw new Error("Le montant initial est invalide.");
   }
 
-  /* ============================================================
-     FERMETURE DE CAISSE
-     ============================================================ */
+  if (!window.SamaGateway) {
+    throw new Error("Le service sécurisé est indisponible.");
+  }
 
-  async function closeRegister(registerId, countedAmount) {
-    const client = getClient();
+  const existing = await getTodayRegister();
 
-    const amount = Number(countedAmount);
+  if (existing?.status === "open") {
+    throw new Error("Une caisse est déjà ouverte aujourd'hui.");
+  }
 
-    if (!registerId) {
-      throw new Error("Identifiant de caisse introuvable.");
-    }
+  const result = await window.SamaGateway.openRegister(amount);
 
-    if (!Number.isFinite(amount) || amount < 0) {
-      throw new Error("Le montant compté est invalide.");
-    }
+  currentRegister = await getTodayRegister();
 
-    const register = await getTodayRegister();
+  if (!currentRegister && result) {
+    currentRegister = Array.isArray(result)
+      ? result[0]
+      : result;
+  }
 
-    if (!register || register.id !== registerId) {
-      throw new Error("La caisse demandée est introuvable.");
-    }
+  return currentRegister;
+}
 
-    if (register.status !== "open") {
-      throw new Error("Cette caisse est déjà clôturée.");
-    }
 
-    const { data, error } = await client.rpc(
-      "close_cash_register",
-      {
-        p_register_id: registerId,
-        p_counted_amount: Math.round(amount)
-      }
-    );
+/* ACTUALISATION DE CAISSE */
 
-    if (error) throw error;
+async function refreshRegister() {
+  const register = await getTodayRegister();
 
-    let report = Array.isArray(data) ? data[0] : data;
+  currentRegister = register;
 
-    if (typeof report === "string") {
-      report = { id: report };
-    }
+  if (!register) return null;
 
-    if (!report || typeof report !== "object") {
-      report = {};
-    }
+  const totals = await getCashTotals(register);
 
-    let reportId =
-      report.id ||
-      report.report_id ||
-      report.daily_report_id;
-
-    if (!reportId) {
-      const { data: savedReport, error: reportError } = await client
-        .from("daily_reports")
-        .select("*")
-        .eq("register_id", registerId)
-        .maybeSingle();
-
-      if (reportError) throw reportError;
-
-      if (savedReport) {
-        report = savedReport;
-        reportId = savedReport.id;
-      }
-    }
-
-    currentRegister = await getTodayRegister();
-
-    if (reportId) {
-      const { data: completeReport } = await client
-        .from("daily_reports")
-        .select("*")
-        .eq("id", reportId)
-        .maybeSingle();
-
-      if (completeReport) {
-        report = completeReport;
-      }
-    }
-
-    const closedReport = {
-      ...report,
-      id: reportId || report.id || null,
-      report_id: reportId || null,
-      cash_expected:
-        report.cash_expected ??
-        report.expected_amount ??
-        currentRegister?.expected_amount ??
-        0,
-      cash_difference:
-        report.cash_difference ??
-        report.difference ??
-        currentRegister?.difference ??
-        0
+  if (register.status === "open") {
+    currentRegister = {
+      ...register,
+      expected_amount: totals.expectedAmount,
+      sales_cash_total: totals.cashSales,
+      expenses_cash_total: totals.cashExpenses
     };
-
-    /*
-     * La clôture quotidienne est déjà enregistrée.
-     * Le rapport hebdomadaire est généré ensuite, sans
-     * annuler ni bloquer la clôture si l'email échoue.
-     */
-
-    await tryGenerateWeeklyAfterClosing(register);
-
-    try {
-      await loadReports();
-      await loadWeeklyReports();
-    } catch (refreshError) {
-      console.error("Actualisation des rapports :", refreshError);
-    }
-
-    return closedReport;
   }
+
+  return currentRegister;
+}
+
+
+/* FERMETURE DE CAISSE */
+
+async function closeRegister(registerId, countedAmount) {
+  const amount = Number(countedAmount);
+
+  if (!registerId) {
+    throw new Error("Identifiant de caisse introuvable.");
+  }
+
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount < 0
+  ) {
+    throw new Error("Le montant compté est invalide.");
+  }
+
+  if (!window.SamaGateway) {
+    throw new Error("Le service sécurisé est indisponible.");
+  }
+
+  const register = await getTodayRegister();
+
+  if (!register || register.id !== registerId) {
+    throw new Error("La caisse demandée est introuvable.");
+  }
+
+  if (register.status !== "open") {
+    throw new Error("Cette caisse est déjà clôturée.");
+  }
+
+  const result = await window.SamaGateway.closeRegister(
+    registerId,
+    amount
+  );
+
+  let report = Array.isArray(result)
+    ? result[0]
+    : result;
+
+  if (typeof report === "string") {
+    report = { id: report };
+  }
+
+  if (!report || typeof report !== "object") {
+    report = {};
+  }
+
+  let reportId =
+    report.id ||
+    report.report_id ||
+    report.daily_report_id;
+
+  currentRegister = await getTodayRegister();
+
+  /*
+   * La clôture est enregistrée côté serveur.
+   * On conserve le déclenchement du rapport hebdomadaire.
+   */
+
+  await tryGenerateWeeklyAfterClosing(register);
+
+  try {
+    await loadReports();
+    await loadWeeklyReports();
+  } catch (refreshError) {
+    console.error(
+      "Actualisation des rapports :",
+      refreshError
+    );
+  }
+
+  return {
+    ...report,
+    id: reportId || report.id || null,
+    report_id: reportId || null
+  };
+}
+
 
   /* ============================================================
      ENVOI D'UN RAPPORT JOURNALIER PAR EMAIL
