@@ -917,6 +917,72 @@ async function saveReportSettings(event) {
 }
 
 
+/* SAMA BUSINESS — FRAGMENT 14
+   INITIALISATION DE LA SESSION PROPRIÉTAIRE */
+
+async function ensureOwnerSession() {
+  if (
+    window.SamaStaffSession?.getSessionToken?.() &&
+    window.SamaStaffSession?.getActiveProfile?.()?.role === "owner"
+  ) {
+    return true;
+  }
+
+  const pinInitialized =
+    localStorage.getItem("sama_owner_pin_initialized") === "true";
+
+  let pin;
+
+  if (!pinInitialized) {
+    const firstPin = window.prompt(
+      "Création du PIN propriétaire : choisis 4 chiffres."
+    );
+
+    if (!firstPin || !/^\d{4}$/.test(firstPin)) {
+      throw new Error("Le PIN doit contenir exactement 4 chiffres.");
+    }
+
+    const confirmation = window.prompt(
+      "Confirme ton nouveau PIN propriétaire."
+    );
+
+    if (confirmation !== firstPin) {
+      throw new Error("Les deux PIN ne correspondent pas.");
+    }
+
+    await window.SamaStaff.setOwnerPin(firstPin);
+
+    localStorage.setItem(
+      "sama_owner_pin_initialized",
+      "true"
+    );
+
+    pin = firstPin;
+
+  } else {
+    pin = window.prompt(
+      "Entre ton PIN propriétaire pour ouvrir SAMA BUSINESS."
+    );
+
+    if (!pin || !/^\d{4}$/.test(pin)) {
+      throw new Error("PIN invalide.");
+    }
+  }
+
+  const profile =
+    await window.SamaStaffSession.loginOwner(pin);
+
+  if (
+    !window.SamaStaffSession.getSessionToken() ||
+    profile?.role !== "owner"
+  ) {
+    throw new Error("Impossible d'ouvrir la session propriétaire.");
+  }
+
+  return true;
+}
+
+
 /* ============================================================
    DÉMARRAGE DE L'APPLICATION
    ============================================================ */
