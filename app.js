@@ -920,63 +920,55 @@ async function saveReportSettings(event) {
 /* SAMA BUSINESS — FRAGMENT 14
    INITIALISATION DE LA SESSION PROPRIÉTAIRE */
 
+/* SAMA BUSINESS — FRAGMENT 14 CORRIGÉ
+   INITIALISATION SÉCURISÉE DU PROPRIÉTAIRE */
+
 async function ensureOwnerSession() {
+  const staffSession = window.SamaStaffSession;
+
+  if (!staffSession || !window.SamaStaff) {
+    throw new Error("Module de sécurité indisponible.");
+  }
+
   if (
-    window.SamaStaffSession?.getSessionToken?.() &&
-    window.SamaStaffSession?.getActiveProfile?.()?.role === "owner"
+    staffSession.getSessionToken() &&
+    staffSession.getActiveProfile()?.role === "owner"
   ) {
     return true;
   }
 
-  const pinInitialized =
-    localStorage.getItem("sama_owner_pin_initialized") === "true";
+  const pin = window.prompt(
+    "Entre ton PIN propriétaire à 4 chiffres."
+  );
 
-  let pin;
+  if (!pin || !/^\d{4}$/.test(pin)) {
+    throw new Error("Le PIN doit contenir exactement 4 chiffres.");
+  }
 
-  if (!pinInitialized) {
-    const firstPin = window.prompt(
-      "Création du PIN propriétaire : choisis 4 chiffres."
-    );
-
-    if (!firstPin || !/^\d{4}$/.test(firstPin)) {
-      throw new Error("Le PIN doit contenir exactement 4 chiffres.");
+  try {
+    await staffSession.loginOwner(pin);
+  } catch (error) {
+    if (error.message !== "PIN_NOT_CONFIGURED") {
+      throw error;
     }
 
     const confirmation = window.prompt(
-      "Confirme ton nouveau PIN propriétaire."
+      "Premier accès : confirme la création de ton PIN propriétaire."
     );
 
-    if (confirmation !== firstPin) {
+    if (confirmation !== pin) {
       throw new Error("Les deux PIN ne correspondent pas.");
     }
 
-    await window.SamaStaff.setOwnerPin(firstPin);
-
-    localStorage.setItem(
-      "sama_owner_pin_initialized",
-      "true"
-    );
-
-    pin = firstPin;
-
-  } else {
-    pin = window.prompt(
-      "Entre ton PIN propriétaire pour ouvrir SAMA BUSINESS."
-    );
-
-    if (!pin || !/^\d{4}$/.test(pin)) {
-      throw new Error("PIN invalide.");
-    }
+    await window.SamaStaff.setOwnerPin(pin);
+    await staffSession.loginOwner(pin);
   }
 
-  const profile =
-    await window.SamaStaffSession.loginOwner(pin);
-
   if (
-    !window.SamaStaffSession.getSessionToken() ||
-    profile?.role !== "owner"
+    !staffSession.getSessionToken() ||
+    staffSession.getActiveProfile()?.role !== "owner"
   ) {
-    throw new Error("Impossible d'ouvrir la session propriétaire.");
+    throw new Error("La session propriétaire n'a pas été créée.");
   }
 
   return true;
@@ -988,52 +980,59 @@ async function ensureOwnerSession() {
    ============================================================ */
 
 async function startApplication() {
-  if (!db) await openDB();
-
-  showApp();
-
-  if ($("businessLabel")) {
-    $("businessLabel").textContent = currentBusinessName;
-  }
-
-  renderSubscription();
-
-  /*
-   * Chaque synchronisation est indépendante.
-   * Une panne réseau ne doit pas empêcher l'affichage
-   * des données déjà présentes sur le téléphone.
-   */
-
   try {
-    await syncProductsFromCloud();
-  } catch (error) {
-    console.error("Synchronisation des produits :", error);
-  }
+    if (!db) await openDB();
 
-  try {
-    await syncSalesFromCloud();
-  } catch (error) {
-    console.error("Synchronisation des ventes :", error);
-  }
+    await ensureOwnerSession();
 
-  try {
-    await syncExpensesFromCloud();
-  } catch (error) {
-    console.error("Synchronisation des dépenses :", error);
-  }
+    showApp();
 
-  await render();
-
-  await loadReportSettings();
-
-  await refreshCashInterface();
-
-  if (window.SamaFeatures?.loadReports) {
-    try {
-      await window.SamaFeatures.loadReports();
-    } catch (error) {
-      console.error("Chargement des rapports :", error);
+    if ($("businessLabel")) {
+      $("businessLabel").textContent = currentBusinessName;
     }
+
+    renderSubscription();
+
+    try {
+      await syncProductsFromCloud();
+    } catch (error) {
+      console.error("Synchronisation des produits :", error);
+    }
+
+    try {
+      await syncSalesFromCloud();
+    } catch (error) {
+      console.error("Synchronisation des ventes :", error);
+    }
+
+    try {
+      await syncExpensesFromCloud();
+    } catch (error) {
+      console.error("Synchronisation des dépenses :", error);
+    }
+
+    await render();
+
+    await loadReportSettings();
+
+    await refreshCashInterface();
+
+    if (window.SamaFeatures?.loadReports) {
+      try {
+        await window.SamaFeatures.loadReports();
+      } catch (error) {
+        console.error("Chargement des rapports :", error);
+      }
+    }
+
+  } catch (error) {
+    console.error("Démarrage SAMA BUSINESS :", error);
+
+    setMessage(
+      "loginMessage",
+      error.message || "Impossible de démarrer l'application.",
+      true
+    );
   }
 }
 
@@ -2773,10 +2772,19 @@ window.SamaStaff = (() => {
     );
 
     if (error) {
-      throw new Error(
-        data?.error || error.message || "Erreur de communication."
-      );
-    }
+  let serverError = data?.error;
+
+  if (!serverError && error.context?.json) {
+    try {
+      const responseBody = await error.context.json();
+      serverError = responseBody?.error;
+    } catch (ignored) {}
+  }
+
+  throw new Error(
+    serverError || error.message || "Erreur de communication."
+  );
+}
 
     if (data?.error) {
       throw new Error(data.error);
