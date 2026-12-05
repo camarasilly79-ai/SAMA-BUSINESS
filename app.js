@@ -3023,6 +3023,91 @@ window.SamaGateway = (function () {
 })();
 
 
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 6
+   VENTES ET DÉPENSES VIA LA PASSERELLE SÉCURISÉE
+   ============================================================ */
+
+(function () {
+  "use strict";
+
+  if (!window.SamaGateway) {
+    console.error("SAMA Gateway indisponible.");
+    return;
+  }
+
+  window.SamaGateway.createSale = async function (
+    productId,
+    quantity,
+    paymentMethod
+  ) {
+    if (!productId) {
+      throw new Error("Produit non sélectionné.");
+    }
+
+    const qty = Number(quantity);
+
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new Error("Quantité invalide.");
+    }
+
+    const allowedPayments = [
+      "cash",
+      "wave",
+      "orange_money",
+      "other"
+    ];
+
+    if (!allowedPayments.includes(paymentMethod)) {
+      throw new Error("Mode de paiement invalide.");
+    }
+
+    return window.SamaGateway.call("create_sale", {
+      product_id: productId,
+      quantity: qty,
+      payment_method: paymentMethod
+    });
+  };
+
+  window.SamaGateway.createExpense = async function (
+    name,
+    amount,
+    category,
+    paymentMethod
+  ) {
+    const expenseName = String(name || "").trim();
+    const expenseAmount = Number(amount);
+
+    if (!expenseName || expenseName.length > 120) {
+      throw new Error("Libellé de dépense invalide.");
+    }
+
+    if (
+      !Number.isSafeInteger(expenseAmount) ||
+      expenseAmount <= 0
+    ) {
+      throw new Error("Montant de dépense invalide.");
+    }
+
+    const payment = paymentMethod || "cash";
+
+    if (
+      !["cash", "wave", "orange_money", "other"].includes(payment)
+    ) {
+      throw new Error("Mode de paiement invalide.");
+    }
+
+    return window.SamaGateway.call("create_expense", {
+      name: expenseName,
+      amount: expenseAmount,
+      category: String(category || ""),
+      payment_method: payment
+    });
+  };
+
+})();
+
+
 /* DÉMARRAGE APRÈS CHARGEMENT DU HTML */
 
 if (document.readyState === "loading") {
