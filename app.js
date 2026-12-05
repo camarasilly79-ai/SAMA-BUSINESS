@@ -752,63 +752,53 @@ function updateReportChannelFields() {
 }
 
 
+/* SAMA BUSINESS — FRAGMENT 12
+   CHARGEMENT SÉCURISÉ DES PARAMÈTRES DE RAPPORTS */
+
 async function loadReportSettings() {
   setReportTabVisibility(false);
   isBusinessOwner = false;
 
-  if (!currentUser || !currentBusinessId) return;
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
 
-  try {
-    const { data: membership, error: membershipError } =
-      await supabaseClient
-        .from("business_members")
-        .select("role")
-        .eq("business_id", currentBusinessId)
-        .eq("user_id", currentUser.id)
-        .maybeSingle();
+  if (!profile || profile.role !== "owner") {
+    const settingsView = $("view-report-settings");
 
-    if (membershipError) throw membershipError;
-
-    isBusinessOwner = membership?.role === "owner";
-
-    if (!isBusinessOwner) {
-      setReportTabVisibility(false);
-
-      const settingsView = $("view-report-settings");
-
-      if (settingsView) {
-        settingsView.hidden = true;
-        settingsView.classList.add("hidden");
-        settingsView.classList.remove("active");
-      }
-
-      return;
+    if (settingsView) {
+      settingsView.hidden = true;
+      settingsView.classList.add("hidden");
+      settingsView.classList.remove("active");
     }
 
+    return;
+  }
+
+  try {
+    const data = await window.SamaGateway.call(
+      "get_report_settings"
+    );
+
+    isBusinessOwner = true;
     setReportTabVisibility(true);
 
-    const { data, error } = await supabaseClient
-      .from("report_delivery_settings")
-      .select("channel,recipient_phone,recipient_email,enabled")
-      .eq("business_id", currentBusinessId)
-      .maybeSingle();
-
-    if (error) throw error;
-
     if ($("reportChannel")) {
-      $("reportChannel").value = data?.channel || "whatsapp";
+      $("reportChannel").value =
+        data?.channel || "whatsapp";
     }
 
     if ($("reportPhone")) {
-      $("reportPhone").value = data?.recipient_phone || "";
+      $("reportPhone").value =
+        data?.recipient_phone || "";
     }
 
     if ($("reportEmail")) {
-      $("reportEmail").value = data?.recipient_email || "";
+      $("reportEmail").value =
+        data?.recipient_email || "";
     }
 
     if ($("reportAutoEnabled")) {
-      $("reportAutoEnabled").checked = Boolean(data?.enabled);
+      $("reportAutoEnabled").checked =
+        Boolean(data?.enabled);
     }
 
     updateReportChannelFields();
@@ -819,16 +809,20 @@ async function loadReportSettings() {
       error
     );
 
+    isBusinessOwner = false;
     setReportTabVisibility(false);
 
     setMessage(
       "reportSettingsMessage",
-      "Impossible de charger les paramètres : " + error.message,
+      error.message || "Impossible de charger les paramètres.",
       true
     );
   }
 }
 
+
+/* SAMA BUSINESS — FRAGMENT 13
+   ENREGISTREMENT SÉCURISÉ DES PARAMÈTRES */
 
 async function saveReportSettings(event) {
   event.preventDefault();
@@ -838,26 +832,10 @@ async function saveReportSettings(event) {
   if (button) button.disabled = true;
 
   try {
-    if (!currentUser || !currentBusinessId) {
-      throw new Error("Session ou commerce introuvable.");
-    }
+    const profile =
+      window.SamaStaffSession?.getActiveProfile?.();
 
-    /*
-     * Vérification du rôle réel auprès de Supabase.
-     * La variable JavaScript seule ne donne aucun droit.
-     */
-
-    const { data: membership, error: membershipError } =
-      await supabaseClient
-        .from("business_members")
-        .select("role")
-        .eq("business_id", currentBusinessId)
-        .eq("user_id", currentUser.id)
-        .maybeSingle();
-
-    if (membershipError) throw membershipError;
-
-    if (membership?.role !== "owner") {
+    if (!profile || profile.role !== "owner") {
       isBusinessOwner = false;
       setReportTabVisibility(false);
 
@@ -866,12 +844,12 @@ async function saveReportSettings(event) {
       );
     }
 
-    isBusinessOwner = true;
-
     const channel = $("reportChannel")?.value;
     const phone = $("reportPhone")?.value.trim() || "";
     const email = $("reportEmail")?.value.trim() || "";
-    const enabled = Boolean($("reportAutoEnabled")?.checked);
+    const enabled = Boolean(
+      $("reportAutoEnabled")?.checked
+    );
 
     if (!["whatsapp", "email"].includes(channel)) {
       throw new Error("Mode de transmission invalide.");
@@ -902,25 +880,19 @@ async function saveReportSettings(event) {
       "Enregistrement en cours..."
     );
 
-    const settings = {
-      business_id: currentBusinessId,
-      channel,
-      recipient_phone:
-        channel === "whatsapp" ? phone : null,
-      recipient_email:
-        channel === "email" ? email : null,
-      enabled,
-      updated_by: currentUser.id,
-      updated_at: new Date().toISOString()
-    };
+    await window.SamaGateway.call(
+      "save_report_settings",
+      {
+        channel,
+        recipient_phone:
+          channel === "whatsapp" ? phone : "",
+        recipient_email:
+          channel === "email" ? email : "",
+        enabled
+      }
+    );
 
-    const { error } = await supabaseClient
-      .from("report_delivery_settings")
-      .upsert(settings, {
-        onConflict: "business_id"
-      });
-
-    if (error) throw error;
+    isBusinessOwner = true;
 
     setMessage(
       "reportSettingsMessage",
