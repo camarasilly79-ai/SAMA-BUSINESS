@@ -250,69 +250,51 @@ async function mergeLocalRecords(storeName, cloudRecords) {
   });
 }
 
+
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 11
+   SYNCHRONISATION VIA LE GATEWAY SÉCURISÉ
+   ============================================================ */
+
+/* SYNCHRONISATION DES PRODUITS */
+
 async function syncProductsFromCloud() {
   if (!currentBusinessId) return;
 
-  const { data, error } = await supabaseClient
-    .from("products")
-    .select("*")
-    .eq("business_id", currentBusinessId)
-    .eq("is_active", true);
-
-  if (error) throw error;
-
-  const cloudProducts = (data || []).map(fromCloudProduct);
-  const localProducts = await all("products");
-
-  /*
-   * Première synchronisation :
-   * si le cloud est vide, on conserve la possibilité
-   * d'importer les produits déjà présents sur le téléphone.
-   */
-
-  if (cloudProducts.length === 0 && localProducts.length > 0) {
-    const productsToUpload = localProducts.map(toCloudProduct);
-
-    const { error: uploadError } = await supabaseClient
-      .from("products")
-      .upsert(productsToUpload);
-
-    if (uploadError) throw uploadError;
-
-    return;
+  if (!window.SamaGateway) {
+    throw new Error("Gateway sécurisé indisponible.");
   }
 
+  const data = await window.SamaGateway.call(
+    "get_products"
+  );
+
+  const cloudProducts = (data || [])
+    .filter((item) => item.is_active !== false)
+    .map(fromCloudProduct);
+
   /*
-   * Synchronisation normale :
-   * les produits cloud actualisent les produits correspondants.
-   * Les produits locaux absents du cloud ne sont pas supprimés.
+   * Les produits locaux absents du cloud sont conservés.
+   * Aucun ancien produit local n'est supprimé.
+   * L'import local vers le cloud sera ajouté via Gateway.
    */
 
   await mergeLocalRecords("products", cloudProducts);
 }
 
+
+/* SYNCHRONISATION DES VENTES */
+
 async function syncSalesFromCloud() {
   if (!currentBusinessId) return;
 
-  const { data, error } = await supabaseClient
-    .from("sales")
-    .select(`
-      id,
-      total_amount,
-      payment_method,
-      occurred_at,
-      sale_items (
-        product_id,
-        product_name_snapshot,
-        quantity,
-        unit_price,
-        unit_cost
-      )
-    `)
-    .eq("business_id", currentBusinessId)
-    .order("occurred_at", { ascending: false });
+  if (!window.SamaGateway) {
+    throw new Error("Gateway sécurisé indisponible.");
+  }
 
-  if (error) throw error;
+  const data = await window.SamaGateway.call(
+    "get_sales"
+  );
 
   const cloudSales = (data || []).map((sale) => {
     const item = sale.sale_items?.[0];
@@ -320,7 +302,8 @@ async function syncSalesFromCloud() {
     return {
       id: sale.id,
       productId: item?.product_id || null,
-      productName: item?.product_name_snapshot || "Vente",
+      productName:
+        item?.product_name_snapshot || "Vente",
       quantity: Number(item?.quantity || 0),
       unitPrice: Number(item?.unit_price || 0),
       unitCost: Number(item?.unit_cost || 0),
@@ -333,23 +316,31 @@ async function syncSalesFromCloud() {
   await mergeLocalRecords("sales", cloudSales);
 }
 
+
+/* SYNCHRONISATION DES DÉPENSES */
+
 async function syncExpensesFromCloud() {
   if (!currentBusinessId) return;
 
-  const { data, error } = await supabaseClient
-    .from("expenses")
-    .select(`
-      id,
-      name,
-      amount,
-      category,
-      payment_method,
-      occurred_at
-    `)
-    .eq("business_id", currentBusinessId)
-    .order("occurred_at", { ascending: false });
+  if (!window.SamaGateway) {
+    throw new Error("Gateway sécurisé indisponible.");
+  }
 
-  if (error) throw error;
+  const profile =
+    window.SamaStaffSession?.getActiveProfile?.();
+
+  /*
+   * Le caissier ne reçoit pas les données des dépenses.
+   * Les dépenses déjà enregistrées localement sont conservées.
+   */
+
+  if (profile?.role === "cashier") {
+    return;
+  }
+
+  const data = await window.SamaGateway.call(
+    "get_expenses"
+  );
 
   const cloudExpenses = (data || []).map((item) => ({
     id: item.id,
@@ -362,6 +353,7 @@ async function syncExpensesFromCloud() {
 
   await mergeLocalRecords("expenses", cloudExpenses);
 }
+
 
 /* ============================================================
    AUTHENTIFICATION
