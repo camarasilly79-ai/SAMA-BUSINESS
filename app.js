@@ -1476,6 +1476,12 @@ async function deleteProduct(productId) {
   }
 }
 
+
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 8
+   VENTES ET DÉPENSES VIA LE GATEWAY SÉCURISÉ
+   ============================================================ */
+
 /* ============================================================
    VENTES
    ============================================================ */
@@ -1489,13 +1495,22 @@ async function addSale(event) {
 
   if (
     !productId ||
-    !Number.isFinite(quantity) ||
+    !Number.isSafeInteger(quantity) ||
     quantity <= 0 ||
     !currentBusinessId
   ) {
     setMessage(
       "saleMessage",
-      "Choisis un produit et une quantité valide.",
+      "Choisis un produit et une quantité entière valide.",
+      true
+    );
+    return;
+  }
+
+  if (!window.SamaGateway || !window.SamaStaffSession) {
+    setMessage(
+      "saleMessage",
+      "Le service sécurisé n'est pas disponible.",
       true
     );
     return;
@@ -1522,41 +1537,31 @@ async function addSale(event) {
   }
 
   try {
-    const { data: saleId, error } = await supabaseClient.rpc(
-      "create_sale",
-      {
-        p_business_id: currentBusinessId,
-        p_product_id: productId,
-        p_quantity: quantity,
-        p_payment_method: payment
-      }
+    const result = await window.SamaGateway.createSale(
+      productId,
+      quantity,
+      payment
     );
 
-    if (error) throw error;
+    const saleId =
+      typeof result === "string"
+        ? result
+        : result?.sale_id ||
+          result?.id ||
+          result?.data?.sale_id ||
+          result?.data?.id;
 
-    const { data: cloudProduct, error: productError } =
-      await supabaseClient
-        .from("products")
-        .select("*")
-        .eq("id", productId)
-        .eq("business_id", currentBusinessId)
-        .maybeSingle();
-
-    if (cloudProduct) {
-      await put("products", fromCloudProduct(cloudProduct));
-
-    } else {
-      product.stock = Number(product.stock) - quantity;
-      await put("products", product);
-
-      if (productError) {
-        console.error(
-          "Actualisation du stock :",
-          productError
-        );
-      }
+    if (!saleId) {
+      throw new Error(
+        "La vente a été transmise, mais son identifiant n'a pas été reçu. Vérifie l'historique avant de recommencer."
+      );
     }
 
+    /* Mise à jour locale du stock */
+    product.stock = Number(product.stock) - quantity;
+    await put("products", product);
+
+    /* Enregistrement local de la vente */
     await put("sales", {
       id: saleId,
       productId,
@@ -1580,15 +1585,19 @@ async function addSale(event) {
     await refreshCashInterface();
 
   } catch (error) {
-    console.error("Enregistrement de la vente :", error);
+    console.error(
+      "Enregistrement sécurisé de la vente :",
+      error
+    );
 
     setMessage(
       "saleMessage",
-      "Erreur : " + error.message,
+      "Erreur : " + (error.message || "Enregistrement impossible."),
       true
     );
   }
 }
+
 
 /* ============================================================
    DÉPENSES
@@ -1610,7 +1619,7 @@ async function addExpense(event) {
 
   if (
     !name ||
-    !Number.isFinite(amount) ||
+    !Number.isSafeInteger(amount) ||
     amount <= 0 ||
     !currentBusinessId ||
     !allowedPayments.includes(payment)
@@ -1623,30 +1632,46 @@ async function addExpense(event) {
     return;
   }
 
-  const expense = {
-    id: uuid(),
-    business_id: currentBusinessId,
-    name,
-    amount: Math.round(amount),
-    category: null,
-    payment_method: payment,
-    occurred_at: new Date().toISOString()
-  };
+  if (!window.SamaGateway || !window.SamaStaffSession) {
+    setMessage(
+      "expenseMessage",
+      "Le service sécurisé n'est pas disponible.",
+      true
+    );
+    return;
+  }
 
   try {
-    const { error } = await supabaseClient
-      .from("expenses")
-      .insert(expense);
+    const result = await window.SamaGateway.createExpense(
+      name,
+      amount,
+      null,
+      payment
+    );
 
-    if (error) throw error;
+    const expenseId =
+      typeof result === "string"
+        ? result
+        : result?.expense_id ||
+          result?.id ||
+          result?.data?.expense_id ||
+          result?.data?.id;
+
+    if (!expenseId) {
+      throw new Error(
+        "La dépense a été transmise, mais son identifiant n'a pas été reçu. Vérifie l'historique avant de recommencer."
+      );
+    }
+
+    const occurredAt = new Date().toISOString();
 
     await put("expenses", {
-      id: expense.id,
+      id: expenseId,
       name,
-      amount: expense.amount,
+      amount,
       category: "",
       payment,
-      date: expense.occurred_at
+      date: occurredAt
     });
 
     $("expenseForm")?.reset();
@@ -1660,15 +1685,20 @@ async function addExpense(event) {
     await refreshCashInterface();
 
   } catch (error) {
-    console.error("Enregistrement de la dépense :", error);
+    console.error(
+      "Enregistrement sécurisé de la dépense :",
+      error
+    );
 
     setMessage(
       "expenseMessage",
-      "Erreur d'enregistrement : " + error.message,
+      "Erreur d'enregistrement : " +
+        (error.message || "Opération impossible."),
       true
     );
   }
 }
+
 
 /* ============================================================
    NAVIGATION
