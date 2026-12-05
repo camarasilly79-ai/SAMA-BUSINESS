@@ -2923,6 +2923,105 @@ if (!client || !businessId) {
 })();
 
 
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 5
+   CONNEXION À LA PASSERELLE SÉCURISÉE
+   ============================================================ */
+
+window.SamaGateway = (function () {
+  "use strict";
+
+  function getSessionToken() {
+    if (
+      !window.SamaStaffSession ||
+      typeof window.SamaStaffSession.getSessionToken !== "function"
+    ) {
+      throw new Error("Session employé indisponible.");
+    }
+
+    const token = window.SamaStaffSession.getSessionToken();
+
+    if (!token) {
+      throw new Error("Veuillez vous reconnecter.");
+    }
+
+    return token;
+  }
+
+  function getConfig() {
+    if (
+      typeof SUPABASE_URL === "undefined" ||
+      typeof SUPABASE_KEY === "undefined"
+    ) {
+      throw new Error("Configuration Supabase indisponible.");
+    }
+
+    return {
+      url: SUPABASE_URL,
+      key: SUPABASE_KEY
+    };
+  }
+
+  async function call(action, filters = {}) {
+    const config = getConfig();
+    const token = getSessionToken();
+
+    const response = await fetch(
+      config.url + "/functions/v1/sama-data-gateway",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": config.key,
+          "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({
+          action: action,
+          ...filters
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.error || "Erreur de communication avec le serveur."
+      );
+    }
+
+    return result.data;
+  }
+
+  return {
+    call: call,
+
+    getProducts: function () {
+      return call("get_products");
+    },
+
+    getCategories: function () {
+      return call("get_categories");
+    },
+
+    getSales: function (filters) {
+      return call("get_sales", filters || {});
+    },
+
+    getExpenses: function (filters) {
+      return call("get_expenses", filters || {});
+    },
+
+    getCashRegisters: function () {
+      return call("get_cash_registers");
+    },
+
+    getDailyReports: function () {
+      return call("get_daily_reports");
+    }
+  };
+})();
+
 
 /* DÉMARRAGE APRÈS CHARGEMENT DU HTML */
 
