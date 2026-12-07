@@ -220,24 +220,48 @@ function fromCloudProduct(product) {
   };
 }
 
+
 /* ============================================================
-   SYNCHRONISATION SÉCURISÉE
-   Ne jamais vider les magasins locaux avant synchronisation.
+   FRAGMENT 25 — FUSION LOCALE PROTÉGÉE
+   Préserve les modifications en attente de synchronisation.
    ============================================================ */
 
 async function mergeLocalRecords(storeName, cloudRecords) {
   const localRecords = await all(storeName);
+  const pendingOperations = await all("sync_queue");
+
+  const pendingProductIds = new Set();
+
+  pendingOperations.forEach((operation) => {
+    if (
+      operation.entity === "product" &&
+      operation.payload?.product_id
+    ) {
+      pendingProductIds.add(operation.payload.product_id);
+    }
+  });
 
   const merged = new Map();
 
+  // Conserver les données locales existantes.
   localRecords.forEach((record) => {
     merged.set(record.id, record);
   });
 
+  // Les données cloud ne remplacent pas les modifications en attente.
   cloudRecords.forEach((record) => {
+    if (
+      storeName === "products" &&
+      pendingProductIds.has(record.id)
+    ) {
+      return;
+    }
+
     merged.set(record.id, record);
   });
 
+  // Ne pas réintroduire un produit supprimé localement
+  // tant que sa désactivation attend la synchronisation.
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, "readwrite");
     const store = transaction.objectStore(storeName);
@@ -246,14 +270,15 @@ async function mergeLocalRecords(storeName, cloudRecords) {
       store.put(record);
     });
 
-    transaction.oncomplete = () => resolve(
-      Array.from(merged.values())
-    );
+    transaction.oncomplete = () => {
+      resolve(Array.from(merged.values()));
+    };
 
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error);
   });
 }
+
 
 
 /* ============================================================
