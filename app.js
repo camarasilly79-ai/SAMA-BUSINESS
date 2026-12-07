@@ -17,7 +17,7 @@ const SUPABASE_KEY = "sb_publishable_P2l8NGP6cJPBoWvburtXCg_mz7HI1kL";
 let supabaseClient = null;
 
 const DB_NAME = "sama_business_v1";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let db = null;
 let currentUser = null;
@@ -126,6 +126,11 @@ function openDB() {
           keyPath: "id"
         });
       }
+       if (!database.objectStoreNames.contains("sync_queue")) {
+  database.createObjectStore("sync_queue", {
+    keyPath: "id"
+  });
+}
     };
 
     request.onsuccess = () => {
