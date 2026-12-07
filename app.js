@@ -661,6 +661,7 @@ async function signup(event) {
   }
 }
 
+
 async function login(event) {
   event.preventDefault();
 
@@ -683,8 +684,8 @@ async function login(event) {
   setMessage("loginMessage", "Connexion en cours...");
 
   try {
-    const { data, error } = await supabaseClient.auth
-      .signInWithPassword({
+    const { data, error } =
+      await supabaseClient.auth.signInWithPassword({
         email,
         password
       });
@@ -693,7 +694,11 @@ async function login(event) {
 
     currentUser = data.user;
 
+    // Charger le commerce et les informations du compte.
     await loadUserBusiness();
+
+    // Ne pas demander le PIN propriétaire ici.
+    // Le choix du profil sera fait ensuite.
 
   } catch (error) {
     console.error("Connexion :", error);
@@ -708,6 +713,7 @@ async function login(event) {
     if (button) button.disabled = false;
   }
 }
+
 
 async function finishOnboarding(businessName, fullName) {
   const { data: businessId, error } = await supabaseClient.rpc(
@@ -739,6 +745,7 @@ async function finishOnboarding(businessName, fullName) {
   await loadSubscription();
   await startApplication();
 }
+
 
 async function loadUserBusiness() {
   const { data: memberships, error } = await supabaseClient
@@ -796,8 +803,12 @@ async function loadUserBusiness() {
   }
 
   await loadSubscription();
-  await startApplication();
+
+  // Afficher le choix du profil.
+  // La session PIN sera ouverte après la sélection.
+  showProfileSelection();
 }
+
 
 /* ============================================================
    ABONNEMENTS
@@ -1155,7 +1166,6 @@ async function startApplication() {
   try {
     if (!db) await openDB();
 
-    await ensureOwnerSession();
     
 /* Envoyer les opérations locales en attente au démarrage */
 
@@ -2793,6 +2803,262 @@ async function saveNewPassword(event) {
   }
 }
 
+
+/* ============================================================
+   FRAGMENT 31 — CHOIX DU PROFIL
+   ============================================================ */
+
+async function showProfileSelection() {
+  const sections = [
+    "loginSection",
+    "signupSection",
+    "forgotPasswordForm",
+    "resetPasswordForm",
+    "profilePinSection"
+  ];
+
+  sections.forEach(id => {
+    $(id)?.classList.add("hidden");
+  });
+
+  $("profileSelectionSection")?.classList.remove("hidden");
+  $("authScreen")?.classList.remove("hidden");
+  $("appShell")?.classList.add("hidden");
+
+  const list = $("staffProfilesList");
+
+  if (list) {
+    list.innerHTML = "";
+  }
+
+  const ownerButton = $("ownerProfileButton");
+
+  if (ownerButton) {
+    ownerButton.onclick = () => {
+      openSelectedProfile({
+        id: currentUser.id,
+        full_name: "Propriétaire",
+        role: "owner"
+      });
+    };
+  }
+
+  try {
+    if (!window.SamaStaff?.listStaff) {
+      throw new Error("Module des profils indisponible.");
+    }
+
+    const response = await window.SamaStaff.listStaff();
+
+    const profiles = Array.isArray(response)
+      ? response
+      : response?.staff || response?.data?.staff || [];
+
+    const activeProfiles = profiles.filter(profile =>
+      profile.is_active !== false &&
+      ["manager", "cashier", "viewer"].includes(profile.role)
+    );
+
+    if (!list) return;
+
+    if (activeProfiles.length === 0) {
+      list.textContent = "Aucun autre profil enregistré.";
+      return;
+    }
+
+    activeProfiles.forEach(profile => {
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = "profile-choice";
+      button.dataset.profileId = profile.id;
+
+      const labels = {
+        manager: "Manager",
+        cashier: "Caissier",
+        viewer: "Consultation"
+      };
+
+      button.textContent =
+        labels[profile.role] + " — " + profile.full_name;
+
+      button.onclick = () => {
+        openSelectedProfile(profile);
+      };
+
+      list.appendChild(button);
+    });
+
+  } catch (error) {
+    console.error("Chargement des profils :", error);
+
+    setMessage(
+      "profileSelectionMessage",
+      error.message || "Impossible de charger les profils.",
+      true
+    );
+  }
+}
+
+/* Préparer l'écran d'authentification du profil */
+
+function openSelectedProfile(profile) {
+  window.samaSelectedProfile = profile;
+
+  $("profileSelectionSection")?.classList.add("hidden");
+  $("profilePinSection")?.classList.remove("hidden");
+
+  const title = $("profilePinTitle");
+  const description = $("profilePinDescription");
+  const pinInput = $("profilePinInput");
+
+  if (title) {
+    title.textContent = profile.role === "owner"
+      ? "Espace propriétaire"
+      : profile.full_name;
+  }
+
+  if (description) {
+    description.textContent = profile.role === "viewer"
+      ? "Accès à l'espace de consultation."
+      : "Entre ton code PIN pour continuer.";
+  }
+
+  if (pinInput) {
+    pinInput.value = "";
+    pinInput.required = profile.role !== "viewer";
+  }
+
+  $("profilePinMessage")?.replaceChildren();
+
+  if (profile.role === "viewer") {
+    $("profilePinInput")?.classList.add("hidden");
+  } else {
+    $("profilePinInput")?.classList.remove("hidden");
+  }
+}
+
+
+/* ============================================================
+   FRAGMENT 32 — AUTHENTIFICATION DES PROFILS
+   ============================================================ */
+
+async function getProfileAuthErrorCode(error) {
+  try {
+    if (error?.context?.clone) {
+      const response = await error.context.clone().json();
+      return response?.error || "";
+    }
+  } catch (_) {}
+
+  return error?.message || "";
+}
+
+async function authenticateSelectedProfile(event) {
+  event.preventDefault();
+
+  const profile = window.samaSelectedProfile;
+
+  if (!profile) {
+    setMessage("profilePinMessage", "Sélectionne d'abord un profil.", true);
+    return;
+  }
+
+  const pin = $("profilePinInput")?.value || "";
+  const confirmation = $("profilePinConfirm")?.value || "";
+  const button = $("profilePinForm")?.querySelector('button[type="submit"]');
+
+  if (button) button.disabled = true;
+
+  try {
+    const session = window.SamaStaffSession;
+    const staff = window.SamaStaff;
+
+    if (!session || !staff) {
+      throw new Error("Module de sécurité indisponible.");
+    }
+
+    if (profile.role === "viewer") {
+      await session.loginViewer(profile);
+
+    } else {
+      if (!/^\d{4}$/.test(pin)) {
+        throw new Error("Entre un PIN de 4 chiffres.");
+      }
+
+      if (profile.role === "owner") {
+        if (window.samaOwnerPinSetupPending) {
+          if (!/^\d{4}$/.test(confirmation) || confirmation !== pin) {
+            throw new Error("Les deux codes PIN ne correspondent pas.");
+          }
+
+          await staff.setOwnerPin(pin);
+          window.samaOwnerPinSetupPending = false;
+
+        } else {
+          try {
+            await session.loginOwner(pin);
+
+          } catch (error) {
+            const code = await getProfileAuthErrorCode(error);
+
+            if (code !== "PIN_NOT_CONFIGURED") {
+              throw error;
+            }
+
+            window.samaOwnerPinSetupPending = true;
+
+            $("profilePinConfirm")?.classList.remove("hidden");
+            $("profilePinConfirmLabel")?.classList.remove("hidden");
+
+            setMessage(
+              "profilePinMessage",
+              "Aucun PIN propriétaire n'existe encore. Confirme le PIN choisi pour le créer."
+            );
+
+            if (button) button.disabled = false;
+            return;
+          }
+        }
+
+        if (window.samaOwnerPinSetupPending === false &&
+            !session.getSessionToken()) {
+          await session.loginOwner(pin);
+        }
+
+      } else {
+        await session.loginStaff(profile.id, pin);
+      }
+    }
+
+    const activeProfile = session.getActiveProfile();
+
+    if (
+      !session.getSessionToken() ||
+      !activeProfile ||
+      activeProfile.role !== profile.role
+    ) {
+      throw new Error("La session du profil n'a pas pu être ouverte.");
+    }
+
+    window.samaOwnerPinSetupPending = false;
+
+    await startApplication();
+
+  } catch (error) {
+    console.error("Authentification du profil :", error);
+
+    setMessage(
+      "profilePinMessage",
+      error.message || "Authentification impossible.",
+      true
+    );
+
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 /* ============================================================
    INITIALISATION
    ============================================================ */
@@ -2837,6 +3103,40 @@ async function init() {
       "submit",
       saveNewPassword
     );
+
+     
+/* ============================================================
+   FRAGMENT 33 — RACCORDEMENT DES ÉCRANS PROFILS
+   ============================================================ */
+
+$("profilePinForm")?.addEventListener(
+  "submit",
+  authenticateSelectedProfile
+);
+
+$("backToProfiles")?.addEventListener("click", () => {
+  window.samaOwnerPinSetupPending = false;
+
+  $("profilePinSection")?.classList.add("hidden");
+  $("profileSelectionSection")?.classList.remove("hidden");
+
+  $("profilePinInput")?.classList.remove("hidden");
+  $("profilePinConfirm")?.classList.add("hidden");
+  $("profilePinConfirmLabel")?.classList.add("hidden");
+
+  if ($("profilePinInput")) $("profilePinInput").value = "";
+  if ($("profilePinConfirm")) $("profilePinConfirm").value = "";
+});
+
+$("backToLoginFromProfiles")?.addEventListener("click", () => {
+  $("profileSelectionSection")?.classList.add("hidden");
+  $("profilePinSection")?.classList.add("hidden");
+
+  window.samaSelectedProfile = null;
+  window.samaOwnerPinSetupPending = false;
+
+  showAuth();
+});
 
     $("backToLogin")?.addEventListener("click", () => {
       if ($("forgotPasswordForm")) {
@@ -3163,41 +3463,65 @@ function getBusinessId() {
     : window.currentBusinessId;
 }
 
-  async function authenticate(payload) {
-    const client = getClient();
+  
+async function authenticate(payload) {
+  const client = getClient();
+  const businessId = getBusinessId();
 
-    const businessId = getBusinessId();
+  if (!client || !businessId) {
+    throw new Error("Connexion au commerce indisponible.");
+  }
 
-if (!client || !businessId) {
-  throw new Error("Connexion au commerce indisponible.");
+  const { data, error } = await client.functions.invoke(
+    "manage-business-staff",
+    {
+      body: {
+        business_id: businessId,
+        ...payload
+      }
+    }
+  );
+
+  if (error) {
+    let serverMessage = "";
+
+    try {
+      if (error.context?.clone) {
+        const response = await error.context.clone().json();
+        serverMessage = response?.error || "";
+      }
+    } catch (_) {}
+
+    const authError = new Error(
+      serverMessage || error.message || "Authentification refusée."
+    );
+
+    authError.code = serverMessage;
+    throw authError;
+  }
+
+  if (!data || !data.success || !data.session_token) {
+    const authError = new Error(
+      data?.error || "Connexion refusée."
+    );
+
+    authError.code = data?.error || "";
+    throw authError;
+  }
+
+  activeProfile = data.profile;
+  sessionToken = data.session_token;
+  sessionExpiresAt = data.expires_at;
+
+  window.dispatchEvent(
+    new CustomEvent("sama:profile-changed", {
+      detail: { profile: activeProfile }
+    })
+  );
+
+  return activeProfile;
 }
 
-    const { data, error } = await client.functions.invoke(
-      "manage-business-staff",
-      { body: {
-          business_id: businessId,
-          ...payload
-        }
-      }
-    );
-
-    if (error) throw error;
-    if (!data || !data.success || !data.session_token) {
-      throw new Error(data?.error || "Connexion refusée.");
-    }
-
-    activeProfile = data.profile;
-    sessionToken = data.session_token;
-    sessionExpiresAt = data.expires_at;
-
-    window.dispatchEvent(
-      new CustomEvent("sama:profile-changed", {
-        detail: { profile: activeProfile }
-      })
-    );
-
-    return activeProfile;
-  }
 
   async function loginOwner(pin) {
     return authenticate({
