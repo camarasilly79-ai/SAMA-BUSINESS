@@ -1456,8 +1456,11 @@ function renderRecent(sales, expenses) {
    ============================================================ */
 
 
-/* SAMA BUSINESS — FRAGMENT 16
-   AJOUT ET MODIFICATION SÉCURISÉS DES PRODUITS */
+
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 21
+   AJOUT ET MODIFICATION DES PRODUITS HORS CONNEXION
+   ============================================================ */
 
 async function addProduct(event) {
   event.preventDefault();
@@ -1486,6 +1489,7 @@ async function addProduct(event) {
   }
 
   const productId = editingProductId || uuid();
+  const isEditing = Boolean(editingProductId);
 
   const localProduct = {
     id: productId,
@@ -1497,40 +1501,57 @@ async function addProduct(event) {
     date: new Date().toISOString()
   };
 
+  const action = isEditing
+    ? "update_product"
+    : "create_product";
+
+  const payload = {
+    product_id: productId,
+    name,
+    sale_price: price,
+    purchase_cost: cost,
+    stock_quantity: stock,
+    low_stock_threshold: 5
+  };
+
   try {
-    let result;
+    if (!navigator.onLine) {
+      await put("products", localProduct);
 
-    if (editingProductId) {
-      result = await window.SamaGateway.call(
-        "update_product",
-        {
-          product_id: productId,
-          name,
-          sale_price: price,
-          purchase_cost: cost,
-          stock_quantity: stock,
-          low_stock_threshold: 5
-        }
+      await queueSyncOperation(
+        "product",
+        action,
+        payload
       );
+
+      setMessage(
+        "productMessage",
+        "Produit enregistré sur le téléphone. Synchronisation en attente."
+      );
+
     } else {
-      result = await window.SamaGateway.call(
-        "create_product",
-        {
-          product_id: productId,
-          name,
-          sale_price: price,
-          purchase_cost: cost,
-          stock_quantity: stock,
-          low_stock_threshold: 5
-        }
+      if (!window.SamaGateway) {
+        throw new Error("Gateway sécurisé indisponible.");
+      }
+
+      const result = await window.SamaGateway.call(
+        action,
+        payload
+      );
+
+      if (!result?.product?.id) {
+        throw new Error(
+          "Le serveur n'a pas confirmé l'enregistrement."
+        );
+      }
+
+      await put("products", localProduct);
+
+      setMessage(
+        "productMessage",
+        "Produit enregistré et synchronisé avec succès."
       );
     }
-
-    if (!result?.product?.id) {
-      throw new Error("Le produit n'a pas été confirmé par le serveur.");
-    }
-
-    await put("products", localProduct);
 
     editingProductId = null;
 
@@ -1544,11 +1565,6 @@ async function addProduct(event) {
       submit.textContent = "Ajouter le produit";
     }
 
-    setMessage(
-      "productMessage",
-      "Produit enregistré et synchronisé avec succès."
-    );
-
     await render();
 
   } catch (error) {
@@ -1561,6 +1577,7 @@ async function addProduct(event) {
     );
   }
 }
+
 
 
 async function editProduct(productId) {
