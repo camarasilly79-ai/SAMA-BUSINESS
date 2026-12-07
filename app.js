@@ -1548,9 +1548,10 @@ function renderRecent(sales, expenses) {
 
 
 
+
 /* ============================================================
-   SAMA BUSINESS — FRAGMENT 21
-   AJOUT ET MODIFICATION DES PRODUITS HORS CONNEXION
+   FRAGMENT 26 — AJOUT ET MODIFICATION DE PRODUITS
+   Enregistrement local + synchronisation différée
    ============================================================ */
 
 async function addProduct(event) {
@@ -1568,12 +1569,11 @@ async function addProduct(event) {
     !Number.isSafeInteger(cost) ||
     cost < 0 ||
     !Number.isFinite(stock) ||
-    stock < 0 ||
-    !currentBusinessId
+    stock < 0
   ) {
     setMessage(
       "productMessage",
-      "Vérifie les informations du produit.",
+      "Vérifie le nom, les prix et le stock.",
       true
     );
     return;
@@ -1606,54 +1606,71 @@ async function addProduct(event) {
   };
 
   try {
+    // Si Internet est indisponible, conserver le produit localement.
     if (!navigator.onLine) {
+      await queueSyncOperation("product", action, payload);
       await put("products", localProduct);
-
-      await queueSyncOperation(
-        "product",
-        action,
-        payload
-      );
 
       setMessage(
         "productMessage",
         "Produit enregistré sur le téléphone. Synchronisation en attente."
       );
-
     } else {
-      if (!window.SamaGateway) {
-        throw new Error("Gateway sécurisé indisponible.");
-      }
+      try {
+        if (!window.SamaGateway) {
+          throw new Error("Gateway sécurisé indisponible.");
+        }
 
-      const result = await window.SamaGateway.call(
-        action,
-        payload
-      );
+        const result = await window.SamaGateway.call(
+          action,
+          payload
+        );
 
-      if (!result?.product?.id) {
-        throw new Error(
-          "Le serveur n'a pas confirmé l'enregistrement."
+        if (!result?.product?.id) {
+          throw new Error("Le serveur n'a pas confirmé le produit.");
+        }
+
+        await put("products", localProduct);
+
+        setMessage(
+          "productMessage",
+          "Produit enregistré et synchronisé."
+        );
+
+      } catch (networkError) {
+        // Ne pas mettre en attente les erreurs de droits ou de validation.
+        const message = String(networkError?.message || "").toLowerCase();
+
+        const permanentError =
+          message.includes("permission") ||
+          message.includes("autorisé") ||
+          message.includes("interdit") ||
+          message.includes("invalid") ||
+          message.includes("invalide") ||
+          message.includes("role") ||
+          message.includes("rôle");
+
+        if (permanentError) {
+          throw networkError;
+        }
+
+        // Une erreur réseau temporaire déclenche la file d'attente.
+        await queueSyncOperation("product", action, payload);
+        await put("products", localProduct);
+
+        setMessage(
+          "productMessage",
+          "Produit conservé sur le téléphone. Synchronisation en attente."
         );
       }
-
-      await put("products", localProduct);
-
-      setMessage(
-        "productMessage",
-        "Produit enregistré et synchronisé avec succès."
-      );
     }
 
     editingProductId = null;
 
     $("productForm")?.reset();
 
-    const submit = $("productForm")?.querySelector(
-      'button[type="submit"]'
-    );
-
-    if (submit) {
-      submit.textContent = "Ajouter le produit";
+    if ($("productSubmit")) {
+      $("productSubmit").textContent = "Enregistrer le produit";
     }
 
     await render();
@@ -1663,11 +1680,12 @@ async function addProduct(event) {
 
     setMessage(
       "productMessage",
-      "Erreur d'enregistrement : " + error.message,
+      error.message || "Impossible d'enregistrer le produit.",
       true
     );
   }
 }
+
 
 
 
