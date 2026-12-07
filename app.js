@@ -326,6 +326,25 @@ async function syncPendingOperations() {
   }
 }
 
+
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 20
+   SYNCHRONISATION AU RETOUR D'INTERNET
+   ============================================================ */
+
+window.addEventListener("online", async () => {
+  console.log("Connexion rétablie. Synchronisation...");
+
+  try {
+    await syncPendingOperations();
+    await syncProductsFromCloud();
+
+    console.log("Synchronisation terminée.");
+  } catch (error) {
+    console.error("Erreur de synchronisation :", error);
+  }
+});
+
 /* ============================================================
    SAMA BUSINESS — FRAGMENT 11
    SYNCHRONISATION VIA LE GATEWAY SÉCURISÉ
