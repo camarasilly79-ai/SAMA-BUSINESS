@@ -1036,24 +1036,44 @@ async function startApplication() {
   }
 }
 
+
+/* SAMA BUSINESS — FRAGMENT 15
+   DÉCONNEXION COMPLÈTE ET NETTOYAGE DES SESSIONS */
+
 async function logout() {
-  if (!supabaseClient) return;
+  try {
+    // Fermer d'abord la session personnalisée.
+    if (window.SamaStaffSession) {
+      window.SamaStaffSession.logoutProfile();
+    }
 
-  const { error } = await supabaseClient.auth.signOut();
+    // Fermer ensuite la session Supabase.
+    if (supabaseClient) {
+      const { error } = await supabaseClient.auth.signOut();
 
-  if (error) {
-    alert("Impossible de fermer la session : " + error.message);
-    return;
+      if (error) {
+        throw error;
+      }
+    }
+
+    currentUser = null;
+    currentBusinessId = null;
+    currentBusinessName = "";
+    currentSubscription = null;
+    isBusinessOwner = false;
+
+    showAuth();
+
+  } catch (error) {
+    console.error("Erreur de déconnexion :", error);
+
+    alert(
+      "Impossible de fermer complètement la session : " +
+      error.message
+    );
   }
-
-  currentUser = null;
-  currentBusinessId = null;
-  currentBusinessName = "";
-  currentSubscription = null;
-  isBusinessOwner = false;
-
-  showAuth();
 }
+
 
 /* ============================================================
    RECHERCHE RAPIDE DES PRODUITS
