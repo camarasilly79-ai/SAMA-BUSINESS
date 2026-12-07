@@ -1361,6 +1361,10 @@ function renderRecent(sales, expenses) {
    PRODUITS
    ============================================================ */
 
+
+/* SAMA BUSINESS — FRAGMENT 16
+   AJOUT ET MODIFICATION SÉCURISÉS DES PRODUITS */
+
 async function addProduct(event) {
   event.preventDefault();
 
@@ -1371,9 +1375,9 @@ async function addProduct(event) {
 
   if (
     !name ||
-    !Number.isFinite(price) ||
+    !Number.isSafeInteger(price) ||
     price <= 0 ||
-    !Number.isFinite(cost) ||
+    !Number.isSafeInteger(cost) ||
     cost < 0 ||
     !Number.isFinite(stock) ||
     stock < 0 ||
@@ -1387,8 +1391,10 @@ async function addProduct(event) {
     return;
   }
 
+  const productId = editingProductId || uuid();
+
   const localProduct = {
-    id: editingProductId || uuid(),
+    id: productId,
     name,
     price,
     cost,
@@ -1397,31 +1403,38 @@ async function addProduct(event) {
     date: new Date().toISOString()
   };
 
-  const cloudProduct = toCloudProduct(localProduct);
-
   try {
     let result;
 
     if (editingProductId) {
-      result = await supabaseClient
-        .from("products")
-        .update({
+      result = await window.SamaGateway.call(
+        "update_product",
+        {
+          product_id: productId,
           name,
           sale_price: price,
           purchase_cost: cost,
           stock_quantity: stock,
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", editingProductId)
-        .eq("business_id", currentBusinessId);
-
+          low_stock_threshold: 5
+        }
+      );
     } else {
-      result = await supabaseClient
-        .from("products")
-        .insert(cloudProduct);
+      result = await window.SamaGateway.call(
+        "create_product",
+        {
+          product_id: productId,
+          name,
+          sale_price: price,
+          purchase_cost: cost,
+          stock_quantity: stock,
+          low_stock_threshold: 5
+        }
+      );
     }
 
-    if (result.error) throw result.error;
+    if (!result?.product?.id) {
+      throw new Error("Le produit n'a pas été confirmé par le serveur.");
+    }
 
     await put("products", localProduct);
 
@@ -1433,11 +1446,13 @@ async function addProduct(event) {
       'button[type="submit"]'
     );
 
-    if (submit) submit.textContent = "Ajouter le produit";
+    if (submit) {
+      submit.textContent = "Ajouter le produit";
+    }
 
     setMessage(
       "productMessage",
-      "Produit enregistré avec succès."
+      "Produit enregistré et synchronisé avec succès."
     );
 
     await render();
@@ -1452,6 +1467,7 @@ async function addProduct(event) {
     );
   }
 }
+
 
 async function editProduct(productId) {
   const products = await all("products");
@@ -1483,29 +1499,31 @@ async function editProduct(productId) {
   });
 }
 
+
+/* SAMA BUSINESS — FRAGMENT 17
+   DÉSACTIVATION SÉCURISÉE DES PRODUITS */
+
 async function deleteProduct(productId) {
   const product = (await all("products")).find(
-    (item) => item.id === productId
+    item => item.id === productId
   );
 
   if (
     !product ||
-    !confirm(`Supprimer « ${product.name} » de l'inventaire ?`)
+    !confirm(
+      `Retirer « ${product.name} » de l'inventaire ?`
+    )
   ) {
     return;
   }
 
   try {
-    const { error } = await supabaseClient
-      .from("products")
-      .update({
-        is_active: false,
-        updated_at: new Date().toISOString()
-      })
-      .eq("id", productId)
-      .eq("business_id", currentBusinessId);
-
-    if (error) throw error;
+    await window.SamaGateway.call(
+      "deactivate_product",
+      {
+        product_id: productId
+      }
+    );
 
     await deleteLocal("products", productId);
 
@@ -1517,13 +1535,16 @@ async function deleteProduct(productId) {
     await render();
 
   } catch (error) {
+    console.error("Désactivation du produit :", error);
+
     setMessage(
       "productMessage",
-      "Suppression impossible : " + error.message,
+      "Opération impossible : " + error.message,
       true
     );
   }
 }
+
 
 
 /* ============================================================
