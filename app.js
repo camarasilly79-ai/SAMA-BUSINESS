@@ -276,55 +276,110 @@ async function queueSyncOperation(entity, action, payload) {
 }
 
 
-/* ENVOI DES OPÉRATIONS EN ATTENTE */
+
+/* SAMA BUSINESS — FRAGMENT 24
+   Synchronisation sécurisée de la file hors connexion
+*/
 
 async function syncPendingOperations() {
-  if (!navigator.onLine || !window.SamaGateway) {
+  if (
+    !navigator.onLine ||
+    !window.SamaGateway ||
+    window.__samaSyncRunning
+  ) {
     return;
   }
 
-  const operations = await all("sync_queue");
+  window.__samaSyncRunning = true;
 
-  operations.sort((a, b) =>
-    new Date(a.createdAt) - new Date(b.createdAt)
-  );
+  try {
+    const operations = await all("sync_queue");
 
-  for (const operation of operations) {
-    try {
-      if (operation.entity !== "product") {
+    operations.sort((a, b) =>
+      new Date(a.createdAt) - new Date(b.createdAt)
+    );
+
+    for (const operation of operations) {
+      // Vérifier le contenu de l'opération
+      if (
+        !operation ||
+        !operation.id ||
+        !operation.entity ||
+        !operation.action ||
+        !operation.payload
+      ) {
+        console.warn(
+          "Opération de synchronisation invalide :",
+          operation
+        );
         continue;
       }
 
-      await window.SamaGateway.call(
-        operation.action,
-        operation.payload
-      );
+      // Pour le moment, seules les opérations produits sont prises en charge.
+      if (
+        operation.entity !== "product" ||
+        ![
+          "create_product",
+          "update_product",
+          "deactivate_product"
+        ].includes(operation.action)
+      ) {
+        console.warn(
+          "Opération en attente d'une prise en charge :",
+          operation
+        );
+        continue;
+      }
 
-      await new Promise((resolve, reject) => {
-        const transaction = db.transaction(
-          "sync_queue",
-          "readwrite"
+      try {
+        // Envoyer au serveur
+        await window.SamaGateway.call(
+          operation.action,
+          operation.payload
         );
 
-        transaction.objectStore("sync_queue")
-          .delete(operation.id);
+        // Supprimer de la file uniquement après confirmation
+        await new Promise((resolve, reject) => {
+          const transaction = db.transaction(
+            "sync_queue",
+            "readwrite"
+          );
 
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
-      });
+          transaction.objectStore("sync_queue")
+            .delete(operation.id);
 
-    } catch (error) {
-      console.warn(
-        "Synchronisation en attente :",
-        operation.id,
-        error
-      );
+          transaction.oncomplete = resolve;
 
-      break;
+          transaction.onerror = () =>
+            reject(transaction.error);
+
+          transaction.onabort = () =>
+            reject(transaction.error);
+        });
+
+      } catch (error) {
+        console.warn(
+          "Synchronisation interrompue. Opération conservée :",
+          operation.id,
+          error
+        );
+
+        // On arrête pour préserver l'ordre des opérations.
+        break;
+      }
     }
+
+  } catch (error) {
+    console.error(
+      "Erreur générale de synchronisation :",
+      error
+    );
+
+  } finally {
+    window.__samaSyncRunning = false;
   }
 }
+
 
 
 /* ============================================================
