@@ -1078,6 +1078,17 @@ async function startApplication() {
     if (!db) await openDB();
 
     await ensureOwnerSession();
+    
+/* Envoyer les opérations locales en attente au démarrage */
+
+try {
+  await syncPendingOperations();
+} catch (error) {
+  console.warn(
+    "Synchronisation différée au démarrage :",
+    error
+  );
+}
 
     showApp();
 
@@ -1611,8 +1622,12 @@ async function editProduct(productId) {
 }
 
 
-/* SAMA BUSINESS — FRAGMENT 17
-   DÉSACTIVATION SÉCURISÉE DES PRODUITS */
+
+/* ============================================================
+   SAMA BUSINESS — FRAGMENT 22
+   SUPPRESSION HORS CONNEXION
+   DÉSACTIVATION SÉCURISÉE SUR SUPABASE
+   ============================================================ */
 
 async function deleteProduct(productId) {
   const product = (await all("products")).find(
@@ -1629,19 +1644,41 @@ async function deleteProduct(productId) {
   }
 
   try {
-    await window.SamaGateway.call(
-      "deactivate_product",
-      {
-        product_id: productId
+    if (!navigator.onLine) {
+      await queueSyncOperation(
+        "product",
+        "deactivate_product",
+        {
+          product_id: productId
+        }
+      );
+
+      await deleteLocal("products", productId);
+
+      setMessage(
+        "productMessage",
+        "Produit retiré du téléphone. Désactivation sur le serveur en attente."
+      );
+
+    } else {
+      if (!window.SamaGateway) {
+        throw new Error("Gateway sécurisé indisponible.");
       }
-    );
 
-    await deleteLocal("products", productId);
+      await window.SamaGateway.call(
+        "deactivate_product",
+        {
+          product_id: productId
+        }
+      );
 
-    setMessage(
-      "productMessage",
-      "Produit retiré de l'inventaire."
-    );
+      await deleteLocal("products", productId);
+
+      setMessage(
+        "productMessage",
+        "Produit retiré de l'inventaire."
+      );
+    }
 
     await render();
 
@@ -1655,6 +1692,7 @@ async function deleteProduct(productId) {
     );
   }
 }
+
 
 
 
