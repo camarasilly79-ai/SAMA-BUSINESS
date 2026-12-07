@@ -1094,8 +1094,10 @@ async function saveReportSettings(event) {
 /* SAMA BUSINESS — FRAGMENT 14
    INITIALISATION DE LA SESSION PROPRIÉTAIRE */
 
-/* SAMA BUSINESS — FRAGMENT 14 CORRIGÉ
-   INITIALISATION SÉCURISÉE DU PROPRIÉTAIRE */
+
+/* ============================================================
+   FRAGMENT 27 — PREMIÈRE CONFIGURATION DU PIN PROPRIÉTAIRE
+   ============================================================ */
 
 async function ensureOwnerSession() {
   const staffSession = window.SamaStaffSession;
@@ -1112,41 +1114,37 @@ async function ensureOwnerSession() {
   }
 
   const pin = window.prompt(
-    "Entre ton PIN propriétaire à 4 chiffres."
+    "Crée ton premier PIN propriétaire à 4 chiffres."
   );
 
   if (!pin || !/^\d{4}$/.test(pin)) {
     throw new Error("Le PIN doit contenir exactement 4 chiffres.");
   }
 
-  try {
-    await staffSession.loginOwner(pin);
-  } catch (error) {
-    if (error.message !== "PIN_NOT_CONFIGURED") {
-      throw error;
-    }
+  const confirmation = window.prompt(
+    "Confirme ton nouveau PIN propriétaire."
+  );
 
-    const confirmation = window.prompt(
-      "Premier accès : confirme la création de ton PIN propriétaire."
-    );
-
-    if (confirmation !== pin) {
-      throw new Error("Les deux PIN ne correspondent pas.");
-    }
-
-    await window.SamaStaff.setOwnerPin(pin);
-    await staffSession.loginOwner(pin);
+  if (confirmation !== pin) {
+    throw new Error("Les deux codes PIN ne correspondent pas.");
   }
+
+  // Enregistrer le premier PIN sur Supabase.
+  await window.SamaStaff.setOwnerPin(pin);
+
+  // Ouvrir la session propriétaire.
+  await staffSession.loginOwner(pin);
 
   if (
     !staffSession.getSessionToken() ||
     staffSession.getActiveProfile()?.role !== "owner"
   ) {
-    throw new Error("La session propriétaire n'a pas été créée.");
+    throw new Error("La session propriétaire n'a pas pu être ouverte.");
   }
 
   return true;
 }
+
 
 
 /* ============================================================
