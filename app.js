@@ -257,6 +257,76 @@ async function mergeLocalRecords(storeName, cloudRecords) {
 
 
 /* ============================================================
+   SAMA BUSINESS — FRAGMENT 19
+   FILE D'ATTENTE DE SYNCHRONISATION
+   ============================================================ */
+
+async function queueSyncOperation(entity, action, payload) {
+  const operation = {
+    id: uuid(),
+    entity,
+    action,
+    payload,
+    createdAt: new Date().toISOString()
+  };
+
+  await put("sync_queue", operation);
+
+  return operation;
+}
+
+
+/* ENVOI DES OPÉRATIONS EN ATTENTE */
+
+async function syncPendingOperations() {
+  if (!navigator.onLine || !window.SamaGateway) {
+    return;
+  }
+
+  const operations = await all("sync_queue");
+
+  operations.sort((a, b) =>
+    new Date(a.createdAt) - new Date(b.createdAt)
+  );
+
+  for (const operation of operations) {
+    try {
+      if (operation.entity !== "product") {
+        continue;
+      }
+
+      await window.SamaGateway.call(
+        operation.action,
+        operation.payload
+      );
+
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction(
+          "sync_queue",
+          "readwrite"
+        );
+
+        transaction.objectStore("sync_queue")
+          .delete(operation.id);
+
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+
+    } catch (error) {
+      console.warn(
+        "Synchronisation en attente :",
+        operation.id,
+        error
+      );
+
+      break;
+    }
+  }
+}
+
+/* ============================================================
    SAMA BUSINESS — FRAGMENT 11
    SYNCHRONISATION VIA LE GATEWAY SÉCURISÉ
    ============================================================ */
