@@ -134,6 +134,76 @@
           <p id="resetPasswordMessage" class="message" aria-live="polite"></p>
         </form>
       </section>
+      
+<!-- CHOIX DU PROFIL -->
+<section id="profileSelectionSection" class="hidden">
+  <h2>Choisir votre espace</h2>
+  <p>Sélectionnez votre profil pour continuer.</p>
+
+  <button type="button" id="ownerProfileButton">
+    👑 Espace propriétaire
+  </button>
+
+  <div id="staffProfilesList"></div>
+
+  <p id="profileSelectionMessage"
+     class="message"
+     aria-live="polite"></p>
+
+  <button type="button" id="backToLoginFromProfiles"
+          class="text-button">
+    Retour
+  </button>
+</section>
+
+<!-- AUTHENTIFICATION PAR PIN -->
+<section id="profilePinSection" class="hidden">
+  <h2 id="profilePinTitle">Authentification</h2>
+  <p id="profilePinDescription">
+    Entrez votre code PIN pour accéder à votre espace.
+  </p>
+
+  <form id="profilePinForm">
+    <label for="profilePinInput">Code PIN</label>
+    <input
+      id="profilePinInput"
+      type="password"
+      inputmode="numeric"
+      pattern="[0-9]{4}"
+      maxlength="4"
+      autocomplete="off"
+      required
+    >
+
+    <label id="profilePinConfirmLabel"
+           for="profilePinConfirm"
+           class="hidden">
+      Confirmer le nouveau PIN
+    </label>
+
+    <input
+      id="profilePinConfirm"
+      type="password"
+      inputmode="numeric"
+      pattern="[0-9]{4}"
+      maxlength="4"
+      autocomplete="off"
+      class="hidden"
+    >
+
+    <button type="submit">Valider et accéder</button>
+
+    <p id="profilePinMessage"
+       class="message"
+       aria-live="polite"></p>
+  </form>
+
+  <button type="button" id="backToProfiles"
+          class="text-button">
+    Retour au choix du profil
+  </button>
+</section>
+
     </div>
   </div>
 
