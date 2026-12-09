@@ -10,11 +10,11 @@
 
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261209security1">
+  <link rel="stylesheet" href="styles.css?v=20261209security3">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="features.js?v=20261209consultreadonly3" defer></script>
-<script src="app.js?v=20261209security1" defer></script>
+<script src="app.js?v=20261209security3" defer></script>
 
 <script>
 (function () {
@@ -593,7 +593,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
             <section class="settings-panel" data-settings-content="team" hidden>
               <h2>Équipe et accès</h2>
-              <p class="muted">Modifiez les informations, les rôles, les accès et les codes PIN de vos collaborateurs existants.</p>
+              <p class="muted">Créez les profils, modifiez les informations, les rôles et les autorisations de vos collaborateurs.</p>
               <form id="staffCreateForm" class="staff-create-form">
                 <label for="staffFullName">Nom complet</label>
                 <input id="staffFullName" type="text" maxlength="100" required placeholder="Nom du collaborateur">
@@ -693,9 +693,13 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 </form>
               </div>
 
-              <div class="security-settings-note">
-                <strong>Codes PIN des collaborateurs</strong>
-                <span>La création et la modification des PIN individuels des collaborateurs restent dans « Équipe et accès ».</span>
+              <div class="security-settings-card">
+                <div class="security-settings-heading">
+                  <span class="settings-menu-icon">👥</span>
+                  <div><h3>Codes PIN des collaborateurs</h3><p class="muted">Définissez ou réinitialisez le code personnel à 4 chiffres de chaque collaborateur.</p></div>
+                </div>
+                <div id="securityStaffPinList" class="security-staff-pin-list"><p class="muted">Chargement des collaborateurs…</p></div>
+                <p id="securityStaffPinMessage" class="message" aria-live="polite"></p>
               </div>
               <div class="security-settings-note">
                 <strong>Appareils connectés</strong>
