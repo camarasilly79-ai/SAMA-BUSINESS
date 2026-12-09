@@ -1222,7 +1222,7 @@ async function closeRegister(registerId, countedAmount) {
       emailLabel = "Envoi en cours";
     }
 
-    const cashierReadOnly = window.SamaStaffSession?.getActiveProfile?.()?.role === "cashier";
+    const cashierReadOnly = ["cashier", "viewer"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role);
     const retryButton = !cashierReadOnly && emailStatus === "failed"
       ? `
         <button
@@ -1388,7 +1388,7 @@ async function closeRegister(registerId, countedAmount) {
       weeklySection.remove();
     }
 
-    const cashierReadOnly = window.SamaStaffSession?.getActiveProfile?.()?.role === "cashier";
+    const cashierReadOnly = ["cashier", "viewer"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role);
 
     if (!currentReports.length) {
       target.innerHTML = `
@@ -1489,13 +1489,13 @@ ${cashierReadOnly ? "" : `
     }).join("");
 
     const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
-    if (role !== "cashier") renderWeeklySection();
+    if (!["cashier", "viewer"].includes(role)) renderWeeklySection();
   }
 
  async function loadReports() {
   // Le caissier consulte les rapports journaliers, sans gestion ni renvoi.
   const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
-  const cashierReadOnly = role === "cashier";
+  const cashierReadOnly = role === "cashier" || role === "viewer";
 
   try {
     const reports = await getDailyReports();
