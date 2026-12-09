@@ -2756,6 +2756,13 @@ function updateProfileAccessUI() {
   const isViewer = role === "viewer";
   const canManageProducts = ["owner", "manager"].includes(role);
 
+  const expenseForm = $("expenseForm");
+  if (expenseForm) expenseForm.hidden = isViewer;
+  const openCashForm = $("openCashForm");
+  const closeCashForm = $("closeCashForm");
+  if (openCashForm && isViewer) openCashForm.hidden = true;
+  if (closeCashForm && isViewer) closeCashForm.hidden = true;
+
   const salesTab = document.querySelector('[data-view="sales"]');
   if (salesTab) {
     salesTab.hidden = isViewer;
@@ -2833,6 +2840,7 @@ function setupNavigation() {
         updateProfileAccessUI();
         return;
       }
+      // Le consultant peut consulter dépenses, caisse et rapports en lecture seule.
 
       if (viewName === "reports" && !canCurrentProfileViewReports()) {
         updateReportsNavigation();
@@ -3498,7 +3506,7 @@ async function refreshCashInterface() {
           "Aucune caisse ouverte aujourd'hui.";
       }
 
-      if (openForm) openForm.hidden = false;
+      if (openForm) openForm.hidden = window.SamaStaffSession?.getActiveProfile?.()?.role === "viewer";
       if (closeForm) closeForm.hidden = true;
 
       if (expected) expected.textContent = "—";
@@ -3515,7 +3523,7 @@ async function refreshCashInterface() {
       }
 
       if (openForm) openForm.hidden = true;
-      if (closeForm) closeForm.hidden = false;
+      if (closeForm) closeForm.hidden = window.SamaStaffSession?.getActiveProfile?.()?.role === "viewer";
 
       if (expected) {
         expected.textContent =
