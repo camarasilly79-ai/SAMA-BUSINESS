@@ -1385,6 +1385,34 @@ function readLegacyRecoverySnapshot() {
   });
 }
 
+function buildLegacyRecoverySnapshot(snapshot, businessId) {
+  const result = {
+    products: (snapshot.products || []).filter((record) =>
+      !record.business_id || record.business_id === businessId
+    ),
+    sales: (snapshot.sales || []).filter((record) =>
+      !record.business_id || record.business_id === businessId
+    ),
+    expenses: (snapshot.expenses || []).filter((record) =>
+      !record.business_id || record.business_id === businessId
+    ),
+    sync_queue: []
+  };
+
+  const ids = {
+    product: new Set(result.products.map((record) => record.id)),
+    sale: new Set(result.sales.map((record) => record.id)),
+    expense: new Set(result.expenses.map((record) => record.id))
+  };
+
+  result.sync_queue = (snapshot.sync_queue || []).filter((operation) =>
+    operation.business_id === businessId ||
+    (!operation.business_id && operationMatchesLocalBusinessRecord(operation, ids))
+  );
+
+  return result;
+}
+
 function summarizeLegacyLocalData(snapshot) {
   const businessStores = ["products", "sales", "expenses"];
   const summary = {
@@ -1502,13 +1530,14 @@ async function downloadLegacyLocalBackup() {
   }
 
   const snapshot = await readLegacyRecoverySnapshot();
+  const scopedSnapshot = buildLegacyRecoverySnapshot(snapshot, currentBusinessId);
   const backup = {
     format: "sama-business-local-backup",
     version: 1,
     exported_at: new Date().toISOString(),
     business_id_review_target: currentBusinessId,
     business_name_review_target: currentBusinessName,
-    data: snapshot
+    data: scopedSnapshot
   };
 
   const blob = new Blob(
@@ -1526,7 +1555,7 @@ async function downloadLegacyLocalBackup() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
   legacyRecoveryBackupReadyForBusiness = currentBusinessId;
-  legacyRecoveryBackupSnapshotSignature = JSON.stringify(snapshot);
+  legacyRecoveryBackupSnapshotSignature = JSON.stringify(scopedSnapshot);
   if ($("legacyRecoveryMessage")) {
     $("legacyRecoveryMessage").textContent =
       "Sauvegarde préparée. Tu peux maintenant confirmer le rattachement.";
@@ -1582,7 +1611,7 @@ async function recoverLegacyLocalData() {
 
       if (
         !legacyRecoveryBackupSnapshotSignature ||
-        JSON.stringify(snapshot) !== legacyRecoveryBackupSnapshotSignature
+        JSON.stringify(buildLegacyRecoverySnapshot(snapshot, targetBusinessId)) !== legacyRecoveryBackupSnapshotSignature
       ) {
         abortReason = new Error(
           "Les données locales ont changé depuis la sauvegarde. Télécharge une nouvelle sauvegarde avant de continuer."
