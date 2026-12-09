@@ -456,8 +456,7 @@ async function getDailyReports() {
     });
 
     await loadWeeklyRecipients();
-    renderWeeklySection();
-
+    renderWeeklyRecipientsSettings();
     return true;
   }
 
@@ -478,8 +477,7 @@ async function getDailyReports() {
     });
 
     await loadWeeklyRecipients();
-    renderWeeklySection();
-
+    renderWeeklyRecipientsSettings();
     return true;
   }
 
@@ -1705,7 +1703,11 @@ async function closeRegister(registerId, countedAmount) {
 
   app.getWeeklyReports = getWeeklyReports;
   app.loadWeeklyReports = loadWeeklyReports;
-  app.loadWeeklyRecipientsSettings = async function () {\n    await checkBusinessOwner();\n    if (isBusinessOwner) await loadWeeklyRecipients();\n    renderWeeklyRecipientsSettings();\n  };
+  app.loadWeeklyRecipientsSettings = async function () {
+    await checkBusinessOwner();
+    if (isBusinessOwner) await loadWeeklyRecipients();
+    renderWeeklyRecipientsSettings();
+  };
   app.generateWeeklyReport = generateWeeklyReport;
   app.addWeeklyRecipient = addWeeklyRecipient;
   app.removeWeeklyRecipient = removeWeeklyRecipient;
