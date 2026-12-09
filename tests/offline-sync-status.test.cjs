@@ -228,3 +228,18 @@ test("legacy recovery transaction only assigns records without a business_id", (
   assert.match(recoverySource, /!operation\.business_id\s*&&\s*operationMatchesLocalBusinessRecord\(operation, ids\)/);
   assert.match(recoverySource, /record\.business_id === targetBusinessId/);
 });
+
+test("daily report email is authorized by the server-side session instead of exposing owner settings", () => {
+  const start = source.indexOf("async function sendReportEmail(reportId)");
+  const end = source.indexOf("function buildReportText(report)", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const sendSource = fs.readFileSync("features.js", "utf8");
+  const sendStart = sendSource.indexOf("async function sendReportEmail(reportId)");
+  const sendEnd = sendSource.indexOf("function buildReportText(report)", sendStart);
+  const functionSource = sendSource.slice(sendStart, sendEnd);
+
+  assert.doesNotMatch(functionSource, /get_report_settings/);
+  assert.match(functionSource, /"send-cash-report"/);
+  assert.match(functionSource, /"x-sama-session"/);
+});
