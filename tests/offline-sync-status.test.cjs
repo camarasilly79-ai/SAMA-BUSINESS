@@ -214,8 +214,8 @@ test("legacy recovery requires the exact unchanged backup snapshot", () => {
   const backupSource = source.slice(backupStart, recoveryStart);
   const recoverySource = source.slice(recoveryStart, recoveryEnd);
 
-  assert.match(backupSource, /legacyRecoveryBackupSnapshotSignature = JSON\.stringify\(snapshot\)/);
-  assert.match(recoverySource, /JSON\.stringify\(snapshot\) !== legacyRecoveryBackupSnapshotSignature/);
+  assert.match(backupSource, /legacyRecoveryBackupSnapshotSignature = JSON\\.stringify\\(scopedSnapshot\\)/);
+  assert.match(recoverySource, /buildLegacyRecoverySnapshot\\(snapshot, targetBusinessId\\)\\) !== legacyRecoveryBackupSnapshotSignature/);
   assert.match(recoverySource, /Télécharge une nouvelle sauvegarde/);
   assert.match(recoverySource, /tx\.abort\(\)/);
 });
@@ -238,4 +238,44 @@ test("daily report email is authorized by the server-side session instead of exp
   assert.doesNotMatch(functionSource, /get_report_settings/);
   assert.match(functionSource, /"send-cash-report"/);
   assert.match(functionSource, /"x-sama-session"/);
+});
+
+test("legacy backup excludes records and queue items belonging to other businesses", () => {
+  const helperStart = source.indexOf("function buildLegacyRecoverySnapshot(snapshot, businessId)");
+  const helperEnd = source.indexOf("function summarizeLegacyLocalData(snapshot)", helperStart);
+  const matcherStart = source.indexOf("function operationMatchesLocalBusinessRecord(operation, ids)");
+  const matcherEnd = source.indexOf("async function recoverLegacyLocalData()", matcherStart);
+  assert.notEqual(helperStart, -1);
+  assert.notEqual(helperEnd, -1);
+  assert.notEqual(matcherStart, -1);
+  assert.notEqual(matcherEnd, -1);
+
+  const context = {};
+  vm.runInNewContext(
+    source.slice(helperStart, helperEnd) +
+      source.slice(matcherStart, matcherEnd) +
+      "\nglobalThis.buildLegacyRecoverySnapshot = buildLegacyRecoverySnapshot;",
+    context
+  );
+
+  const backup = context.buildLegacyRecoverySnapshot({
+    products: [
+      { id: "orphan-product" },
+      { id: "product-A", business_id: "shop-A" },
+      { id: "product-B", business_id: "shop-B" }
+    ],
+    sales: [{ id: "sale-B", business_id: "shop-B" }],
+    expenses: [{ id: "orphan-expense" }],
+    sync_queue: [
+      { id: "q-A", business_id: "shop-A" },
+      { id: "q-orphan", entity: "expense", payload: { expense_id: "orphan-expense" } },
+      { id: "q-other", entity: "product", payload: { product_id: "product-B" } },
+      { id: "q-unmatched", entity: "sale", payload: { sale_id: "missing" } }
+    ]
+  }, "shop-A");
+
+  assert.deepEqual(Array.from(backup.products, (r) => r.id), ["orphan-product", "product-A"]);
+  assert.deepEqual(Array.from(backup.sales, (r) => r.id), []);
+  assert.deepEqual(Array.from(backup.expenses, (r) => r.id), ["orphan-expense"]);
+  assert.deepEqual(Array.from(backup.sync_queue, (r) => r.id), ["q-A", "q-orphan"]);
 });
