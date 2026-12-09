@@ -38,7 +38,7 @@ test("keeps temporary/authentication/server responses retryable", () => {
   }
 });
 
-const mergeHelperStart = source.indexOf("function shouldProtectLocalRecordFromCloudMerge()");
+const mergeHelperStart = source.indexOf("function shouldProtectLocalRecordFromCloudMerge(operation)");
 const mergeHelperEnd = source.indexOf("async function mergeLocalRecords(", mergeHelperStart);
 assert.notEqual(mergeHelperStart, -1, "merge protection helper must exist");
 assert.notEqual(mergeHelperEnd, -1, "merge helper must precede mergeLocalRecords");
