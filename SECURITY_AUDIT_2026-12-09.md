@@ -51,3 +51,23 @@ Le parcours actuel présente le choix du profil après la connexion email/mot de
 - Ne pas révoquer create_business ou is_business_member avant une migration coordonnée.
 - Ne pas modifier les données existantes, les ventes, les comptes ou les historiques pendant la première étape.
 - La branche est isolée de main ; aucune modification de production n'a été appliquée.
+
+
+## Vérification du linter Supabase — 9 décembre 2026
+
+Lecture du rapport Security Advisors du projet de production, sans appliquer de changement :
+
+- **4 informations** `rls_enabled_no_policy` : elles concernent précisément les tables PIN/session et `app_private.subscription_promotion_claims` déjà documentées ci-dessus. Leur fermeture doit être conservée ; ne pas ajouter de politiques permissives.
+- **2 avertissements** `authenticated_security_definer_function_executable` : `public.create_business(text,text)` et `public.is_business_member(uuid)`. Les deux fonctions ont un rôle dans les flux actuels ; ne pas révoquer leur exécution sans migration coordonnée et tests.
+- **1 avertissement** `auth_leaked_password_protection` : protection des mots de passe compromis désactivée. C'est un réglage Auth à planifier séparément, pas une modification à faire pendant cette revue.
+
+Contrôle complémentaire des privilèges des anciennes RPC Gateway : le rôle `service_role` dispose de USAGE sur `app_private` et EXECUTE sur les wrappers privés/publics consultés ; `anon` et `authenticated` n'ont pas EXECUTE sur ces anciennes RPC. Les nouvelles RPC idempotentes ne sont pas encore créées en production.
+
+## Avancement de la préparation idempotente
+
+Le brouillon SQL de la branche a été renforcé pour :
+- sérialiser les répétitions concurrentes du même UUID par verrou consultatif transactionnel ;
+- refuser une vente rejouée si elle ne possède pas exactement une ligne de vente cohérente ;
+- vérifier que le total de la vente correspond au total de sa ligne.
+
+Le schéma a été inspecté en lecture seule. Le script reste un brouillon non appliqué : aucun environnement de test Supabase n'a été créé, aucune migration n'a été exécutée et aucun Edge Function n'a été déployé.
