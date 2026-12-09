@@ -259,6 +259,13 @@ function fromCloudProduct(product) {
    Préserve les modifications en attente de synchronisation.
    ============================================================ */
 
+function shouldProtectLocalRecordFromCloudMerge(operation) {
+  // Les opérations bloquées ont été rejetées définitivement.
+  // Elles restent dans la file pour audit, mais ne doivent plus
+  // empêcher la mise à jour des données confirmées par le serveur.
+  return Boolean(operation && operation.status !== "blocked");
+}
+
 async function mergeLocalRecords(storeName, cloudRecords) {
   const localRecords = await all(storeName);
   const pendingOperations = await all("sync_queue");
@@ -270,6 +277,8 @@ async function mergeLocalRecords(storeName, cloudRecords) {
   };
 
   pendingOperations.forEach((operation) => {
+    if (!shouldProtectLocalRecordFromCloudMerge(operation)) return;
+
     const storeNameByEntity = {
       product: "products",
       sale: "sales",
