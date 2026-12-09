@@ -4083,22 +4083,6 @@ async function showProfileSelection() {
 async function openSelectedProfile(profile) {
   window.samaSelectedProfile = profile;
 
-  if (profile?.role === "cashier") {
-    try {
-      const session = window.SamaStaffSession;
-      if (!session?.loginCashier) throw new Error("Accès caisse indisponible.");
-      await session.loginCashier(profile.id);
-      if (!session.getSessionToken() || session.getActiveProfile()?.role !== "cashier") {
-        throw new Error("La session caissier n'a pas pu être ouverte.");
-      }
-      await startApplication();
-    } catch (error) {
-      console.error("Ouverture libre de la caisse :", error);
-      setMessage("profileSelectionMessage", error.message || "Impossible d'ouvrir la caisse.", true);
-    }
-    return;
-  }
-
   $("profileSelectionSection")?.classList.add("hidden");
   $("profilePinSection")?.classList.remove("hidden");
 
@@ -4806,15 +4790,16 @@ async function authenticate(payload) {
     });
   }
 
-  async function loginCashier(staffId) {
-    if (typeof staffId !== "string" || !staffId) {
-      throw new Error("Profil caissier invalide.");
+  async function loginCashier(staffId, pin) {
+    if (typeof staffId !== "string" || !staffId || !/^\\d{4}$/.test(String(pin))) {
+      throw new Error("Profil caissier ou code PIN invalide.");
     }
 
     return authenticate({
-      action: "start_cashier_session",
+      action: "verify_pin",
       identity: "staff",
-      staff_id: staffId
+      staff_id: staffId,
+      pin: String(pin)
     });
   }
 
