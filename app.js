@@ -3025,7 +3025,57 @@ const translations = {
     "Caisse ouverte. Fond initial : ": "Kaas bi ubbeeku na. Xaalis bi ñu tàmbali ak: ",
     "Caisse clôturée pour aujourd'hui.": "Kaas bi tëju na tey.",
     "Enregistrer les modifications": "Denc soppi yi",
-    "Aucun autre profil enregistré.": "Amul beneen profil buñ denc."
+    "Aucun autre profil enregistré.": "Amul beneen profil buñ denc.",
+    "Remplis tous les champs.": "Fillal bépp barab.",
+    "Le mot de passe doit contenir au moins 8 caractères.": "Baatu jàll bi war na am lu néew 8 màndarga.",
+    "Création de ton compte...": "Mi ngi sos sa compte...",
+    "Compte créé ! Vérifie ta boîte mail et confirme ton adresse. Ensuite, connecte-toi pour terminer la création de ton entreprise.": "Compte bi sos nañu ko! Seetal sa email te wóoral sa adresse. Gannaaw loolu, dugg ngir jeexal sos sa jaay.",
+    "Entre ton email et ton mot de passe.": "Dugalal sa email ak sa baatu jàll.",
+    "Connexion en cours...": "Mi ngi dugg...",
+    "Entre le nom de ton entreprise pour continuer.": "Dugalal turu sa jaay ngir kontine.",
+    "Seul le propriétaire peut créer des profils.": "Boroom jaay bi rekk moo man a sos profil.",
+    "Le code PIN doit contenir exactement 4 chiffres.": "Kod PIN bi war na am 4 lim rekk.",
+    "Profil créé avec succès.": "Profil bi sos nañu ko baax.",
+    "Création du profil impossible.": "Mëneesul sos profil bi.",
+    "Impossible de charger les paramètres.": "Mëneesul yeb tëralin yi.",
+    "Enregistrement en cours...": "Mi ngi denc...",
+    "Paramètres enregistrés avec succès.": "Denc nañu tëralin yi baax.",
+    "Enregistrement impossible.": "Mëneesul denc.",
+    "Vérifie le nom, les prix et le stock.": "Seetal tur bi, njëg yi ak stock bi.",
+    "Produit enregistré sur le téléphone. Synchronisation en attente.": "Denc nañu mboot mi ci telefon. Mi ngi xaar synchronisation.",
+    "Produit enregistré et synchronisé.": "Denc nañu mboot mi te synchronisé nañu ko.",
+    "Produit conservé sur le téléphone. Synchronisation en attente.": "Mboot mi des na ci telefon. Mi ngi xaar synchronisation.",
+    "Produit retiré de l'inventaire.": "Dindi nañu mboot mi ci inventaire bi.",
+    "Choisis un produit et une quantité entière valide.": "Tànnal ab mboot ak lim bu mat.",
+    "Le service sécurisé n'est pas disponible.": "Jumtukaayu kaaraange bi joxewul.",
+    "Ce profil n'est pas autorisé à enregistrer une vente.": "Profil bii amul sañ-sañu denc jaay.",
+    "Mode de paiement invalide.": "Yoonu fay bi baaxul.",
+    "Produit introuvable.": "Gisuñu mboot mi.",
+    "Stock insuffisant pour cette vente.": "Stock bi doyul ngir jaay bii.",
+    "Vente enregistrée sur cet appareil. Synchronisation en attente.": "Denc nañu jaay bi ci appareil bii. Mi ngi xaar synchronisation.",
+    "Vente enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.": "Denc nañu jaay bi te internet amul. Dinañu ko synchroniser bu internet dellusee.",
+    "Dépense enregistrée sur cet appareil. Synchronisation en attente.": "Denc nañu fay bi ci appareil bii. Mi ngi xaar synchronisation.",
+    "Dépense enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.": "Denc nañu fay bi te internet amul. Dinañu ko synchroniser bu internet dellusee.",
+    "Vérifie les informations de la dépense.": "Seetal xibaar yi ci fay bi.",
+    "Seul le propriétaire ou le responsable peut enregistrer une dépense.": "Boroom jaay bi walla ki jiite rekk moo man a denc fay.",
+    "Entre ton adresse email.": "Dugalal sa email.",
+    "Mot de passe modifié avec succès. Tu peux maintenant te connecter.": "Soppi nañu baatu jàll bi. Léegi mën nga dugg.",
+    "Sélectionne d'abord un profil.": "Tànnal njëkk ab profil.",
+    "Aucun PIN propriétaire n'existe encore. Confirme le PIN choisi pour le créer.": "Amul PIN bu boroom jaay bi ba léegi. Wóoral PIN bi nga tànn ngir sos ko.",
+    "Authentification impossible.": "Mëneesul wóorlu sa bopp.",
+    "Impossible de charger les profils.": "Mëneesul yeb profil yi.",
+    "Erreur de chargement.": "Njuumte ci yeb.",
+    "Erreur de démarrage.": "Njuumte ci tambali.",
+    "Aucune caisse ouverte aujourd'hui.": "Amul kaas bu ubbeeku tey.",
+    "Caisse ouverte avec succès.": "Kaas bi ubbeeku na baax.",
+    "Caisse clôturée. Rapport journalier enregistré.": "Tëj nañu kaas bi. Denc nañu rapooru bés bi.",
+    "Destinataires du rapport hebdomadaire": "Ñi war a jot rapooru ayu-bés bi",
+    "Ajouter le destinataire": "Yokk ki war a jot",
+    "Nom ou fonction (facultatif)": "Tur walla liggéey (du war)",
+    "Clôture enregistrée. Génération du rapport hebdomadaire...": "Denc nañu tëju kaas bi. Mi ngi sos rapooru ayu-bés bi...",
+    "Destinataire hebdomadaire ajouté.": "Yokk nañu ki war a jot rapooru ayu-bés bi.",
+    "Destinataire retiré.": "Dindi nañu ki war a jot.",
+    "Aucun rapport de clôture enregistré.": "Amul rapooru tëju kaas buñ denc."
   }
 };
 
@@ -3074,7 +3124,8 @@ function applyLanguage(code) {
     document
       .querySelectorAll("input, textarea, select, button")
       .forEach((element) => {
-        ["placeholder", "aria-label", "title"].forEach((attribute) => {
+        ["placeholder", "aria-label", "title", "value"].forEach((attribute) => {
+          if (attribute === "value" && !(element instanceof HTMLInputElement && ["button", "submit", "reset"].includes(element.type))) return;
           if (!element.hasAttribute(attribute)) return;
 
           if (!samaOriginalAttributeValues.has(element)) {
