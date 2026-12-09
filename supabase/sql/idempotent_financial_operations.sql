@@ -137,7 +137,7 @@ begin
     sale_id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total
   ) values (
     p_sale_id,v_product.id,v_product.name,p_quantity,v_product.sale_price,
-    pg_catalog.coalesce(v_product.purchase_cost,0),v_total
+    coalesce(v_product.purchase_cost,0),v_total
   );
 
   insert into public.stock_movements(
@@ -175,8 +175,8 @@ declare
   v_session public.business_staff_sessions%rowtype;
   v_existing public.expenses%rowtype;
   v_staff_id uuid;
-  v_category text := nullif(pg_catalog.btrim(pg_catalog.coalesce(p_category,'')),'');
-  v_name text := pg_catalog.btrim(pg_catalog.coalesce(p_name,''));
+  v_category text := nullif(pg_catalog.btrim(coalesce(p_category,'')),'');
+  v_name text := pg_catalog.btrim(coalesce(p_name,''));
 begin
   if p_expense_id is null then raise exception 'Identifiant de dépense invalide.'; end if;
   if v_name = '' or pg_catalog.length(v_name) > 120 then
