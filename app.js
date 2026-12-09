@@ -342,115 +342,74 @@ async function queueSyncOperation(entity, action, payload) {
    Synchronisation sécurisée de la file hors connexion
 */
 
+/* SAMA BUSINESS — FILE DE SYNCHRONISATION LOCAL-FIRST */
+
 async function syncPendingOperations() {
-  if (
-    !navigator.onLine ||
-    !window.SamaGateway ||
-    window.__samaSyncRunning
-  ) {
-    return;
-  }
+  if (!navigator.onLine || !window.SamaGateway || window.__samaSyncRunning) return;
 
   window.__samaSyncRunning = true;
-
   try {
     const operations = await all("sync_queue");
-
-    operations.sort((a, b) =>
-      new Date(a.createdAt) - new Date(b.createdAt)
-    );
+    operations.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 
     for (const operation of operations) {
-      // Vérifier le contenu de l'opération
-      if (
-        !operation ||
-        !operation.id ||
-        !operation.entity ||
-        !operation.action ||
-        !operation.payload
-      ) {
-        console.warn(
-          "Opération de synchronisation invalide :",
-          operation
-        );
+      if (!operation?.id || !operation.entity || !operation.action || !operation.payload) {
+        console.warn("Opération de synchronisation invalide :", operation);
         continue;
       }
-
-      // Une ancienne opération sans commerce lié ne doit jamais être
-      // envoyée avec la session d'un autre commerce.
       if (!operation.business_id) {
-        console.error(
-          "Opération locale sans business_id : synchronisation bloquée pour sécurité.",
-          operation.id
-        );
+        console.error("Opération sans business_id : envoi bloqué.", operation.id);
         break;
       }
-
-      // Ne traiter que les opérations du commerce actuellement connecté.
       if (operation.business_id !== currentBusinessId) continue;
-
-      // Les ventes et dépenses attendent une API idempotente dédiée.
-      if (
-        operation.entity !== "product" ||
-        ![
-          "create_product",
-          "update_product",
-          "deactivate_product"
-        ].includes(operation.action)
-      ) {
-        console.warn(
-          "Opération conservée : prise en charge serveur non disponible.",
-          operation.id,
-          operation.entity,
-          operation.action
-        );
-        break;
-      }
-
       if (operation.status === "blocked") break;
+      if (operation.nextAttemptAt && new Date(operation.nextAttemptAt).getTime() > Date.now()) break;
 
-      if (
-        operation.nextAttemptAt &&
-        new Date(operation.nextAttemptAt).getTime() > Date.now()
-      ) {
+      const supported =
+        (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
+        (operation.entity === "sale" && operation.action === "create_sale_idempotent") ||
+        (operation.entity === "expense" && operation.action === "create_expense_idempotent");
+
+      if (!supported) {
+        console.warn("Opération conservée : action serveur non prise en charge.", operation.id, operation.action);
         break;
       }
 
       try {
-        // Envoyer au serveur
-        await window.SamaGateway.call(
-          operation.action,
-          operation.payload
-        );
+        await window.SamaGateway.call(operation.action, operation.payload);
 
-        // Supprimer de la file uniquement après confirmation
         await new Promise((resolve, reject) => {
-          const transaction = db.transaction(
-            "sync_queue",
-            "readwrite"
-          );
-
-          transaction.objectStore("sync_queue")
-            .delete(operation.id);
-
-          transaction.oncomplete = resolve;
-
-          transaction.onerror = () =>
-            reject(transaction.error);
-
-          transaction.onabort = () =>
-            reject(transaction.error);
+          const tx = db.transaction("sync_queue", "readwrite");
+          tx.objectStore("sync_queue").delete(operation.id);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
         });
 
+        if (operation.entity === "sale") {
+          const sale = await new Promise((resolve, reject) => {
+            const tx = db.transaction("sales", "readonly");
+            const req = tx.objectStore("sales").get(operation.payload.sale_id);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          if (sale) await put("sales", { ...sale, sync_status: "synced" });
+        } else if (operation.entity === "expense") {
+          const expense = await new Promise((resolve, reject) => {
+            const tx = db.transaction("expenses", "readonly");
+            const req = tx.objectStore("expenses").get(operation.payload.expense_id);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          if (expense) await put("expenses", { ...expense, sync_status: "synced" });
+        }
       } catch (error) {
         const attempts = Number(operation.attempts || 0) + 1;
         const status = Number(error?.status || 0);
-        const permanentFailure = status >= 400 && status < 500 &&
-          ![408, 425, 429].includes(status);
-        const delayMs = Math.min(
-          15 * 60 * 1000,
-          5000 * Math.pow(2, Math.min(attempts - 1, 8))
-        );
+        // 401 peut être résolu après reconnexion; 403/validation/conflit nécessitent une intervention.
+        const permanentFailure = status === 403 ||
+          (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
+        const delayMs = Math.min(15 * 60 * 1000, 5000 * Math.pow(2, Math.min(attempts - 1, 8)));
 
         await put("sync_queue", {
           ...operation,
@@ -458,35 +417,19 @@ async function syncPendingOperations() {
           status: permanentFailure ? "blocked" : "pending",
           lastError: String(error?.message || "Erreur de synchronisation").slice(0, 500),
           lastAttemptAt: new Date().toISOString(),
-          nextAttemptAt: permanentFailure
-            ? null
-            : new Date(Date.now() + delayMs).toISOString(),
+          nextAttemptAt: permanentFailure ? null : new Date(Date.now() + delayMs).toISOString(),
           updatedAt: new Date().toISOString()
         });
-
-        console.warn(
-          "Synchronisation interrompue. Opération conservée :",
-          operation.id,
-          error
-        );
-
-        // On arrête pour préserver l'ordre des opérations.
+        console.warn("Synchronisation interrompue; opération conservée :", operation.id, error);
         break;
       }
     }
-
   } catch (error) {
-    console.error(
-      "Erreur générale de synchronisation :",
-      error
-    );
-
+    console.error("Erreur générale de synchronisation :", error);
   } finally {
     window.__samaSyncRunning = false;
   }
 }
-
-
 
 /* ============================================================
    SAMA BUSINESS — FRAGMENT 20
@@ -1898,6 +1841,12 @@ async function deleteProduct(productId) {
    VENTES
    ============================================================ */
 
+/* ============================================================
+   VENTES ET DÉPENSES — ENREGISTREMENT LOCAL-FIRST
+   Chaque opération reçoit un UUID stable avant tout envoi.
+   Le même UUID est réutilisé à chaque reprise réseau.
+   ============================================================ */
+
 async function addSale(event) {
   event.preventDefault();
 
@@ -1905,125 +1854,106 @@ async function addSale(event) {
   const quantity = Number($("saleQty")?.value);
   const payment = $("salePayment")?.value || "cash";
 
-  if (
-    !productId ||
-    !Number.isSafeInteger(quantity) ||
-    quantity <= 0 ||
-    !currentBusinessId
-  ) {
-    setMessage(
-      "saleMessage",
-      "Choisis un produit et une quantité entière valide.",
-      true
-    );
+  if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0 || !currentBusinessId) {
+    setMessage("saleMessage", "Choisis un produit et une quantité entière valide.", true);
     return;
   }
-
   if (!window.SamaGateway || !window.SamaStaffSession) {
-    setMessage(
-      "saleMessage",
-      "Le service sécurisé n'est pas disponible.",
-      true
-    );
+    setMessage("saleMessage", "Le service sécurisé n'est pas disponible.", true);
+    return;
+  }
+  if (!["cash", "wave", "orange_money", "other"].includes(payment)) {
+    setMessage("saleMessage", "Mode de paiement invalide.", true);
     return;
   }
 
   const products = await all("products");
-
-  const product = products.find(
-    (item) => item.id === productId
-  );
-
+  const product = products.find((item) => item.id === productId);
   if (!product) {
     setMessage("saleMessage", "Produit introuvable.", true);
     return;
   }
-
   if (Number(product.stock) < quantity) {
-    setMessage(
-      "saleMessage",
-      "Stock insuffisant pour cette vente.",
-      true
-    );
+    setMessage("saleMessage", "Stock insuffisant pour cette vente.", true);
     return;
   }
 
-  if (!navigator.onLine) {
-    setMessage(
-      "saleMessage",
-      "La vente hors connexion n'est pas encore activée de façon sécurisée. Aucune vente n'a été enregistrée. Reconnecte-toi avant de valider.",
-      true
-    );
-    return;
-  }
+  const saleId = uuid();
+  const occurredAt = new Date().toISOString();
+  const sale = {
+    id: saleId,
+    business_id: currentBusinessId,
+    productId,
+    productName: product.name,
+    quantity,
+    unitPrice: Number(product.price),
+    unitCost: Number(product.cost || 0),
+    total: Number(product.price) * quantity,
+    payment,
+    date: occurredAt,
+    sync_status: "pending"
+  };
+  const payload = {
+    sale_id: saleId,
+    product_id: productId,
+    quantity,
+    payment_method: payment,
+    occurred_at: occurredAt
+  };
+  const operation = {
+    id: uuid(),
+    business_id: currentBusinessId,
+    entity: "sale",
+    action: "create_sale_idempotent",
+    payload,
+    status: "pending",
+    attempts: 0,
+    lastError: null,
+    nextAttemptAt: null,
+    createdAt: occurredAt,
+    updatedAt: occurredAt
+  };
 
   try {
-    const result = await window.SamaGateway.createSale(
-      productId,
-      quantity,
-      payment
-    );
-
-    const saleId =
-      typeof result === "string"
-        ? result
-        : result?.sale_id ||
-          result?.id ||
-          result?.data?.sale_id ||
-          result?.data?.id;
-
-    if (!saleId) {
-      throw new Error(
-        "La vente a été transmise, mais son identifiant n'a pas été reçu. Vérifie l'historique avant de recommencer."
-      );
-    }
-
-    /* Mise à jour locale du stock */
-    product.stock = Number(product.stock) - quantity;
-    await put("products", product);
-
-    /* Enregistrement local de la vente */
-    await put("sales", {
-      id: saleId,
-      business_id: currentBusinessId,
-      productId,
-      productName: product.name,
-      quantity,
-      unitPrice: Number(product.price),
-      unitCost: Number(product.cost || 0),
-      total: Number(product.price) * quantity,
-      payment,
-      date: new Date().toISOString()
+    // Vente, stock local et file sont enregistrés dans une seule transaction IndexedDB.
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(["products", "sales", "sync_queue"], "readwrite");
+      const productStore = tx.objectStore("products");
+      const salesStore = tx.objectStore("sales");
+      const queueStore = tx.objectStore("sync_queue");
+      productStore.put({ ...product, stock: Number(product.stock) - quantity });
+      salesStore.put(sale);
+      queueStore.put(operation);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
 
     $("saleForm")?.reset();
 
-    setMessage(
-      "saleMessage",
-      "Vente enregistrée et synchronisée avec succès."
-    );
+    if (navigator.onLine) {
+      await syncPendingOperations();
+      await syncProductsFromCloud();
+      await syncSalesFromCloud();
+      const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
+      setMessage(
+        "saleMessage",
+        stillPending
+          ? "Vente enregistrée sur cet appareil. Synchronisation en attente."
+          : "Vente enregistrée et synchronisée avec succès."
+      );
+    } else {
+      setMessage("saleMessage", "Vente enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.");
+    }
 
     await render();
     await refreshCashInterface();
-
   } catch (error) {
-    console.error(
-      "Enregistrement sécurisé de la vente :",
-      error
-    );
-
-    setMessage(
-      "saleMessage",
-      "Erreur : " + (error.message || "Enregistrement impossible."),
-      true
-    );
+    console.error("Enregistrement local de la vente :", error);
+    setMessage("saleMessage", "Impossible d'enregistrer la vente localement : " + (error.message || "Erreur inconnue."), true);
   }
 }
 
-
-/* ============================================================
-   DÉPENSES
-   ============================================================ */
 
 async function addExpense(event) {
   event.preventDefault();
@@ -2031,106 +1961,89 @@ async function addExpense(event) {
   const name = $("expenseName")?.value.trim();
   const amount = Number($("expenseAmount")?.value);
   const payment = $("expensePayment")?.value || "cash";
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
 
-  const allowedPayments = [
-    "cash",
-    "wave",
-    "orange_money",
-    "other"
-  ];
-
-  if (
-    !name ||
-    !Number.isSafeInteger(amount) ||
-    amount <= 0 ||
-    !currentBusinessId ||
-    !allowedPayments.includes(payment)
-  ) {
-    setMessage(
-      "expenseMessage",
-      "Vérifie les informations de la dépense.",
-      true
-    );
+  if (!name || name.length > 120 || !Number.isSafeInteger(amount) || amount <= 0 ||
+      !currentBusinessId || !["cash", "wave", "orange_money", "other"].includes(payment)) {
+    setMessage("expenseMessage", "Vérifie les informations de la dépense.", true);
     return;
   }
-
   if (!window.SamaGateway || !window.SamaStaffSession) {
-    setMessage(
-      "expenseMessage",
-      "Le service sécurisé n'est pas disponible.",
-      true
-    );
+    setMessage("expenseMessage", "Le service sécurisé n'est pas disponible.", true);
+    return;
+  }
+  if (!["owner", "manager"].includes(profile?.role)) {
+    setMessage("expenseMessage", "Seul le propriétaire ou le responsable peut enregistrer une dépense.", true);
     return;
   }
 
-  if (!navigator.onLine) {
-    setMessage(
-      "expenseMessage",
-      "La dépense hors connexion n'est pas encore activée de façon sécurisée. Aucune dépense n'a été enregistrée. Reconnecte-toi avant de valider.",
-      true
-    );
-    return;
-  }
+  const expenseId = uuid();
+  const occurredAt = new Date().toISOString();
+  const expense = {
+    id: expenseId,
+    business_id: currentBusinessId,
+    name,
+    amount,
+    category: "",
+    payment,
+    date: occurredAt,
+    sync_status: "pending"
+  };
+  const payload = {
+    expense_id: expenseId,
+    name,
+    amount,
+    category: "",
+    payment_method: payment,
+    occurred_at: occurredAt
+  };
+  const operation = {
+    id: uuid(),
+    business_id: currentBusinessId,
+    entity: "expense",
+    action: "create_expense_idempotent",
+    payload,
+    status: "pending",
+    attempts: 0,
+    lastError: null,
+    nextAttemptAt: null,
+    createdAt: occurredAt,
+    updatedAt: occurredAt
+  };
 
   try {
-    const result = await window.SamaGateway.createExpense(
-      name,
-      amount,
-      null,
-      payment
-    );
-
-    const expenseId =
-      typeof result === "string"
-        ? result
-        : result?.expense_id ||
-          result?.id ||
-          result?.data?.expense_id ||
-          result?.data?.id;
-
-    if (!expenseId) {
-      throw new Error(
-        "La dépense a été transmise, mais son identifiant n'a pas été reçu. Vérifie l'historique avant de recommencer."
-      );
-    }
-
-    const occurredAt = new Date().toISOString();
-
-    await put("expenses", {
-      id: expenseId,
-      business_id: currentBusinessId,
-      name,
-      amount,
-      category: "",
-      payment,
-      date: occurredAt
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(["expenses", "sync_queue"], "readwrite");
+      tx.objectStore("expenses").put(expense);
+      tx.objectStore("sync_queue").put(operation);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
 
     $("expenseForm")?.reset();
 
-    setMessage(
-      "expenseMessage",
-      "Dépense enregistrée et synchronisée."
-    );
+    if (navigator.onLine) {
+      await syncPendingOperations();
+      await syncExpensesFromCloud();
+      const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
+      setMessage(
+        "expenseMessage",
+        stillPending
+          ? "Dépense enregistrée sur cet appareil. Synchronisation en attente."
+          : "Dépense enregistrée et synchronisée."
+      );
+    } else {
+      setMessage("expenseMessage", "Dépense enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.");
+    }
 
     await render();
     await refreshCashInterface();
-
   } catch (error) {
-    console.error(
-      "Enregistrement sécurisé de la dépense :",
-      error
-    );
-
-    setMessage(
-      "expenseMessage",
-      "Erreur d'enregistrement : " +
-        (error.message || "Opération impossible."),
-      true
-    );
+    console.error("Enregistrement local de la dépense :", error);
+    setMessage("expenseMessage", "Impossible d'enregistrer la dépense localement : " + (error.message || "Erreur inconnue."), true);
   }
 }
-
 
 /* ============================================================
    NAVIGATION
@@ -3835,7 +3748,9 @@ window.SamaGateway = (function () {
   window.SamaGateway.createSale = async function (
     productId,
     quantity,
-    paymentMethod
+    paymentMethod,
+    saleId,
+    occurredAt
   ) {
     if (!productId) {
       throw new Error("Produit non sélectionné.");
@@ -3858,10 +3773,12 @@ window.SamaGateway = (function () {
       throw new Error("Mode de paiement invalide.");
     }
 
-    return window.SamaGateway.call("create_sale", {
+    return window.SamaGateway.call("create_sale_idempotent", {
+      sale_id: saleId || uuid(),
       product_id: productId,
       quantity: qty,
-      payment_method: paymentMethod
+      payment_method: paymentMethod,
+      occurred_at: occurredAt || new Date().toISOString()
     });
   };
 
@@ -3869,7 +3786,9 @@ window.SamaGateway = (function () {
     name,
     amount,
     category,
-    paymentMethod
+    paymentMethod,
+    expenseId,
+    occurredAt
   ) {
     const expenseName = String(name || "").trim();
     const expenseAmount = Number(amount);
@@ -3893,11 +3812,13 @@ window.SamaGateway = (function () {
       throw new Error("Mode de paiement invalide.");
     }
 
-    return window.SamaGateway.call("create_expense", {
+    return window.SamaGateway.call("create_expense_idempotent", {
+      expense_id: expenseId || uuid(),
       name: expenseName,
       amount: expenseAmount,
       category: String(category || ""),
-      payment_method: payment
+      payment_method: payment,
+      occurred_at: occurredAt || new Date().toISOString()
     });
   };
 
