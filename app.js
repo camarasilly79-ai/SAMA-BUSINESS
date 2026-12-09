@@ -1410,9 +1410,11 @@ function summarizeLegacyLocalData(snapshot) {
         summary.otherBusiness += 1;
       }
 
-      if (storeName === "products") ids.product.add(record.id);
-      if (storeName === "sales") ids.sale.add(record.id);
-      if (storeName === "expenses") ids.expense.add(record.id);
+      if (!record.business_id || record.business_id === currentBusinessId) {
+        if (storeName === "products") ids.product.add(record.id);
+        if (storeName === "sales") ids.sale.add(record.id);
+        if (storeName === "expenses") ids.expense.add(record.id);
+      }
     });
   });
 
