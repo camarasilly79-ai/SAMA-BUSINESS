@@ -1355,6 +1355,7 @@ async function closeRegister(registerId, countedAmount) {
           ${retryButton}
         </div>
 
+        ${cashierReadOnly ? "" : `
         <div class="report-actions">
           <button
             type="button"
@@ -1363,7 +1364,7 @@ async function closeRegister(registerId, countedAmount) {
           >
             Partager sur WhatsApp
           </button>
-        </div>
+        </div>`}
 
       </div>
     `;
@@ -1532,6 +1533,8 @@ ${cashierReadOnly ? "" : `
      ============================================================ */
 
   async function retryReportEmail(reportId) {
+    const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+    if (!["owner", "manager"].includes(role)) return;
     if (reportBusy) return;
 
     const report = currentReports.find(
@@ -1602,6 +1605,8 @@ ${cashierReadOnly ? "" : `
       }
 
       if (share) {
+        const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+        if (!["owner", "manager"].includes(role)) return;
         shareWhatsApp(share.dataset.shareReport);
         return;
       }
