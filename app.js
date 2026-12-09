@@ -158,7 +158,21 @@ function all(storeName) {
     const transaction = db.transaction(storeName, "readonly");
     const request = transaction.objectStore(storeName).getAll();
 
-    request.onsuccess = () => resolve(request.result || []);
+    request.onsuccess = () => {
+      const records = request.result || [];
+      const businessStores = ["products", "sales", "expenses"];
+
+      // Les enregistrements explicitement liés à un autre commerce
+      // ne doivent jamais apparaître dans la session actuelle.
+      if (businessStores.includes(storeName) && currentBusinessId) {
+        resolve(records.filter((record) =>
+          !record.business_id || record.business_id === currentBusinessId
+        ));
+        return;
+      }
+
+      resolve(records);
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -211,6 +225,7 @@ function toCloudProduct(product) {
 function fromCloudProduct(product) {
   return {
     id: product.id,
+    business_id: product.business_id || currentBusinessId,
     name: product.name,
     price: Number(product.sale_price || 0),
     cost: Number(product.purchase_cost || 0),
@@ -392,7 +407,7 @@ async function syncPendingOperations() {
         break;
       }
 
-      if (operation.status === "blocked") continue;
+      if (operation.status === "blocked") break;
 
       if (
         operation.nextAttemptAt &&
@@ -544,6 +559,7 @@ async function syncSalesFromCloud() {
 
     return {
       id: sale.id,
+      business_id: sale.business_id || currentBusinessId,
       productId: item?.product_id || null,
       productName:
         item?.product_name_snapshot || "Vente",
@@ -587,6 +603,7 @@ async function syncExpensesFromCloud() {
 
   const cloudExpenses = (data || []).map((item) => ({
     id: item.id,
+    business_id: item.business_id || currentBusinessId,
     name: item.name,
     amount: Number(item.amount || 0),
     category: item.category || "",
@@ -1661,6 +1678,7 @@ async function addProduct(event) {
 
   const localProduct = {
     id: productId,
+    business_id: currentBusinessId,
     name,
     price,
     cost,
@@ -1930,6 +1948,15 @@ async function addSale(event) {
     return;
   }
 
+  if (!navigator.onLine) {
+    setMessage(
+      "saleMessage",
+      "La vente hors connexion n'est pas encore activée de façon sécurisée. Aucune vente n'a été enregistrée. Reconnecte-toi avant de valider.",
+      true
+    );
+    return;
+  }
+
   try {
     const result = await window.SamaGateway.createSale(
       productId,
@@ -1958,6 +1985,7 @@ async function addSale(event) {
     /* Enregistrement local de la vente */
     await put("sales", {
       id: saleId,
+      business_id: currentBusinessId,
       productId,
       productName: product.name,
       quantity,
@@ -2035,6 +2063,15 @@ async function addExpense(event) {
     return;
   }
 
+  if (!navigator.onLine) {
+    setMessage(
+      "expenseMessage",
+      "La dépense hors connexion n'est pas encore activée de façon sécurisée. Aucune dépense n'a été enregistrée. Reconnecte-toi avant de valider.",
+      true
+    );
+    return;
+  }
+
   try {
     const result = await window.SamaGateway.createExpense(
       name,
@@ -2061,6 +2098,7 @@ async function addExpense(event) {
 
     await put("expenses", {
       id: expenseId,
+      business_id: currentBusinessId,
       name,
       amount,
       category: "",
