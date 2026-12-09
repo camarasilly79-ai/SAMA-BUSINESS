@@ -1,6 +1,6 @@
 {
   "name": "SAMA BUSINESS",
-  "short_name": "SAMA BUSINESS",
+  "short_name": "SAMA",
   "description": "Gestion commerciale simplifiée",
   "start_url": "./",
   "display": "standalone",
