@@ -828,7 +828,7 @@ async function getDailyReports() {
 }
 
   function setupWeeklyRecipientEvents() {
-    const target = $("reportsList");
+    const target = $("weeklyRecipientsSettings");
 
     if (!target || weeklyRecipientEventsReady) return;
 
@@ -1704,7 +1704,8 @@ async function closeRegister(registerId, countedAmount) {
   app.shareWhatsApp = shareWhatsApp;
 
   app.getWeeklyReports = getWeeklyReports;
-  app.loadWeeklyReports = loadWeeklyReports;\n  app.loadWeeklyRecipientsSettings = async function () {\n    await checkBusinessOwner();\n    if (isBusinessOwner) await loadWeeklyRecipients();\n    renderWeeklyRecipientsSettings();\n  };
+  app.loadWeeklyReports = loadWeeklyReports;
+  app.loadWeeklyRecipientsSettings = async function () {\n    await checkBusinessOwner();\n    if (isBusinessOwner) await loadWeeklyRecipients();\n    renderWeeklyRecipientsSettings();\n  };
   app.generateWeeklyReport = generateWeeklyReport;
   app.addWeeklyRecipient = addWeeklyRecipient;
   app.removeWeeklyRecipient = removeWeeklyRecipient;
