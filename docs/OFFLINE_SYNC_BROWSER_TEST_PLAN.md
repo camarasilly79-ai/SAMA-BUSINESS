@@ -44,3 +44,13 @@ Le code JavaScript a passé un contrôle de syntaxe. Les scénarios ci-dessus n�
 - Rejouer l'opération avec le même UUID et le même payload.
 - Vérifier qu'il n'existe qu'une seule vente serveur et qu'une seule décrémentation de stock.
 - Réutiliser le même UUID avec un payload différent dans un environnement isolé : le serveur doit refuser le conflit.
+
+## Récupération contrôlée des anciennes données locales
+- Préparer dans un navigateur de test des lignes locales sans `business_id`, des lignes du commerce A et des lignes du commerce B.
+- Se connecter comme propriétaire du commerce A : le panneau de récupération doit apparaître.
+- Se connecter comme gestionnaire ou caissier : le panneau ne doit pas apparaître.
+- Télécharger la sauvegarde JSON et vérifier qu'elle contient les données A et orphelines, mais aucune donnée B.
+- Modifier une donnée locale après la sauvegarde : la confirmation de récupération doit être refusée et demander une nouvelle sauvegarde.
+- Refaire une sauvegarde, confirmer que toutes les lignes orphelines appartiennent à A, puis rattacher.
+- Vérifier que les lignes A et orphelines ont `business_id=A), que les lignes B restent inchangées et que les opérations de file non associées à un enregistrement local restent non attribuées.
+- Vérifier qu'aucune ligne n'a été supprimée et que les totaux restent cohérents après rechargement.
