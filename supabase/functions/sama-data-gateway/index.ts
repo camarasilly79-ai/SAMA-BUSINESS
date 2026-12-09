@@ -1,0 +1,335 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const enc = new TextEncoder();
+const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+const allowedActions = new Set([
+  "get_products", "get_categories", "get_sales", "get_expenses",
+  "get_cash_registers", "get_daily_reports", "create_sale", "create_expense",
+  "open_register", "close_register", "get_report_settings", "save_report_settings",
+  "create_product", "update_product", "deactivate_product"
+]);
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !service) return json({ error: "Configuration serveur incomplète." }, 500);
+
+    const rawToken = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    if (!rawToken || rawToken.length < 32) return json({ error: "Session requise." }, 401);
+
+    const digest = await crypto.subtle.digest("SHA-256", enc.encode(rawToken));
+    const tokenHash = hex(new Uint8Array(digest));
+    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    const { data: session, error: sessionErr } = await admin.from("business_staff_sessions")
+      .select("id,business_id,staff_id,owner_user_id,role,expires_at,revoked_at")
+      .eq("token_hash", tokenHash).maybeSingle();
+
+    if (sessionErr || !session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) {
+      return json({ error: "Session expirée ou révoquée. Reconnectez-vous." }, 401);
+    }
+
+    if (session.role === "owner") {
+      const { data: member, error } = await admin.from("business_members").select("role")
+        .eq("business_id", session.business_id).eq("user_id", session.owner_user_id).maybeSingle();
+      if (error || member?.role !== "owner") {
+        await admin.from("business_staff_sessions").update({ revoked_at: new Date().toISOString() }).eq("id", session.id);
+        return json({ error: "Accès propriétaire révoqué." }, 403);
+      }
+    } else {
+      const { data: staff, error } = await admin.from("business_staff")
+        .select("id,full_name,role,is_active").eq("id", session.staff_id)
+        .eq("business_id", session.business_id).maybeSingle();
+      if (error || !staff || !staff.is_active || staff.role !== session.role) {
+        await admin.from("business_staff_sessions").update({ revoked_at: new Date().toISOString() }).eq("id", session.id);
+        return json({ error: "Profil désactivé ou modifié. Reconnectez-vous." }, 403);
+      }
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const action = body?.action;
+    if (!allowedActions.has(action)) return json({ error: "Action non autorisée ou non disponible." }, 403);
+
+    const role = session.role;
+
+    // Autorisation par liste blanche : tout rôle inconnu est refusé.
+    // Les viewers sont strictement en lecture seule.
+    const viewerReadActions = new Set([
+      "get_products",
+      "get_categories",
+      "get_sales",
+      "get_expenses",
+      "get_cash_registers",
+      "get_daily_reports"
+    ]);
+
+    const cashierActions = new Set([
+      "get_products",
+      "get_categories",
+      "get_sales",
+      "get_cash_registers",
+      "create_sale",
+      "open_register",
+      "close_register"
+    ]);
+
+    const ownerOnlyActions = new Set([
+      "get_report_settings",
+      "save_report_settings"
+    ]);
+
+    const managerDeniedActions = ownerOnlyActions;
+
+    if (role === "owner") {
+      // Le propriétaire peut utiliser toutes les actions autorisées ci-dessus.
+    } else if (role === "manager") {
+      if (managerDeniedActions.has(action)) {
+        return json({ error: "Seul le propriétaire peut accéder à ces paramètres." }, 403);
+      }
+    } else if (role === "cashier") {
+      if (!cashierActions.has(action)) {
+        return json({ error: "Droits insuffisants pour ce profil caissier." }, 403);
+      }
+    } else if (role === "viewer") {
+      if (!viewerReadActions.has(action)) {
+        return json({ error: "Le profil consultation dispose uniquement d'un accès en lecture." }, 403);
+      }
+    } else {
+      return json({ error: "Rôle inconnu ou non autorisé." }, 403);
+    }
+
+    await admin.from("business_staff_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", session.id);
+
+    const businessId = session.business_id;
+    let result: any;
+
+    if (action === "open_register") {
+      const openingAmount = Number(body.opening_amount);
+      if (!Number.isSafeInteger(openingAmount) || openingAmount < 0) {
+        return json({ error: "Montant initial invalide." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_open_cash_register", {
+        p_token_hash: tokenHash,
+        p_opening_amount: openingAmount
+      });
+      if (error) throw error;
+      result = data;
+    } else if (action === "close_register") {
+      const registerId = typeof body.register_id === "string" ? body.register_id : "";
+      const countedAmount = Number(body.counted_amount);
+      if (!registerId || !Number.isSafeInteger(countedAmount) || countedAmount < 0) {
+        return json({ error: "Données de clôture invalides." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_close_cash_register", {
+        p_token_hash: tokenHash,
+        p_register_id: registerId,
+        p_counted_amount: countedAmount
+      });
+      if (error) throw error;
+      result = data;
+    } else if (action === "create_sale") {
+      const productId = typeof body.product_id === "string" ? body.product_id : "";
+      const quantity = Number(body.quantity);
+      const payment = body.payment_method;
+      if (!productId || !Number.isFinite(quantity) || quantity <= 0 ||
+          !["cash", "wave", "orange_money", "other"].includes(payment)) {
+        return json({ error: "Données de vente invalides." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_create_sale", {
+        p_token_hash: tokenHash,
+        p_product_id: productId,
+        p_quantity: quantity,
+        p_payment_method: payment
+      });
+      if (error) throw error;
+      result = { sale_id: data };
+    } else if (action === "create_expense") {
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const amount = Number(body.amount);
+      const category = typeof body.category === "string" ? body.category : "";
+      const payment = body.payment_method || "cash";
+      if (!name || name.length > 120 || !Number.isSafeInteger(amount) || amount <= 0 ||
+          !["cash", "wave", "orange_money", "other"].includes(payment)) {
+        return json({ error: "Données de dépense invalides." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_create_expense", {
+        p_token_hash: tokenHash,
+        p_name: name,
+        p_amount: amount,
+        p_category: category,
+        p_payment_method: payment
+      });
+      if (error) throw error;
+      result = { expense_id: data };
+    } else if (action === "get_report_settings") {
+      const { data, error } = await admin.from("report_delivery_settings")
+        .select("channel,recipient_phone,recipient_email,enabled")
+        .eq("business_id", businessId).maybeSingle();
+      if (error) throw error;
+      result = data;
+    } else if (action === "save_report_settings") {
+      const channel = body.channel;
+      const phone = typeof body.recipient_phone === "string" ? body.recipient_phone.trim() : "";
+      const email = typeof body.recipient_email === "string" ? body.recipient_email.trim() : "";
+      const enabled = body.enabled === true;
+      if (!["whatsapp", "email"].includes(channel)) return json({ error: "Mode de transmission invalide." }, 400);
+      if (enabled && channel === "whatsapp" && !phone) return json({ error: "Numéro WhatsApp requis." }, 400);
+      if (enabled && channel === "email" && !email) return json({ error: "Adresse email requise." }, 400);
+      if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Adresse email invalide." }, 400);
+      const { data, error } = await admin.from("report_delivery_settings").upsert({
+        business_id: businessId,
+        channel,
+        recipient_phone: channel === "whatsapp" ? (phone || null) : null,
+        recipient_email: channel === "email" ? (email || null) : null,
+        enabled,
+        updated_by: session.owner_user_id,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "business_id" }).select("channel,recipient_phone,recipient_email,enabled").single();
+      if (error) throw error;
+      result = data;
+    } else if (action === "create_product" || action === "update_product") {
+      const productId = typeof body.product_id === "string" ? body.product_id : "";
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const price = Number(body.sale_price);
+      const cost = Number(body.purchase_cost ?? 0);
+      const stock = Number(body.stock_quantity);
+      const threshold = Number(body.low_stock_threshold ?? 5);
+      if (!name || name.length > 120 || !Number.isSafeInteger(price) || price <= 0 ||
+          !Number.isSafeInteger(cost) || cost < 0 || !Number.isFinite(stock) || stock < 0 ||
+          !Number.isFinite(threshold) || threshold < 0) {
+        return json({ error: "Informations produit invalides." }, 400);
+      }
+      const values: Record<string, unknown> = {
+        name, sale_price: price, purchase_cost: cost,
+        stock_quantity: stock, low_stock_threshold: threshold,
+        updated_at: new Date().toISOString()
+      };
+      if (typeof body.category_id === "string" && body.category_id) values.category_id = body.category_id;
+      if (action === "create_product") {
+        // Un identifiant stable est obligatoire pour rendre les reprises idempotentes.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
+          return json({ error: "Identifiant produit invalide." }, 400);
+        }
+
+        const productRow = {
+          id: productId,
+          business_id: businessId,
+          ...values,
+          is_active: true
+        };
+
+        // ignoreDuplicates évite de réécrire un produit déjà créé lors d'une
+        // première tentative dont la réponse aurait été perdue.
+        const { data: inserted, error: insertError } = await admin
+          .from("products")
+          .upsert(productRow, {
+            onConflict: "id",
+            ignoreDuplicates: true
+          })
+          .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at")
+          .maybeSingle();
+
+        if (insertError) throw insertError;
+
+        if (inserted) {
+          result = { product: inserted };
+        } else {
+          // Le conflit peut uniquement être considéré comme un succès si
+          // l'identifiant existe déjà dans CE commerce.
+          const { data: existing, error: existingError } = await admin
+            .from("products")
+            .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at")
+            .eq("id", productId)
+            .maybeSingle();
+
+          if (existingError) throw existingError;
+
+          if (!existing) {
+            return json({ error: "Création du produit non confirmée. Réessaie." }, 409);
+          }
+
+          if (existing.business_id !== businessId) {
+            return json({ error: "Identifiant produit déjà utilisé par un autre commerce." }, 409);
+          }
+
+          result = { product: existing };
+        }
+      } else {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
+          return json({ error: "Identifiant produit invalide." }, 400);
+        }
+        const { data, error } = await admin.from("products").update(values)
+          .eq("id", productId).eq("business_id", businessId)
+          .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at").maybeSingle();
+        if (error) throw error;
+        if (!data) return json({ error: "Produit introuvable dans ce commerce." }, 404);
+        result = { product: data };
+      }
+    } else if (action === "deactivate_product") {
+      const productId = typeof body.product_id === "string" ? body.product_id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
+        return json({ error: "Identifiant produit invalide." }, 400);
+      }
+      const { data, error } = await admin.from("products").update({
+        is_active: false, updated_at: new Date().toISOString()
+      }).eq("id", productId).eq("business_id", businessId)
+        .select("id,is_active").maybeSingle();
+      if (error) throw error;
+      if (!data) return json({ error: "Produit introuvable dans ce commerce." }, 404);
+      result = data;
+    } else if (action === "get_products") {
+      const { data, error } = await admin.from("products")
+        .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at")
+        .eq("business_id", businessId).eq("is_active", true).order("name").limit(500);
+      if (error) throw error; result = data || [];
+    } else if (action === "get_categories") {
+      const { data, error } = await admin.from("categories")
+        .select("id,business_id,name,created_at").eq("business_id", businessId).order("name").limit(300);
+      if (error) throw error; result = data || [];
+    } else if (action === "get_sales") {
+      let q = admin.from("sales")
+        .select("id,business_id,sale_number,payment_method,total_amount,status,device_id,occurred_at,created_at,performed_by_staff_id,sale_items(id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total)")
+        .eq("business_id", businessId).order("occurred_at", { ascending: false }).limit(300);
+      if (typeof body.from === "string") q = q.gte("occurred_at", body.from);
+      if (typeof body.to === "string") q = q.lt("occurred_at", body.to);
+      const { data, error } = await q; if (error) throw error; result = data || [];
+    } else if (action === "get_expenses") {
+      let q = admin.from("expenses")
+        .select("id,business_id,name,amount,category,occurred_at,created_at,payment_method,performed_by_staff_id")
+        .eq("business_id", businessId).order("occurred_at", { ascending: false }).limit(300);
+      if (typeof body.from === "string") q = q.gte("occurred_at", body.from);
+      if (typeof body.to === "string") q = q.lt("occurred_at", body.to);
+      const { data, error } = await q; if (error) throw error; result = data || [];
+    } else if (action === "get_cash_registers") {
+      const { data, error } = await admin.from("cash_registers")
+        .select("id,business_id,business_date,opening_amount,opened_at,opened_by,closing_amount,expected_amount,difference,sales_cash_total,expenses_cash_total,status,closed_at,closed_by,opened_by_staff_id,closed_by_staff_id")
+        .eq("business_id", businessId).order("business_date", { ascending: false }).limit(90);
+      if (error) throw error; result = data || [];
+    } else if (action === "get_daily_reports") {
+      const { data, error } = await admin.from("daily_reports")
+        .select("id,business_id,business_date,register_id,sales_count,sales_total,expenses_total,cost_of_goods,gross_profit,net_profit,payment_totals,expense_payment_totals,top_products,cash_expected,cash_counted,cash_difference,snapshot,created_at,email_status,email_error,email_sent_at,generated_by_staff_id")
+        .eq("business_id", businessId).order("business_date", { ascending: false }).limit(90);
+      if (error) throw error; result = data || [];
+    }
+
+    return json({
+      success: true,
+      profile: { id: session.role === "owner" ? session.owner_user_id : session.staff_id, role: session.role },
+      data: result
+    });
+  } catch (err) {
+    console.error("sama-data-gateway error", err);
+    return json({ error: "Erreur serveur lors de la lecture des données." }, 500);
+  }
+});
