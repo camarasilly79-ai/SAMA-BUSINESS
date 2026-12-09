@@ -1838,6 +1838,7 @@ try {
 }
 
     showApp();
+    updateReportsNavigation();
     await refreshLegacyRecoveryPanel();
 
     if ($("businessLabel")) {
@@ -1870,7 +1871,7 @@ try {
 
     await refreshCashInterface();
 
-    if (window.SamaFeatures?.loadReports) {
+    if (canCurrentProfileViewReports() && window.SamaFeatures?.loadReports) {
       try {
         await window.SamaFeatures.loadReports();
       } catch (error) {
@@ -2680,6 +2681,38 @@ async function addExpense(event) {
   }
 }
 
+function canCurrentProfileViewReports() {
+  const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  // Le serveur réserve les rapports au propriétaire, manager et consultation.
+  // Le caissier ne reçoit pas les données financières détaillées.
+  return ["owner", "manager", "viewer"].includes(role);
+}
+
+function updateReportsNavigation() {
+  const tab = document.querySelector('[data-view="reports"]');
+  if (!tab) return;
+
+  const allowed = canCurrentProfileViewReports();
+  tab.hidden = !allowed;
+  tab.classList.toggle("hidden", !allowed);
+  tab.setAttribute("aria-hidden", allowed ? "false" : "true");
+
+  if (!allowed && $("view-reports")?.classList.contains("active")) {
+    const dashboardTab = document.querySelector('[data-view="dashboard"]');
+    const dashboardView = $("view-dashboard");
+    const reportsView = $("view-reports");
+
+    tab.classList.remove("active");
+    dashboardTab?.classList.add("active");
+    reportsView?.classList.remove("active");
+    reportsView?.classList.add("hidden");
+    reportsView?.setAttribute("hidden", "");
+    dashboardView?.classList.add("active");
+    dashboardView?.classList.remove("hidden");
+    dashboardView?.removeAttribute("hidden");
+  }
+}
+
 /* ============================================================
    NAVIGATION
    ============================================================ */
@@ -2700,6 +2733,12 @@ function setupNavigation() {
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => {
       const viewName = button.dataset.view;
+
+      if (viewName === "reports" && !canCurrentProfileViewReports()) {
+        updateReportsNavigation();
+        return;
+      }
+
        if (viewName === "settings") {
   if (!isBusinessOwner) {
     alert("Seul le propriétaire peut accéder à ces paramètres.");
@@ -3519,7 +3558,7 @@ function setupCashAndReports() {
 
       await refreshCashInterface();
 
-      if (features.loadReports) {
+      if (features.loadReports && canCurrentProfileViewReports()) {
         await features.loadReports();
       }
 
@@ -3586,7 +3625,7 @@ function setupCashAndReports() {
         }
 
       } finally {
-        if (features.loadReports) {
+        if (features.loadReports && canCurrentProfileViewReports()) {
           try {
             await features.loadReports();
           } catch (refreshError) {
