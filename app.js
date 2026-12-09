@@ -1126,7 +1126,7 @@ function setupTeamSettings() {
     const role = $("staffRole")?.value;
     const pin = $("staffPin")?.value || "";
     if (!name || !["manager", "cashier", "viewer"].includes(role)) return;
-    if (role !== "viewer" && !/^\\d{4}$/.test(pin)) {
+    if (role !== "viewer" && !/^\d{4}$/.test(pin)) {
       setMessage("staffSettingsMessage", "Le code PIN doit contenir exactement 4 chiffres.", true);
       return;
     }
