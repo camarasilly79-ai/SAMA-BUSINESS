@@ -1172,9 +1172,106 @@ function setupSettingsNavigation() {
       });
       if (name === "business") loadBusinessSettings();
       if (name === "team") loadStaffSettings();
+      if (name === "security") loadSecuritySettings();
       if (name === "weekly") window.SamaFeatures?.loadWeeklyRecipientsSettings?.();
     });
   });
+}
+
+async function loadSecuritySettings() {
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  const forms = ["securityPasswordForm", "securityOwnerPinForm"];
+  if (!profile || profile.role !== "owner") {
+    forms.forEach(id => { if ($(id)) $(id).hidden = true; });
+    setMessage("securityPasswordMessage", "Seul le propriétaire peut gérer ces paramètres.", true);
+    return;
+  }
+  forms.forEach(id => { if ($(id)) $(id).hidden = false; });
+  setMessage("securityPasswordMessage", "");
+  setMessage("securityOwnerPinMessage", "");
+}
+
+async function saveSecurityPassword(event) {
+  event.preventDefault();
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (!profile || profile.role !== "owner") {
+    setMessage("securityPasswordMessage", "Accès réservé au propriétaire.", true);
+    return;
+  }
+  const currentPassword = $("securityCurrentPassword")?.value || "";
+  const newPassword = $("securityNewPassword")?.value || "";
+  const confirmation = $("securityConfirmPassword")?.value || "";
+  if (newPassword.length < 8) {
+    setMessage("securityPasswordMessage", "Le nouveau mot de passe doit contenir au moins 8 caractères.", true);
+    return;
+  }
+  if (newPassword !== confirmation) {
+    setMessage("securityPasswordMessage", "Les deux nouveaux mots de passe ne correspondent pas.", true);
+    return;
+  }
+  const button = $("securityPasswordButton");
+  if (button) button.disabled = true;
+  try {
+    let email = currentUser?.email || "";
+    if (!email) {
+      const { data, error } = await supabaseClient.auth.getUser();
+      if (error) throw error;
+      email = data?.user?.email || "";
+    }
+    if (!email) throw new Error("Adresse e-mail du compte introuvable.");
+    const { error: loginError } = await supabaseClient.auth.signInWithPassword({
+      email, password: currentPassword
+    });
+    if (loginError) throw new Error("Le mot de passe actuel est incorrect.");
+    const { error: updateError } = await supabaseClient.auth.updateUser({ password: newPassword });
+    if (updateError) throw updateError;
+    $("securityPasswordForm")?.reset();
+    setMessage("securityPasswordMessage", "Mot de passe du compte modifié avec succès.");
+  } catch (error) {
+    setMessage("securityPasswordMessage", error.message || "Modification du mot de passe impossible.", true);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function saveSecurityOwnerPin(event) {
+  event.preventDefault();
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (!profile || profile.role !== "owner") {
+    setMessage("securityOwnerPinMessage", "Accès réservé au propriétaire.", true);
+    return;
+  }
+  const currentPin = $("securityCurrentPin")?.value || "";
+  const newPin = $("securityNewPin")?.value || "";
+  const confirmation = $("securityConfirmPin")?.value || "";
+  if (!/^\\d{4}$/.test(currentPin) || !/^\\d{4}$/.test(newPin)) {
+    setMessage("securityOwnerPinMessage", "Chaque code PIN doit contenir exactement 4 chiffres.", true);
+    return;
+  }
+  if (newPin !== confirmation) {
+    setMessage("securityOwnerPinMessage", "Les deux nouveaux PIN ne correspondent pas.", true);
+    return;
+  }
+  if (newPin === currentPin) {
+    setMessage("securityOwnerPinMessage", "Choisis un PIN différent de l'ancien.", true);
+    return;
+  }
+  const button = $("securityOwnerPinButton");
+  if (button) button.disabled = true;
+  try {
+    await window.SamaStaff.changeOwnerPin(currentPin, newPin);
+    $("securityOwnerPinForm")?.reset();
+    setMessage("securityOwnerPinMessage", "PIN propriétaire modifié avec succès.");
+  } catch (error) {
+    setMessage("securityOwnerPinMessage", error.message || "Modification du PIN impossible.", true);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function setupSecuritySettings() {
+  $("securityPasswordForm")?.addEventListener("submit", saveSecurityPassword);
+  $("securityOwnerPinForm")?.addEventListener("submit", saveSecurityOwnerPin);
 }
 
 function updateStaffPinVisibility() {
@@ -4401,6 +4498,7 @@ async function init() {
     setupReportSettings();
     setupSettingsNavigation();
     setupTeamSettings();
+    setupSecuritySettings();
     $("businessSettingsForm")?.addEventListener("submit", saveBusinessSettings);
 
     $("activeProfileButton")?.addEventListener("click", toggleActiveProfilePanel);
@@ -4759,6 +4857,14 @@ window.SamaStaff = (() => {
     // Enregistrer le PIN du propriétaire
     setOwnerPin(pin) {
       return call("set_owner_pin", { pin: String(pin) });
+    },
+
+    // Modifier le PIN propriétaire après vérification de l'ancien
+    changeOwnerPin(currentPin, newPin) {
+      return call("change_owner_pin", {
+        current_pin: String(currentPin),
+        new_pin: String(newPin)
+      });
     },
 
     // Vérifier le PIN du propriétaire
