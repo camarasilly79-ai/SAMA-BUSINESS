@@ -61,3 +61,29 @@ Les tables `business_owner_pin_credentials`, `business_staff_pin_credentials` et
 - Fusion vers `main` : aucune.
 
 **Conclusion :** le Gateway est une étape importante, mais la séparation de rôle n'est pas encore garantie au niveau de PostgREST tant que le JWT du propriétaire reste actif et que les politiques RLS actuelles fondées sur l'appartenance ou `auth.uid()` restent en place.
+
+
+## Vérification complémentaire des privilèges SQL — constat critique
+
+Une lecture de `information_schema.role_table_grants` confirme que le rôle PostgreSQL `authenticated` possède encore des privilèges directs `INSERT`, `UPDATE` et `DELETE` sur plusieurs tables métier, notamment `products`, `sales`, `sale_items`, `expenses`, `categories`, `customers`, `suppliers`, `stock_movements` et `sync_operations`. Les politiques RLS de ces tables autorisent généralement toute personne reconnue comme membre du commerce via `is_business_member(...)`.
+
+Cela ne crée pas, à lui seul, un accès inter-commerce : la portée par commerce reste dans les politiques. En revanche, avec le JWT Auth du propriétaire toujours présent dans le navigateur, un utilisateur utilisant un profil PIN peut potentiellement appeler directement PostgREST avec cette identité et contourner les listes blanches du Gateway.
+
+### Privilèges TRUNCATE inattendus
+
+La même inspection a relevé des privilèges `TRUNCATE` accordés à `authenticated` sur certaines tables (`cash_registers`, `daily_reports`, `report_delivery_settings`, `weekly_report_recipients`, `weekly_reports`) et à `anon` sur `report_delivery_settings`, `weekly_report_recipients` et `weekly_reports`.
+
+RLS ne protège pas contre `TRUNCATE`. Même si l'API PostgREST standard n'expose pas une opération de troncature ordinaire, ces privilèges ne sont pas justifiés pour les rôles applicatifs et doivent être retirés dans une migration contrôlée. Aucun privilège n'a été modifié pendant cet audit.
+
+## Plan de durcissement proposé — à préparer avant toute mise en production
+
+1. **Retirer les privilèges `TRUNCATE`** à `anon` et `authenticated` sur toutes les tables exposées où ils existent. Vérifier également les privilèges hérités et les privilèges par défaut.
+2. **Basculer les opérations métier sur le Gateway** : lecture/écriture des produits, ventes, lignes de vente, dépenses, caisse, rapports, catégories, clients, fournisseurs et mouvements de stock. Le Gateway doit être le seul chemin utilisé par les profils PIN pour ces données.
+3. **Réduire ensuite les privilèges PostgREST directs** sur ces tables. Ne pas appliquer un `REVOKE ALL` global sans matrice table/action et tests : certaines fonctions d'inscription, d'initialisation ou d'autres écrans peuvent encore dépendre de lectures directes.
+4. **Conserver temporairement le minimum nécessaire au bootstrap Auth** : `business_members` (adhésions du compte), `businesses` (nom du commerce) et `subscriptions` (état du plan), ou remplacer ces lectures par une action serveur dédiée. Ces lectures doivent être strictement limitées au commerce du compte Auth.
+5. **Examiner séparément les données sensibles** : `business_staff`, paramètres de rapports, destinataires, rapports archivés et données de caisse. Les actions de modification doivent rester côté serveur avec validation du rôle PIN.
+6. Préparer une migration réversible et la tester sur un environnement de préproduction avec quatre profils, appels REST directs, inscription, connexion, déconnexion, reconnexion, fonctionnement hors ligne et synchronisation.
+
+**Ordre de priorité :** (P0) privilèges `TRUNCATE` superflus ; (P1) accès directs DML aux tables métier ; (P2) lectures directes trop larges et données de bootstrap.
+
+Ce plan est une proposition d'ingénierie, pas une migration prête à appliquer telle quelle. Il faut encore vérifier les dépendances SQL, les autres écrans et les parcours hors ligne avant de rédiger le script final.
