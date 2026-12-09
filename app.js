@@ -940,6 +940,29 @@ async function finishOnboarding(businessName, fullName) {
 
 
 async function loadUserBusiness() {
+  // Revalider la session avant toute lecture liée à l'utilisateur.
+  // Évite currentUser.id lorsque la session est absente ou vient d'expirer.
+  if (!currentUser?.id) {
+    const { data, error: authError } = await supabaseClient.auth.getUser();
+
+    if (authError) throw authError;
+
+    currentUser = data?.user || null;
+  }
+
+  if (!currentUser?.id) {
+    currentBusinessId = null;
+    currentBusinessName = "";
+    currentSubscription = null;
+    showAuth();
+    setMessage(
+      "loginMessage",
+      "Ta session a expiré. Connecte-toi à nouveau pour continuer.",
+      true
+    );
+    return;
+  }
+
   const { data: memberships, error } = await supabaseClient
     .from("business_members")
     .select("business_id")
@@ -3688,6 +3711,16 @@ async function showProfileSelection() {
 
   if (ownerButton) {
     ownerButton.onclick = () => {
+      if (!currentUser?.id) {
+        showAuth();
+        setMessage(
+          "loginMessage",
+          "Ta session a expiré. Connecte-toi à nouveau pour continuer.",
+          true
+        );
+        return;
+      }
+
       openSelectedProfile({
         id: currentUser.id,
         full_name: "Propriétaire",
