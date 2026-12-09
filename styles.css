@@ -1076,3 +1076,17 @@ textarea:focus-visible {
 }
 
 
+
+
+/* Récupération locale sécurisée — actions regroupées et accessibles */
+#legacyRecoveryPanel .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+#legacyRecoveryPanel button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
