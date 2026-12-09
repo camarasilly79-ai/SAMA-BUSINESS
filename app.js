@@ -3098,7 +3098,103 @@ const translations = {
     "Clôture enregistrée. Génération du rapport hebdomadaire...": "Denc nañu tëju kaas bi. Mi ngi sos rapooru ayu-bés bi...",
     "Destinataire hebdomadaire ajouté.": "Yokk nañu ki war a jot rapooru ayu-bés bi.",
     "Destinataire retiré.": "Dindi nañu ki war a jot.",
-    "Aucun rapport de clôture enregistré.": "Amul rapooru tëju kaas buñ denc."
+    "Aucun rapport de clôture enregistré.": "Amul rapooru tëju kaas buñ denc.",
+
+    "Aucune caisse ouverte aujourd'hui.": "Amul kaas buñ ubbi tey.",
+    "Caisse ouverte. Fond initial :": "Kaas bi ubbeeku na. Xaalis bu njëkk:",
+    "Caisse clôturée pour aujourd'hui.": "Tëj nañu kaas bi tey.",
+    "En attente de clôture": "Mi ngi xaar tëju kaas bi",
+    "Aucun paiement enregistré.": "Amul fay buñ denc.",
+    "Aucune clôture détaillée disponible.": "Amul tëju kaas buñ wone ci detalle.",
+    "Résumé financier de la semaine": "Xoolal xaalis bu ayu-bés bi",
+    "Nombre de ventes": "Limub jaay yi",
+    "Coût des marchandises": "Njëgu mboot yi",
+    "Bénéfice brut": "Njariñ bu njëkk",
+    "Jours clôturés": "Bési tëju kaas",
+    "Répartition des paiements reçus": "Ni ñu fayee xaalis bi",
+    "Répartition des dépenses": "Ni xaalis bi génne",
+    "Produits les plus vendus": "Mboot yi gën a jaay",
+    "Clôtures de caisse": "Tëju kaas yi",
+    "État du rapport": "Nekkinu rapoor bi",
+    "Complétude": "Nekkin bu mat",
+    "Transmission email": "Yónnee email",
+    "Complet": "Mat na",
+    "Incomplet": "Matul",
+    "Envoyé": "Yónnee nañu ko",
+    "Échec": "Antuwul",
+    "En attente": "Mi ngi xaar",
+    "Généré le": "Sosaat nañu ko",
+    "Seul le propriétaire peut gérer les destinataires.": "Boroom jaay bi rekk moo man a saytu ñi war a jot.",
+    "Le propriétaire reçoit automatiquement le rapport. Vous pouvez ajouter d'autres destinataires.": "Boroom jaay bi dina jot rapoor bi ci saa si. Mën nga yokk yeneen ñi koy jot.",
+    "Aucun destinataire supplémentaire.": "Amul ku ci des ku war a jot.",
+    "Destinataires du rapport hebdomadaire": "Ñi war a jot rapooru ayu-bés bi",
+    "Adresse e-mail": "Email",
+    "Retirer": "Dindi",
+    "Rapport hebdomadaire": "Rapooru ayu-bés",
+    "Du": "Li dale ci",
+    "au": "ba",
+    "Semaine complète": "Ayu-bés bi mat na",
+    "Rapport incomplet": "Rapoor bi matul",
+    "Email envoyé": "Yónnee nañu email bi",
+    "Email en attente": "Email bi mi ngi xaar",
+    "Aucun rapport hebdomadaire archivé pour le moment.": "Amul rapooru ayu-bés buñ denc ba léegi.",
+    "Synthèse du lundi au dimanche, après clôture de la caisse du dimanche.": "Xoolal li am ci ayu-bés bi, altine ba dibéer, gannaaw tëju kaas bi ci dibéer.",
+    "Détails de la clôture": "Xibaar yu bari ci tëju kaas bi",
+    "Date commerciale": "Bésu jaay bi",
+    "Ouverture": "Ubbi",
+    "Fermeture": "Tëj",
+    "Fond de caisse initial": "Xaalis bu njëkk ci kaas bi",
+    "Total des ventes": "Limu xaalis jaay",
+    "Répartition des paiements": "Ni ñu fayee",
+    "Total des dépenses": "Limu xaalis bi génn",
+    "Mode de paiement des dépenses": "Yoonu fay yi",
+    "Résultat financier": "Njariñu xaalis",
+    "Contrôle de caisse": "Seet kaas bi",
+    "Espèces attendues": "Xaalis buñ yaakaar ne ci kaas bi",
+    "Espèces comptées": "Xaalis bi ñu waññ",
+    "Écart de caisse": "Wuute ci kaas bi",
+    "Transmission du rapport": "Yónnee rapoor bi",
+    "Statut email": "Nekkinu email",
+    "Non envoyé": "Yónneegu ko",
+    "Échec de l'envoi": "Yónnee bi antuwul",
+    "Envoi en cours": "Mi ngi yónnee",
+    "Envoyé le": "Yónnee nañu ko ci",
+    "Renvoyer le rapport par email": "Yónneewaat rapoor bi ci email",
+    "Partager sur WhatsApp": "Séddale ci WhatsApp",
+    "Email non envoyé": "Yónneegu email bi",
+    "Échec email — renvoi possible": "Email bi antuwul — mën nañu ko yónneewaat",
+    "Email en cours d'envoi": "Email bi mi ngi yónnee",
+    "Clôture du": "Tëju kaas bi ci",
+    "Masquer les détails": "Nëbb xibaar yi",
+    "Voir le rapport": "Xool rapoor bi",
+    "Renvoyer email": "Yónneewaat email",
+    "Rapport introuvable.": "Gisuñu rapoor bi.",
+    "Demande de renvoi effectuée.": "Laaj bi ngir yónneewaat am na.",
+    "Échec du renvoi :": "Yónneewaat bi antuwul:",
+    "Stock disponible :": "Stock bi nekk:",
+    "Rupture": "Jeex na",
+    "Stock bas": "Stock bu néew",
+    "Dépense :": "Fay:",
+    "Vérifie le nom, les prix et le stock.": "Seetal tur bi, njëg yi ak stock bi.",
+    "Produit enregistré sur le téléphone. Synchronisation en attente.": "Denc nañu mboot mi ci telefon. Mi ngi xaar synchronisation.",
+    "Produit enregistré et synchronisé.": "Denc nañu mboot mi te synchronisé na.",
+    "Produit conservé sur le téléphone. Synchronisation en attente.": "Mboot mi des na ci telefon. Mi ngi xaar synchronisation.",
+    "Produit retiré de l'inventaire.": "Dindi nañu mboot mi ci limu stock.",
+    "Vente enregistrée sur cet appareil. Synchronisation en attente.": "Denc nañu jaay bi ci appareil bi. Mi ngi xaar synchronisation.",
+    "Vente enregistrée et synchronisée avec succès.": "Denc nañu jaay bi te synchronisé na.",
+    "Vente enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.": "Denc nañu jaay bi te amul connexion. Dina synchronisé bu internet dellusee.",
+    "Vérifie les informations de la dépense.": "Seetal xibaar yi ci fay bi.",
+    "Dépense enregistrée sur cet appareil. Synchronisation en attente.": "Denc nañu fay bi ci appareil bi. Mi ngi xaar synchronisation.",
+    "Dépense enregistrée et synchronisée.": "Denc nañu fay bi te synchronisé na.",
+    "Dépense enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.": "Denc nañu fay bi te amul connexion. Dina synchronisé bu internet dellusee.",
+    "Connexion rétablie. Synchronisation...": "Connexion dellusi na. Mi ngi synchronisé...",
+    "Synchronisation terminée.": "Synchronisation jeex na.",
+    "Unités disponibles": "Lim bi nekk",
+    "Récupération des anciennes données": "Yeggale done yi weesu",
+    "Rattacher au commerce actuel": "Boole ak jaay bii",
+    "Enregistrement local + synchronisation différée": "Denc fii + synchronisation bu mujj",
+    "Coût d'achat :": "Njëgu jënd:",
+    "unité(s)": "benn(y)"
   }
 };
 
@@ -3110,69 +3206,67 @@ let applyingLanguage = false;
 
 function applyLanguage(code) {
   const dict = translations[code] || translations.fr;
-
   if (applyingLanguage) return;
 
   applyingLanguage = true;
 
   try {
-    const walker = document.createTreeWalker(
-      document.body,
-      NodeFilter.SHOW_TEXT
-    );
-
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
 
     while ((node = walker.nextNode())) {
       const raw = node.nodeValue;
       const trimmed = raw.trim();
-
       if (!trimmed) continue;
 
-      if (!originalText.has(node)) {
-        originalText.set(node, trimmed);
+      let record = originalText.get(node);
+
+      // Détecter aussi les textes mis à jour dans un nœud déjà existant.
+      if (!record || trimmed !== record.rendered) {
+        record = { source: trimmed, rendered: trimmed };
+        originalText.set(node, record);
       }
 
-      const original = originalText.get(node);
-      const translated = dict[original] || original;
+      const translated = dict[record.source] || record.source;
 
       if (translated !== trimmed) {
-        const leading = raw.match(/^\s*/)?.[0] || "";
-        const trailing = raw.match(/\s*$/)?.[0] || "";
-
+        const leading = raw.match(/^\\s*/)?.[0] || "";
+        const trailing = raw.match(/\\s*$/)?.[0] || "";
         node.nodeValue = leading + translated + trailing;
       }
+
+      record.rendered = translated;
     }
 
-    document
-      .querySelectorAll("input, textarea, select, button")
-      .forEach((element) => {
-        ["placeholder", "aria-label", "title", "value"].forEach((attribute) => {
-          if (attribute === "value" && !(element instanceof HTMLInputElement && ["button", "submit", "reset"].includes(element.type))) return;
-          if (!element.hasAttribute(attribute)) return;
+    document.querySelectorAll("input, textarea, select, button").forEach((element) => {
+      ["placeholder", "aria-label", "title", "value"].forEach((attribute) => {
+        if (attribute === "value" && !(element instanceof HTMLInputElement && ["button", "submit", "reset"].includes(element.type))) return;
+        if (!element.hasAttribute(attribute)) return;
 
-          if (!samaOriginalAttributeValues.has(element)) {
-            samaOriginalAttributeValues.set(element, {});
-          }
+        let saved = samaOriginalAttributeValues.get(element);
+        if (!saved) {
+          saved = {};
+          samaOriginalAttributeValues.set(element, saved);
+        }
 
-          const saved = samaOriginalAttributeValues.get(element);
+        const current = element.getAttribute(attribute);
 
-          if (!(attribute in saved)) {
-            saved[attribute] = element.getAttribute(attribute);
-          }
+        if (!saved[attribute] || current !== saved[attribute].rendered) {
+          saved[attribute] = { source: current, rendered: current };
+        }
 
-          const original = saved[attribute];
+        const translated = dict[saved[attribute].source] || saved[attribute].source;
 
-          element.setAttribute(
-            attribute,
-            dict[original] || original
-          );
-        });
+        if (translated !== current) {
+          element.setAttribute(attribute, translated);
+        }
+
+        saved[attribute].rendered = translated;
       });
+    });
 
   } catch (error) {
     console.error("Erreur de traduction :", error);
-
   } finally {
     applyingLanguage = false;
   }
@@ -3223,6 +3317,7 @@ function setupLanguage() {
 
   languageObserver.observe(document.body, {
     childList: true,
+    characterData: true,
     subtree: true
   });
 }
