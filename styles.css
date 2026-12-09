@@ -1660,3 +1660,15 @@ textarea:focus-visible {
   .security-staff-pin-action { flex-direction: column; }
   .security-staff-pin-action button { width: 100%; }
 }
+
+/* Appareils connectés - sécurité */
+.security-devices-list { display: grid; gap: 0; margin-top: 12px; }
+.security-device-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border-top: 1px solid var(--line); }
+.security-device-info { display: grid; gap: 5px; min-width: 0; }
+.security-device-info > span { color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
+.security-device-current { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 20px; background: rgba(29,118,93,.12); color: var(--green, #1d765d); font-size: .72rem; font-weight: 700; vertical-align: middle; }
+.security-device-row button { flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .security-device-row { align-items: flex-start; flex-direction: column; }
+  .security-device-row button { width: 100%; }
+}
