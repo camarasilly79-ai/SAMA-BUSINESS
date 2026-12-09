@@ -1646,3 +1646,17 @@ textarea:focus-visible {
   .security-settings-actions { justify-content: stretch; }
   .security-settings-actions button { width: 100%; }
 }
+
+/* Codes PIN collaborateurs - paramètres sécurité */
+.security-staff-pin-list { display: grid; gap: 12px; margin-top: 16px; }
+.security-staff-pin-row { display: grid; grid-template-columns: minmax(130px,1fr) minmax(220px,1.2fr); align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.security-staff-pin-person { display: grid; gap: 4px; min-width: 0; }
+.security-staff-pin-person span { color: var(--muted); font-size: .88rem; }
+.security-staff-pin-action { display: flex; gap: 8px; min-width: 0; }
+.security-staff-pin-action input { width: 100%; min-width: 0; box-sizing: border-box; }
+.security-staff-pin-action button { flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .security-staff-pin-row { grid-template-columns: minmax(0,1fr); }
+  .security-staff-pin-action { flex-direction: column; }
+  .security-staff-pin-action button { width: 100%; }
+}
