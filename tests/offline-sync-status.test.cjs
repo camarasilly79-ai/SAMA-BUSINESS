@@ -230,10 +230,6 @@ test("legacy recovery transaction only assigns records without a business_id", (
 });
 
 test("daily report email is authorized by the server-side session instead of exposing owner settings", () => {
-  const start = source.indexOf("async function sendReportEmail(reportId)");
-  const end = source.indexOf("function buildReportText(report)", start);
-  assert.notEqual(start, -1);
-  assert.notEqual(end, -1);
   const sendSource = fs.readFileSync("features.js", "utf8");
   const sendStart = sendSource.indexOf("async function sendReportEmail(reportId)");
   const sendEnd = sendSource.indexOf("function buildReportText(report)", sendStart);
