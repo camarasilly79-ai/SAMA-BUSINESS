@@ -2881,7 +2881,7 @@ const translations = {
 };
 
 const originalText = new WeakMap();
-const originalAttributes = new WeakMap();
+const samaOriginalAttributeValues = new WeakMap();
 
 let languageObserver = null;
 let applyingLanguage = false;
@@ -2928,11 +2928,11 @@ function applyLanguage(code) {
         ["placeholder", "aria-label", "title"].forEach((attribute) => {
           if (!element.hasAttribute(attribute)) return;
 
-          if (!originalAttributes.has(element)) {
-            originalAttributes.set(element, {});
+          if (!samaOriginalAttributeValues.has(element)) {
+            samaOriginalAttributeValues.set(element, {});
           }
 
-          const saved = originalAttributes.get(element);
+          const saved = samaOriginalAttributeValues.get(element);
 
           if (!(attribute in saved)) {
             saved[attribute] = element.getAttribute(attribute);
