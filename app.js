@@ -1545,14 +1545,20 @@ async function recoverLegacyLocalData() {
     throw new Error("Télécharge d'abord une sauvegarde de sécurité.");
   }
 
+  const targetBusinessId = currentBusinessId;
+  const targetBusinessName = currentBusinessName;
+
   const confirmed = window.confirm(
-    "Confirmer le rattachement au commerce « " + currentBusinessName + " » ?\n\n" +
+    "Confirmer le rattachement au commerce « " + targetBusinessName + " » ?\n\n" +
     "Tu confirmes que TOUTES les anciennes données sans business_id affichées " +
     "appartiennent à ce commerce. Les données déjà attribuées à un autre commerce " +
     "ne seront pas modifiées.\n\nCette action ne supprime aucune donnée."
   );
 
   if (!confirmed) return;
+  if (!isActiveBusinessOwner() || currentBusinessId !== targetBusinessId) {
+    throw new Error("Le commerce actif a changé. Relance la récupération.");
+  }
 
   await new Promise((resolve, reject) => {
     const stores = ["products", "sales", "expenses", "sync_queue"];
@@ -1577,7 +1583,7 @@ async function recoverLegacyLocalData() {
         const store = tx.objectStore(storeName);
         (snapshot[storeName] || []).forEach((record) => {
           if (!record.business_id) {
-            store.put({ ...record, business_id: currentBusinessId });
+            store.put({ ...record, business_id: targetBusinessId });
           }
         });
       });
