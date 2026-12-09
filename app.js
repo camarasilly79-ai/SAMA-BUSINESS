@@ -1127,9 +1127,12 @@ async function loadStaffSettings() {
     );
     const labels = {manager:"Manager", cashier:"Caissier", viewer:"Consultation"};
     list.innerHTML = active.length ? active.map(item =>
-      '<div class="settings-staff-row"><div><strong>' +
-      escapeSettingsText(item.full_name || "Sans nom") +
-      '</strong><small>' + labels[item.role] + '</small></div><span class="staff-status">Actif</span></div>'
+      '<div class="settings-staff-row" data-staff-row="' + escapeSettingsText(item.id) + '">' +
+      '<div><strong>' + escapeSettingsText(item.full_name || "Sans nom") +
+      '</strong><small>' + labels[item.role] + '</small></div>' +
+      '<span class="staff-status">Actif</span>' +
+      '<div class="settings-staff-pin"><input type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" data-staff-pin-input placeholder="Nouveau PIN">' +
+      '<button type="button" class="secondary-button" data-staff-pin-save>Enregistrer PIN</button></div></div>'
     ).join("") : '<p class="muted">Aucun collaborateur enregistré pour le moment.</p>';
   } catch (error) {
     list.textContent = error.message || "Impossible de charger les profils.";
@@ -1145,6 +1148,29 @@ function escapeSettingsText(value) {
 function setupTeamSettings() {
   $("staffRole")?.addEventListener("change", updateStaffPinVisibility);
   updateStaffPinVisibility();
+
+  $("staffSettingsList")?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-staff-pin-save]");
+    if (!button) return;
+    const row = button.closest("[data-staff-row]");
+    const staffId = row?.dataset.staffRow;
+    const pin = row?.querySelector("[data-staff-pin-input]")?.value || "";
+    if (!staffId || !/^\\d{4}$/.test(pin)) {
+      setMessage("staffSettingsMessage", "Entre un nouveau PIN de 4 chiffres.", true);
+      return;
+    }
+    button.disabled = true;
+    try {
+      await window.SamaStaff.changeStaffPin(staffId, pin);
+      row.querySelector("[data-staff-pin-input]").value = "";
+      setMessage("staffSettingsMessage", "PIN du collaborateur mis à jour.");
+    } catch (error) {
+      setMessage("staffSettingsMessage", error.message || "Modification du PIN impossible.", true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $("staffCreateForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const profile = window.SamaStaffSession?.getActiveProfile?.();
