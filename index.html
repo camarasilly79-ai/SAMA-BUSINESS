@@ -147,22 +147,29 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       </section>
       
 <!-- CHOIX DU PROFIL -->
-<section id="profileSelectionSection" class="hidden">
-  <h2>Choisir votre espace</h2>
-  <p>Sélectionnez votre profil pour continuer.</p>
+<section id="profileSelectionSection" class="profile-selection hidden">
+  <div class="profile-selection-heading">
+    <span class="profile-selection-kicker">SAMA BUSINESS</span>
+    <h2>Choisissez votre espace</h2>
+    <p>Sélectionnez le profil avec lequel vous souhaitez travailler.</p>
+  </div>
 
-  <button type="button" id="ownerProfileButton">
-    👑 Espace propriétaire
-  </button>
+  <div class="profile-choice-grid">
+    <button type="button" id="ownerProfileButton" class="profile-choice profile-choice-owner">
+      <span class="profile-choice-icon" aria-hidden="true">♛</span>
+      <span class="profile-choice-copy">
+        <strong>Espace propriétaire</strong>
+        <small>Gestion complète du commerce et des paramètres</small>
+      </span>
+      <span class="profile-choice-arrow" aria-hidden="true">›</span>
+    </button>
+  </div>
 
-  <div id="staffProfilesList"></div>
+  <div id="staffProfilesList" class="profile-choice-grid"></div>
 
-  <p id="profileSelectionMessage"
-     class="message"
-     aria-live="polite"></p>
+  <p id="profileSelectionMessage" class="message" aria-live="polite"></p>
 
-  <button type="button" id="backToLoginFromProfiles"
-          class="text-button">
+  <button type="button" id="backToLoginFromProfiles" class="text-button">
     Retour
   </button>
 </section>
@@ -235,6 +242,18 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <option value="wo">Wolof</option>
           <option value="en">English</option>
         </select>
+        <div class="active-profile-wrap">
+          <button id="activeProfileButton" class="active-profile-button" type="button"
+                  aria-expanded="false" aria-controls="activeProfilePanel">
+            <span class="active-profile-avatar" aria-hidden="true">●</span>
+            <span class="active-profile-button-label">Profil</span>
+            <span class="active-profile-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div id="activeProfilePanel" class="active-profile-panel hidden" aria-live="polite">
+            <strong id="activeProfileName">Profil actif</strong>
+            <small id="activeProfileRole"></small>
+          </div>
+        </div>
         <button id="logoutButton" type="button">Déconnexion</button>
       </div>
     </header>
