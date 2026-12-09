@@ -206,3 +206,25 @@ test("legacy recovery never attaches an orphan queue item without a matching loc
   assert.match(matchSource, /ids\.expense\.has\(payload\.expense_id\)/);
   assert.match(matchSource, /return false;/);
 });
+
+test("legacy recovery requires the exact unchanged backup snapshot", () => {
+  const backupStart = source.indexOf("async function downloadLegacyLocalBackup()");
+  const recoveryStart = source.indexOf("async function recoverLegacyLocalData()", backupStart);
+  const recoveryEnd = source.indexOf("async function startApplication()", recoveryStart);
+  const backupSource = source.slice(backupStart, recoveryStart);
+  const recoverySource = source.slice(recoveryStart, recoveryEnd);
+
+  assert.match(backupSource, /legacyRecoveryBackupSnapshotSignature = JSON\.stringify\(snapshot\)/);
+  assert.match(recoverySource, /JSON\.stringify\(snapshot\) !== legacyRecoveryBackupSnapshotSignature/);
+  assert.match(recoverySource, /Télécharge une nouvelle sauvegarde/);
+  assert.match(recoverySource, /tx\.abort\(\)/);
+});
+
+test("legacy recovery transaction only assigns records without a business_id", () => {
+  const recoveryStart = source.indexOf("async function recoverLegacyLocalData()");
+  const recoveryEnd = source.indexOf("async function startApplication()", recoveryStart);
+  const recoverySource = source.slice(recoveryStart, recoveryEnd);
+  assert.match(recoverySource, /if \(!record\.business_id\)\s*\{\s*store\.put\(\{ \.\.\.record, business_id: targetBusinessId \}\)/);
+  assert.match(recoverySource, /!operation\.business_id\s*&&\s*operationMatchesLocalBusinessRecord\(operation, ids\)/);
+  assert.match(recoverySource, /record\.business_id === targetBusinessId/);
+});
