@@ -1062,39 +1062,6 @@
         </div>
       </section>
 
-      <!-- PARAMÈTRES DES RAPPORTS -->
-      <section id="view-report-settings" class="view hidden">
-        <div class="page-heading">
-          <div>
-            <h1>Transmission des rapports</h1>
-            <p>Configurer l'envoi automatique des rapports de caisse</p>
-          </div>
-        </div>
-
-        <div class="panel">
-          <form id="reportSettingsForm">
-            <label for="reportChannel">Canal de transmission</label>
-            <select id="reportChannel" required>
-              <option value="email">E-mail</option>
-              <option value="whatsapp">WhatsApp</option>
-            </select>
-
-            <label for="reportPhone">Numéro WhatsApp du responsable</label>
-            <input id="reportPhone" type="tel" placeholder="+221...">
-
-            <label for="reportEmail">Adresse e-mail du responsable</label>
-            <input id="reportEmail" type="email" placeholder="responsable@exemple.com">
-
-            <label class="checkbox-label" for="reportAutoEnabled">
-              <input id="reportAutoEnabled" type="checkbox">
-              Activer la transmission automatique
-            </label>
-
-            <button id="saveReportSettings" type="submit">Enregistrer les paramètres</button>
-            <p id="reportSettingsMessage" class="message" aria-live="polite"></p>
-          </form>
-        </div>
-      </section>
     </main>
 
     <footer class="app-footer">
