@@ -426,14 +426,7 @@ async function getDailyReports() {
       throw new Error("Entreprise introuvable.");
     }
 
-    const { data, error } = await client
-      .from("weekly_reports")
-      .select("*")
-      .eq("business_id", businessId)
-      .order("week_start", { ascending: false })
-      .limit(52);
-
-    if (error) throw error;
+    const data = await window.SamaGateway.call("get_weekly_reports");
 
     currentWeeklyReports = data || [];
 
@@ -450,13 +443,7 @@ async function getDailyReports() {
       return [];
     }
 
-    const { data, error } = await client
-      .from("weekly_report_recipients")
-      .select("id,recipient_email,label,is_active")
-      .eq("business_id", businessId)
-      .order("created_at", { ascending: true });
-
-    if (error) throw error;
+    const data = await window.SamaGateway.call("get_weekly_recipients");
 
     currentWeeklyRecipients = data || [];
 
@@ -479,21 +466,10 @@ async function getDailyReports() {
       throw new Error("Adresse email invalide.");
     }
 
-    const { data: userData } = await client.auth.getUser();
-
-    const { error } = await client
-      .from("weekly_report_recipients")
-      .upsert({
-        business_id: businessId,
-        recipient_email: normalizedEmail,
-        label: String(label || "").trim() || null,
-        is_active: true,
-        created_by: userData?.user?.id || null
-      }, {
-        onConflict: "business_id,recipient_email"
-      });
-
-    if (error) throw error;
+    await window.SamaGateway.call("add_weekly_recipient", {
+      recipient_email: normalizedEmail,
+      label: String(label || "").trim()
+    });
 
     await loadWeeklyRecipients();
     renderWeeklySection();
@@ -513,13 +489,9 @@ async function getDailyReports() {
       throw new Error("Destinataire introuvable.");
     }
 
-    const { error } = await client
-      .from("weekly_report_recipients")
-      .delete()
-      .eq("id", recipientId)
-      .eq("business_id", businessId);
-
-    if (error) throw error;
+    await window.SamaGateway.call("remove_weekly_recipient", {
+      recipient_id: recipientId
+    });
 
     await loadWeeklyRecipients();
     renderWeeklySection();
@@ -1210,13 +1182,9 @@ async function closeRegister(registerId, countedAmount) {
       throw new Error("Rapport ou entreprise introuvable.");
     }
 
-    const { data: settings, error: settingsError } = await client
-      .from("report_delivery_settings")
-      .select("channel,recipient_email,enabled")
-      .eq("business_id", businessId)
-      .maybeSingle();
-
-    if (settingsError) throw settingsError;
+    const settings = await window.SamaGateway.call(
+      "get_report_settings"
+    );
 
     if (!settings || !settings.enabled) {
       return {
