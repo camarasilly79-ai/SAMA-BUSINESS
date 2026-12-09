@@ -10,11 +10,11 @@
 
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.ico">
-  <link rel="stylesheet" href="styles.css?v=20261209audit1">
+  <link rel="stylesheet" href="styles.css?v=20261209audit2">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="features.js?v=20261209audit1" defer></script>
-<script src="app.js?v=20261209audit1" defer></script>
+  <script src="features.js?v=20261209audit2" defer></script>
+<script src="app.js?v=20261209audit2" defer></script>
 
 <script>
 (function () {
@@ -561,10 +561,14 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <option value="email">E-mail</option>
                   <option value="whatsapp">WhatsApp</option>
                 </select>
-                <label for="reportPhone">Numéro WhatsApp du responsable</label>
-                <input id="reportPhone" type="tel" placeholder="+221...">
-                <label for="reportEmail">Adresse e-mail du responsable</label>
-                <input id="reportEmail" type="email" placeholder="responsable@exemple.com">
+                <div id="reportPhoneGroup">
+                  <label for="reportPhone">Numéro WhatsApp du responsable</label>
+                  <input id="reportPhone" type="tel" placeholder="+221...">
+                </div>
+                <div id="reportEmailGroup">
+                  <label for="reportEmail">Adresse e-mail du responsable</label>
+                  <input id="reportEmail" type="email" placeholder="responsable@exemple.com">
+                </div>
                 <label class="checkbox-label" for="reportAutoEnabled">
                   <input id="reportAutoEnabled" type="checkbox">
                   Activer la transmission automatique
