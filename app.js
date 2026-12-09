@@ -2689,9 +2689,9 @@ async function addExpense(event) {
 
 function canCurrentProfileViewReports() {
   const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
-  // Le serveur réserve les rapports au propriétaire, manager et consultation.
-  // Le caissier ne reçoit pas les données financières détaillées.
-  return ["owner", "manager", "viewer"].includes(role);
+  // Le caissier peut consulter les rapports journaliers en lecture seule.
+  // Les rapports hebdomadaires et paramètres restent protégés.
+  return ["owner", "manager", "viewer", "cashier"].includes(role);
 }
 
 function updateReportsNavigation() {
