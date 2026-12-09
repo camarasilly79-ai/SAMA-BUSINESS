@@ -1,0 +1,72 @@
+# Fonctionnement hors connexion — état et plan d'implémentation
+
+## Objectif
+
+Conserver les opérations locales sans les envoyer sous la session d'un autre commerce, reprendre les synchronisations après une coupure et éviter les doublons financiers.
+
+## Changements de cette étape
+
+- Les opérations ajoutées à `sync_queue` portent désormais le `business_id` actif.
+- Une opération ancienne sans `business_id` n'est jamais envoyée : elle bloque la file pour éviter de l'exécuter dans un commerce incorrect.
+- Une opération d'un autre commerce est laissée en attente pendant que le commerce courant est synchronisé.
+- Les tentatives produits gardent leur identifiant stable (`product_id`) ; create/update/deactivate sont des opérations répétables avec cet identifiant.
+- La file conserve `attempts`, `lastError`, `lastAttemptAt`, `nextAttemptAt` et `status`.
+- Les erreurs réseau et serveur déclenchent un délai progressif (5 secondes, puis exponentiel, plafonné à 15 minutes).
+- Les erreurs HTTP 4xx non temporaires bloquent l'opération et arrêtent la file afin de préserver l'ordre.
+- Les opérations en attente protègent leurs enregistrements locaux pendant la fusion avec le cloud.
+- Les lectures de produits, ventes et dépenses masquent les enregistrements explicitement rattachés à un autre commerce.
+- Au retour du réseau, l'application traite la file puis recharge produits, ventes et dépenses.
+
+## Limites actuelles — à ne pas masquer
+
+### Ventes hors connexion
+
+Elles ne sont pas encore activées. Le Gateway actuel appelle `app_private.gateway_create_sale`, qui génère lui-même un nouvel UUID à chaque appel. Si le serveur enregistre une vente mais que la réponse réseau se perd, le client ne peut pas rejouer la même opération de façon sûre : un nouvel appel peut créer une deuxième vente et décrémenter le stock une deuxième fois.
+
+L'application affiche donc un avertissement et n'enregistre pas de vente lorsqu'elle détecte l'absence de réseau.
+
+### Dépenses hors connexion
+
+Même problème : `app_private.gateway_create_expense` génère son propre UUID et n'accepte pas de clé d'idempotence fournie par le client. L'enregistrement hors connexion est donc bloqué pour le moment.
+
+### Anciennes données locales
+
+Les enregistrements locaux historiques sans `business_id` restent visibles pour préserver les données existantes. Leur attribution à un commerce n'est pas déductible avec certitude. Une migration locale dédiée devra demander/établir leur rattachement avant toute utilisation multi-commerce stricte.
+
+## Prérequis avant d'activer les ventes et dépenses hors connexion
+
+Créer et tester une migration SQL versionnée qui ajoute deux opérations serveur idempotentes, appelées depuis le Gateway :
+
+1. `gateway_create_sale_idempotent(p_token_hash, p_sale_id, p_product_id, p_quantity, p_payment_method, p_occurred_at)`
+   - Vérifier session active, commerce, rôle et employé actif.
+   - Insérer la vente avec le `sale_id` fourni par le téléphone.
+   - Décrémenter le stock, insérer la ligne de vente et le mouvement de stock dans une seule transaction.
+   - Si le même `sale_id` revient, vérifier qu'il correspond exactement à la même opération et retourner l'identifiant sans redécrémenter le stock.
+   - Refuser toute réutilisation de l'identifiant avec un contenu différent.
+
+2. `gateway_create_expense_idempotent(p_token_hash, p_expense_id, p_name, p_amount, p_category, p_payment_method, p_occurred_at)`
+   - Vérifier session active, commerce et rôle autorisé.
+   - Insérer avec l'identifiant fourni par le téléphone.
+   - En cas de répétition identique, retourner le même identifiant sans créer une deuxième dépense.
+   - Refuser une réutilisation de l'identifiant avec un contenu différent.
+
+Les fonctions doivent rester dans le schéma privé ou être exposées uniquement par des wrappers strictement contrôlés. Aucun changement de privilège global ou de RLS permissif.
+
+## Tests obligatoires avant déploiement
+
+- Créer, modifier et désactiver un produit hors ligne, puis se reconnecter : chaque opération doit être appliquée une seule fois.
+- Couper le réseau pendant une requête et vérifier que la file conserve l'opération.
+- Répéter la requête après une réponse perdue : aucune duplication.
+- Vérifier le comportement après fermeture/réouverture de Safari et redémarrage du téléphone.
+- Tester deux commerces sur le même appareil : aucune opération ne doit être envoyée avec la session de l'autre commerce.
+- Tester les rôles owner, manager, cashier et viewer.
+- Tester stock insuffisant, produit désactivé, session expirée/révoquée et erreurs HTTP 4xx.
+- Vérifier que les données locales historiques ne sont ni supprimées ni mélangées.
+
+## État des changements
+
+- Code frontend : branche GitHub uniquement.
+- Migration SQL : non créée (Supabase CLI absent de l'environnement de travail).
+- Déploiement Supabase : aucun.
+- Données de production : aucune modification.
+- Tests d'intégration/réseau réels : non exécutés.
