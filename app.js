@@ -2585,6 +2585,10 @@ function setupCashAndReports() {
           await supabaseClient.functions.invoke(
             "send-cash-report",
             {
+              headers: {
+                "x-sama-session":
+                  window.SamaStaffSession?.getSessionToken?.() || ""
+              },
               body: {
                 report_id: reportId
               }
