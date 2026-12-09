@@ -3579,6 +3579,13 @@ function setupCashAndReports() {
   $("openCashForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
+    const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+    if (!["owner", "manager", "cashier"].includes(role)) {
+      const message = $("cashMessage");
+      if (message) message.textContent = "Le consultant ne peut pas ouvrir la caisse.";
+      return;
+    }
+
     const button = event.submitter;
     const message = $("cashMessage");
 
@@ -3615,6 +3622,13 @@ function setupCashAndReports() {
 
   $("closeCashForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+
+    const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+    if (!["owner", "manager", "cashier"].includes(role)) {
+      const message = $("cashMessage");
+      if (message) message.textContent = "Le consultant ne peut pas clôturer la caisse.";
+      return;
+    }
 
     const button = event.submitter;
     const message = $("cashMessage");
