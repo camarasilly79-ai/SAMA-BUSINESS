@@ -1,0 +1,26 @@
+name: Validate SAMA BUSINESS
+
+on:
+  push:
+    branches:
+      - audit/securite-permissions-pin
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check features.js
+      - name: Test offline sync error classification
+        run: node --test tests/offline-sync-status.test.cjs
