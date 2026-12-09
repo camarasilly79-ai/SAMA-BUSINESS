@@ -284,6 +284,25 @@
             <div id="recent"></div>
           </article>
         </div>
+
+        <article id="legacyRecoveryPanel" class="panel hidden" aria-live="polite">
+          <h2>Récupération des anciennes données</h2>
+          <p id="legacyRecoverySummary" class="muted">
+            Vérification des données locales en cours…
+          </p>
+          <p id="legacyRecoveryWarning" class="message">
+            Les données sans commerce associé restent masquées pour éviter tout mélange entre commerces.
+          </p>
+          <div class="form-actions">
+            <button id="legacyRecoveryBackup" type="button" class="secondary">
+              Télécharger une sauvegarde
+            </button>
+            <button id="legacyRecoveryApply" type="button" disabled>
+              Rattacher au commerce actuel
+            </button>
+          </div>
+          <p id="legacyRecoveryMessage" class="message" aria-live="polite"></p>
+        </article>
       </section>
 
       <!-- VENTES -->
