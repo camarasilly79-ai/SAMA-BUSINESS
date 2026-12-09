@@ -1170,23 +1170,10 @@ async function closeRegister(registerId, countedAmount) {
       throw new Error("Rapport ou entreprise introuvable.");
     }
 
-    const settings = await window.SamaGateway.call(
-      "get_report_settings"
-    );
-
-    if (!settings || !settings.enabled) {
-      return {
-        skipped: true,
-        message: "La transmission automatique est désactivée."
-      };
-    }
-
-    if (settings.channel !== "email" || !settings.recipient_email) {
-      return {
-        skipped: true,
-        message: "La transmission par email n'est pas configurée."
-      };
-    }
+    // La passerelle protège la lecture des paramètres au propriétaire.
+    // L'Edge Function vérifie elle-même la configuration côté serveur,
+    // ce qui permet au profil ayant clôturé la caisse de déclencher l'envoi
+    // sans exposer les paramètres de transmission au caissier/gestionnaire.
 
     const { data, error } = await client.functions.invoke(
       "send-cash-report",
