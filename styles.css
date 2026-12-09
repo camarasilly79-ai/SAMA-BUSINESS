@@ -1392,3 +1392,71 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* NAVIGATION ET PROFILS — FINITION PROFESSIONNELLE */
+.main-navigation {
+  gap: 7px;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  border-bottom-color: #d7e2da;
+  box-shadow: 0 4px 14px rgba(18,60,50,.045);
+}
+.main-navigation button {
+  position: relative;
+  min-height: 40px;
+  padding: 9px 15px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: color .18s ease, background .18s ease, border-color .18s ease;
+}
+.main-navigation button:not(.active):hover {
+  border-color: #dce9e0;
+  background: #f4f8f5;
+}
+.main-navigation button.active {
+  background: var(--green);
+  color: #fff;
+  box-shadow: 0 3px 9px rgba(18,60,50,.14);
+}
+.main-navigation button:focus-visible,
+.active-profile-button:focus-visible {
+  outline: 3px solid rgba(29,118,93,.35);
+  outline-offset: 2px;
+}
+.active-profile-button {
+  min-height: 41px;
+  padding-right: 11px;
+  border-color: rgba(255,255,255,.32);
+  border-radius: 10px;
+}
+.active-profile-avatar {
+  background: #e5f0e9;
+  font-weight: 850;
+}
+.active-profile-panel {
+  border-color: #d7e3da;
+  box-shadow: 0 14px 32px rgba(10,35,27,.16);
+}
+.profile-choice {
+  min-height: 88px;
+  border-radius: 13px;
+}
+.profile-choice:focus-visible {
+  outline: 3px solid rgba(29,118,93,.28);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .main-navigation {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .main-navigation button {
+    min-height: 39px;
+    padding: 9px 13px;
+    border-radius: 9px;
+  }
+  .active-profile-button {
+    max-width: 155px;
+  }
+}
