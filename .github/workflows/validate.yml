@@ -25,5 +25,5 @@ jobs:
         run: |
           node --check app.js
           node --check features.js
-      - name: Test offline sync error classification
+      - name: Test offline sync and legacy recovery safeguards
         run: node --test tests/offline-sync-status.test.cjs
