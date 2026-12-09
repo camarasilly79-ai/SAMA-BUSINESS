@@ -1467,8 +1467,13 @@ async function render() {
   const sales = await all("sales");
   const expenses = await all("expenses");
 
-  const todaySales = dayRecords(sales);
-  const todayExpenses = dayRecords(expenses);
+  // Les opérations définitivement rejetées restent dans l'historique local
+  // pour audit, mais ne doivent entrer dans aucun total comptable.
+  const acceptedSales = sales.filter((sale) => sale.sync_status !== "rejected");
+  const acceptedExpenses = expenses.filter((expense) => expense.sync_status !== "rejected");
+
+  const todaySales = dayRecords(acceptedSales);
+  const todayExpenses = dayRecords(acceptedExpenses);
 
   const revenue = todaySales.reduce(
     (sum, sale) => sum + Number(sale.total || 0),
@@ -1512,10 +1517,10 @@ async function render() {
   }
 
   renderProducts(products);
-  renderSales(sales);
-  renderExpenses(expenses);
+  renderSales(acceptedSales);
+  renderExpenses(acceptedExpenses);
   renderAlerts(products);
-  renderRecent(sales, expenses);
+  renderRecent(acceptedSales, acceptedExpenses);
 
   const select = $("saleProduct");
 
