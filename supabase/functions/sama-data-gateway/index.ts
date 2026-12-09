@@ -13,7 +13,9 @@ const allowedActions = new Set([
   "get_products", "get_categories", "get_sales", "get_expenses",
   "get_cash_registers", "get_daily_reports", "create_sale", "create_expense",
   "open_register", "close_register", "get_report_settings", "save_report_settings",
-  "create_product", "update_product", "deactivate_product"
+  "create_product", "update_product", "deactivate_product",
+  "get_weekly_reports", "get_weekly_recipients",
+  "add_weekly_recipient", "remove_weekly_recipient"
 ]);
 
 Deno.serve(async (req: Request) => {
@@ -71,7 +73,8 @@ Deno.serve(async (req: Request) => {
       "get_sales",
       "get_expenses",
       "get_cash_registers",
-      "get_daily_reports"
+      "get_daily_reports",
+      "get_weekly_reports"
     ]);
 
     const cashierActions = new Set([
@@ -86,7 +89,10 @@ Deno.serve(async (req: Request) => {
 
     const ownerOnlyActions = new Set([
       "get_report_settings",
-      "save_report_settings"
+      "save_report_settings",
+      "get_weekly_recipients",
+      "add_weekly_recipient",
+      "remove_weekly_recipient"
     ]);
 
     const managerDeniedActions = ownerOnlyActions;
@@ -287,6 +293,49 @@ Deno.serve(async (req: Request) => {
         .select("id,is_active").maybeSingle();
       if (error) throw error;
       if (!data) return json({ error: "Produit introuvable dans ce commerce." }, 404);
+      result = data;
+    } else if (action === "get_weekly_reports") {
+      const { data, error } = await admin.from("weekly_reports")
+        .select("id,business_id,week_start,week_end,status,snapshot,generated_at,generated_by,email_status,email_error,email_sent_at,created_at,updated_at")
+        .eq("business_id", businessId)
+        .order("week_start", { ascending: false })
+        .limit(52);
+      if (error) throw error;
+      result = data || [];
+    } else if (action === "get_weekly_recipients") {
+      const { data, error } = await admin.from("weekly_report_recipients")
+        .select("id,recipient_email,label,is_active,created_at")
+        .eq("business_id", businessId)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      result = data || [];
+    } else if (action === "add_weekly_recipient") {
+      const email = typeof body.recipient_email === "string"
+        ? body.recipient_email.trim().toLowerCase() : "";
+      const label = typeof body.label === "string" ? body.label.trim() : "";
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || label.length > 80) {
+        return json({ error: "Adresse email ou nom du destinataire invalide." }, 400);
+      }
+      const { data, error } = await admin.from("weekly_report_recipients").upsert({
+        business_id: businessId,
+        recipient_email: email,
+        label: label || null,
+        is_active: true,
+        created_by: session.owner_user_id
+      }, { onConflict: "business_id,recipient_email" })
+        .select("id,recipient_email,label,is_active,created_at").single();
+      if (error) throw error;
+      result = data;
+    } else if (action === "remove_weekly_recipient") {
+      const recipientId = typeof body.recipient_id === "string" ? body.recipient_id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recipientId)) {
+        return json({ error: "Identifiant du destinataire invalide." }, 400);
+      }
+      const { data, error } = await admin.from("weekly_report_recipients")
+        .delete().eq("id", recipientId).eq("business_id", businessId)
+        .select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return json({ error: "Destinataire introuvable." }, 404);
       result = data;
     } else if (action === "get_products") {
       const { data, error } = await admin.from("products")
