@@ -1222,7 +1222,8 @@ async function closeRegister(registerId, countedAmount) {
       emailLabel = "Envoi en cours";
     }
 
-    const retryButton = emailStatus === "failed"
+    const cashierReadOnly = window.SamaStaffSession?.getActiveProfile?.()?.role === "cashier";
+    const retryButton = !cashierReadOnly && emailStatus === "failed"
       ? `
         <button
           type="button"
@@ -1387,6 +1388,8 @@ async function closeRegister(registerId, countedAmount) {
       weeklySection.remove();
     }
 
+    const cashierReadOnly = window.SamaStaffSession?.getActiveProfile?.()?.role === "cashier";
+
     if (!currentReports.length) {
       target.innerHTML = `
         <div class="record">
@@ -1394,7 +1397,7 @@ async function closeRegister(registerId, countedAmount) {
         </div>
       `;
 
-      renderWeeklySection();
+      if (!cashierReadOnly) renderWeeklySection();
       return;
     }
 
@@ -1458,6 +1461,7 @@ async function closeRegister(registerId, countedAmount) {
               ${detailsOpen ? "Masquer les détails" : "Voir le rapport"}
             </button>
 
+${cashierReadOnly ? "" : `
             <button
               type="button"
               class="button secondary"
@@ -1474,7 +1478,7 @@ async function closeRegister(registerId, countedAmount) {
               >
                 Renvoyer email
               </button>
-            ` : ""}
+            ` : ""}`}
 
           </div>
 
@@ -1484,37 +1488,29 @@ async function closeRegister(registerId, countedAmount) {
       `;
     }).join("");
 
-    renderWeeklySection();
+    const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+    if (role !== "cashier") renderWeeklySection();
   }
 
  async function loadReports() {
-  // Garde-fou côté interface : les permissions restent aussi contrôlées
-  // par le Gateway. Ne jamais appeler les actions réservées au caissier.
+  // Le caissier consulte les rapports journaliers, sans gestion ni renvoi.
   const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
-  if (role === "cashier") {
-    currentReports = [];
-    currentWeeklyReports = [];
-    renderReports([]);
-    return [];
-  }
+  const cashierReadOnly = role === "cashier";
 
   try {
     const reports = await getDailyReports();
 
-    await checkBusinessOwner();
-
-    const tasks = [
-      getWeeklyReports()
-    ];
-
-    if (isBusinessOwner) {
-      tasks.push(loadWeeklyRecipients());
+    if (!cashierReadOnly) {
+      await checkBusinessOwner();
+      const tasks = [getWeeklyReports()];
+      if (isBusinessOwner) tasks.push(loadWeeklyRecipients());
+      await Promise.all(tasks);
+    } else {
+      currentWeeklyReports = [];
+      currentWeeklyRecipients = [];
     }
 
-    await Promise.all(tasks);
-
     currentReports = reports || [];
-
     renderReports(currentReports);
 
     return currentReports;
