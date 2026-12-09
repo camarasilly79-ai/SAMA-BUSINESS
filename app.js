@@ -1122,15 +1122,21 @@ async function loadStaffSettings() {
     const response = await window.SamaStaff.listStaff();
     const profiles = Array.isArray(response) ? response :
       response?.staff || response?.data?.staff || [];
-    const active = profiles.filter(item =>
-      item.is_active !== false && ["manager", "cashier", "viewer"].includes(item.role)
+    const validProfiles = profiles.filter(item =>
+      ["manager", "cashier", "viewer"].includes(item.role)
     );
     const labels = {manager:"Manager", cashier:"Caissier", viewer:"Consultation"};
-    list.innerHTML = active.length ? active.map(item =>
+    list.innerHTML = validProfiles.length ? validProfiles.map(item =>
       '<div class="settings-staff-row" data-staff-row="' + escapeSettingsText(item.id) + '">' +
-      '<div><strong>' + escapeSettingsText(item.full_name || "Sans nom") +
-      '</strong><small>' + labels[item.role] + '</small></div>' +
-      '<span class="staff-status">Actif</span>' +
+      '<label>Nom complet<input type="text" maxlength="100" data-staff-name value="' + escapeSettingsText(item.full_name || "") + '"></label>' +
+      '<label>Rôle<select data-staff-role>' +
+      '<option value="manager"' + (item.role === "manager" ? " selected" : "") + '>Manager</option>' +
+      '<option value="cashier"' + (item.role === "cashier" ? " selected" : "") + '>Caissier</option>' +
+      '<option value="viewer"' + (item.role === "viewer" ? " selected" : "") + '>Consultation</option>' +
+      '</select></label>' +
+      '<span class="staff-status">' + (item.is_active === false ? "Désactivé" : "Actif") + '</span>' +
+      '<button type="button" class="secondary-button" data-staff-update>Enregistrer les modifications</button>' +
+      '<button type="button" class="secondary-button" data-staff-toggle>' + (item.is_active === false ? "Réactiver" : "Désactiver") + '</button>' +
       '<div class="settings-staff-pin"><input type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" data-staff-pin-input placeholder="Nouveau PIN">' +
       '<button type="button" class="secondary-button" data-staff-pin-save>Enregistrer PIN</button></div></div>'
     ).join("") : '<p class="muted">Aucun collaborateur enregistré pour le moment.</p>';
@@ -1150,16 +1156,53 @@ function setupTeamSettings() {
   updateStaffPinVisibility();
 
   $("staffSettingsList")?.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-staff-pin-save]");
-    if (!button) return;
-    const row = button.closest("[data-staff-row]");
-    const staffId = row?.dataset.staffRow;
-    const pin = row?.querySelector("[data-staff-pin-input]")?.value || "";
-    if (!staffId || !/^\\d{4}$/.test(pin)) {
+    const row = event.target.closest("[data-staff-row]");
+    if (!row) return;
+    const staffId = row.dataset.staffRow;
+    const updateButton = event.target.closest("[data-staff-update]");
+    const toggleButton = event.target.closest("[data-staff-toggle]");
+
+    if (updateButton || toggleButton) {
+      const profile = window.SamaStaffSession?.getActiveProfile?.();
+      if (!profile || profile.role !== "owner") {
+        setMessage("staffSettingsMessage", "Seul le propriétaire peut modifier les profils.", true);
+        return;
+      }
+      const changes = {};
+      if (updateButton) {
+        const full_name = row.querySelector("[data-staff-name]")?.value.trim();
+        const role = row.querySelector("[data-staff-role]")?.value;
+        if (!full_name || !["manager", "cashier", "viewer"].includes(role)) {
+          setMessage("staffSettingsMessage", "Vérifie le nom et le rôle du collaborateur.", true);
+          return;
+        }
+        changes.full_name = full_name;
+        changes.role = role;
+      } else {
+        changes.is_active = row.querySelector(".staff-status")?.textContent.trim() === "Désactivé";
+      }
+      const actionButton = updateButton || toggleButton;
+      actionButton.disabled = true;
+      try {
+        await window.SamaStaff.updateStaff(staffId, changes);
+        setMessage("staffSettingsMessage", updateButton ? "Profil modifié avec succès." : (changes.is_active ? "Collaborateur réactivé." : "Collaborateur désactivé."));
+        await loadStaffSettings();
+      } catch (error) {
+        setMessage("staffSettingsMessage", error.message || "Modification du profil impossible.", true);
+      } finally {
+        actionButton.disabled = false;
+      }
+      return;
+    }
+
+    const pinButton = event.target.closest("[data-staff-pin-save]");
+    if (!pinButton) return;
+    const pin = row.querySelector("[data-staff-pin-input]")?.value || "";
+    if (!/^\\d{4}$/.test(pin)) {
       setMessage("staffSettingsMessage", "Entre un nouveau PIN de 4 chiffres.", true);
       return;
     }
-    button.disabled = true;
+    pinButton.disabled = true;
     try {
       await window.SamaStaff.changeStaffPin(staffId, pin);
       row.querySelector("[data-staff-pin-input]").value = "";
@@ -1167,7 +1210,7 @@ function setupTeamSettings() {
     } catch (error) {
       setMessage("staffSettingsMessage", error.message || "Modification du PIN impossible.", true);
     } finally {
-      button.disabled = false;
+      pinButton.disabled = false;
     }
   });
 
