@@ -70,3 +70,22 @@ Les fonctions doivent rester dans le schéma privé ou être exposées uniquemen
 - Déploiement Supabase : aucun.
 - Données de production : aucune modification.
 - Tests d'intégration/réseau réels : non exécutés.
+
+
+## Mise à jour — ventes et dépenses idempotentes (branche audit)
+
+Le code de l'application et le Gateway de la branche utilisent maintenant deux nouvelles actions :
+- `create_sale_idempotent` → `gateway_create_sale_idempotent`
+- `create_expense_idempotent` → `gateway_create_expense_idempotent`
+
+Chaque vente/dépense reçoit son UUID et son horodatage avant d'être mise en file. Pour une vente, la mise à jour du stock local, l'enregistrement local et l'ajout à `sync_queue` se font dans une seule transaction IndexedDB. Les dépenses suivent la même logique transactionnelle. La synchronisation réutilise exactement le même identifiant et le même payload à chaque tentative. Une répétition identique doit renvoyer l'enregistrement existant; une réutilisation du même UUID avec un contenu différent est refusée.
+
+Le script SQL de travail est actuellement dans `supabase/sql/idempotent_financial_operations.sql`. Il n'est volontairement pas présenté comme une migration exécutable : le binaire Supabase CLI n'est pas installé dans l'environnement et la tentative via npx a expiré. La convention du projet exige de générer le nom du fichier de migration avec `supabase migration new`; aucun nom de migration n'a donc été inventé.
+
+**État et limites**
+- Les changements app.js, Gateway et le script SQL sont uniquement sur `audit/securite-permissions-pin`.
+- Les nouvelles fonctions SQL n'ont pas été créées dans Supabase; le Gateway n'a pas été déployé.
+- Ne pas fusionner ni déployer l'application avant d'avoir converti le SQL en migration, appliqué cette migration sur une base de test, puis déployé le Gateway correspondant.
+- Les ventes et dépenses hors connexion sont mises en attente localement, mais ne sont pas encore opérationnelles de bout en bout tant que les deux RPC idempotentes ne sont pas installées.
+- Une opération refusée par le serveur pour une raison permanente (profil révoqué, stock insuffisant, payload incohérent) reste bloquée pour éviter des écritures financières automatiques incorrectes. Une erreur 401 reste réessayable après reconnexion.
+- Les anciennes entrées de file sans `business_id` restent bloquées pour éviter leur envoi dans le mauvais commerce.
