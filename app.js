@@ -1518,7 +1518,7 @@ async function downloadLegacyLocalBackup() {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
   legacyRecoveryBackupReadyForBusiness = currentBusinessId;
   if ($("legacyRecoveryMessage")) {
@@ -1562,9 +1562,15 @@ async function recoverLegacyLocalData() {
 
     const applyUpdates = () => {
       const ids = {
-        product: new Set((snapshot.products || []).map((record) => record.id)),
-        sale: new Set((snapshot.sales || []).map((record) => record.id)),
-        expense: new Set((snapshot.expenses || []).map((record) => record.id))
+        product: new Set((snapshot.products || [])
+          .filter((record) => !record.business_id || record.business_id === currentBusinessId)
+          .map((record) => record.id)),
+        sale: new Set((snapshot.sales || [])
+          .filter((record) => !record.business_id || record.business_id === currentBusinessId)
+          .map((record) => record.id)),
+        expense: new Set((snapshot.expenses || [])
+          .filter((record) => !record.business_id || record.business_id === currentBusinessId)
+          .map((record) => record.id))
       };
 
       ["products", "sales", "expenses"].forEach((storeName) => {
