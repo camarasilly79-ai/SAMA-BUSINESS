@@ -100,22 +100,34 @@ Deno.serve(async (req: Request) => {
     const tokenHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
     const { data: staffSession, error: staffSessionError } = await admin
       .from("business_staff_sessions")
-      .select("id,business_id,owner_user_id,role,expires_at,revoked_at")
+      .select("id,business_id,staff_id,owner_user_id,role,expires_at,revoked_at")
       .eq("token_hash", tokenHash).maybeSingle();
 
     if (staffSessionError || !staffSession || staffSession.revoked_at ||
         new Date(staffSession.expires_at).getTime() <= Date.now()) {
       return json({ error: "Session métier invalide, expirée ou révoquée." }, 401);
     }
-    if (staffSession.role !== "owner" || staffSession.owner_user_id !== userData.user.id) {
-      return json({ error: "Seul le profil propriétaire actif peut envoyer ce rapport." }, 403);
+    if (staffSession.owner_user_id !== userData.user.id) {
+      return json({ error: "La session métier ne correspond pas à l'utilisateur connecté." }, 403);
     }
-    const { data: activeOwner, error: activeOwnerError } = await admin
-      .from("business_members").select("user_id")
-      .eq("business_id", staffSession.business_id)
-      .eq("user_id", userData.user.id).eq("role", "owner").maybeSingle();
-    if (activeOwnerError || !activeOwner) {
-      return json({ error: "Accès propriétaire révoqué." }, 403);
+
+    if (staffSession.role === "owner") {
+      const { data: activeOwner, error: activeOwnerError } = await admin
+        .from("business_members").select("user_id")
+        .eq("business_id", staffSession.business_id)
+        .eq("user_id", userData.user.id).eq("role", "owner").maybeSingle();
+      if (activeOwnerError || !activeOwner) {
+        return json({ error: "Accès propriétaire révoqué." }, 403);
+      }
+    } else if (staffSession.role === "manager" || staffSession.role === "cashier") {
+      const { data: staff, error: staffError } = await admin.from("business_staff")
+        .select("id,role,is_active").eq("id", staffSession.staff_id)
+        .eq("business_id", staffSession.business_id).maybeSingle();
+      if (staffError || !staff || !staff.is_active || staff.role !== staffSession.role) {
+        return json({ error: "Profil employé désactivé ou modifié." }, 403);
+      }
+    } else {
+      return json({ error: "Ce profil ne peut pas transmettre le rapport de caisse." }, 403);
     }
     await admin.from("business_staff_sessions")
       .update({ last_seen_at: new Date().toISOString() }).eq("id", staffSession.id);
@@ -131,16 +143,17 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Ce rapport n'appartient pas au commerce de la session active." }, 403);
     }
 
-    const { data: membership, error: memberError } = await admin
-      .from("business_members").select("role")
-      .eq("business_id", report.business_id)
-      .eq("user_id", userData.user.id).maybeSingle();
-    if (memberError) {
-      console.error("MEMBERSHIP_READ_ERROR", memberError);
-      throw new Error("Vérification des droits du propriétaire impossible.");
+    const { data: register, error: registerError } = await admin
+      .from("cash_registers").select("id,status,closed_by,closed_by_staff_id")
+      .eq("id", report.register_id).eq("business_id", report.business_id).maybeSingle();
+    if (registerError || !register || register.status !== "closed") {
+      return json({ error: "La caisse liée à ce rapport n'est pas clôturée ou est introuvable." }, 409);
     }
-    if (!membership || membership.role !== "owner") {
-      return json({ error: "Seul le propriétaire peut envoyer ou renvoyer ce rapport." }, 403);
+    const isCurrentCloser = staffSession.role === "owner"
+      ? register.closed_by === userData.user.id && !register.closed_by_staff_id
+      : register.closed_by_staff_id === staffSession.staff_id;
+    if (!isCurrentCloser) {
+      return json({ error: "Seul le profil qui a clôturé cette caisse peut transmettre son rapport." }, 403);
     }
 
     if (report.email_status === "sent") {
