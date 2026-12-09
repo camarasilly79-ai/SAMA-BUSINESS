@@ -130,7 +130,7 @@ begin
   v_total := (v_product.sale_price * p_quantity)::bigint;
   v_sale_number := 'S-' ||
     pg_catalog.to_char(p_occurred_at at time zone 'Africa/Dakar','YYYYMMDD') ||
-    '-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(p_sale_id::text,'-',''),1,8));
+    '-' || pg_catalog.upper(pg_catalog.replace(p_sale_id::text,'-',''));
 
   update public.products
   set stock_quantity = stock_quantity - p_quantity,
