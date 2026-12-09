@@ -1341,6 +1341,284 @@ async function ensureOwnerSession() {
    DÉMARRAGE DE L'APPLICATION
    ============================================================ */
 
+/* ============================================================
+   RÉCUPÉRATION CONTRÔLÉE DES ANCIENNES DONNÉES LOCALES
+   - propriétaire uniquement
+   - sauvegarde JSON obligatoire avant rattachement
+   - aucune donnée déjà attribuée à un autre commerce n'est modifiée
+   - les opérations orphelines sans enregistrement local associé
+     restent non attribuées et ne seront jamais synchronisées
+   ============================================================ */
+
+let legacyRecoveryBackupReadyForBusiness = null;
+
+function isActiveBusinessOwner() {
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  return Boolean(profile && profile.role === "owner" && currentBusinessId);
+}
+
+function readLegacyRecoverySnapshot() {
+  return new Promise((resolve, reject) => {
+    if (!db) {
+      reject(new Error("La base locale n'est pas ouverte."));
+      return;
+    }
+
+    const stores = ["products", "sales", "expenses", "sync_queue"];
+    const tx = db.transaction(stores, "readonly");
+    const snapshot = {};
+
+    stores.forEach((storeName) => {
+      const request = tx.objectStore(storeName).getAll();
+      request.onsuccess = () => {
+        snapshot[storeName] = request.result || [];
+      };
+      request.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+      };
+    });
+
+    tx.oncomplete = () => resolve(snapshot);
+    tx.onerror = () => reject(tx.error || new Error("Lecture locale impossible."));
+    tx.onabort = () => reject(tx.error || new Error("Lecture locale annulée."));
+  });
+}
+
+function summarizeLegacyLocalData(snapshot) {
+  const businessStores = ["products", "sales", "expenses"];
+  const summary = {
+    products: 0,
+    sales: 0,
+    expenses: 0,
+    queue: 0,
+    otherBusiness: 0,
+    unmatchedQueue: 0
+  };
+
+  const ids = {
+    product: new Set(),
+    sale: new Set(),
+    expense: new Set()
+  };
+
+  businessStores.forEach((storeName) => {
+    (snapshot[storeName] || []).forEach((record) => {
+      if (!record.business_id) {
+        summary[storeName] += 1;
+      } else if (record.business_id !== currentBusinessId) {
+        summary.otherBusiness += 1;
+      }
+
+      if (storeName === "products") ids.product.add(record.id);
+      if (storeName === "sales") ids.sale.add(record.id);
+      if (storeName === "expenses") ids.expense.add(record.id);
+    });
+  });
+
+  (snapshot.sync_queue || []).forEach((operation) => {
+    if (operation.business_id) return;
+
+    summary.queue += 1;
+    const payload = operation.payload || {};
+
+    const matchesLocalRecord =
+      (operation.entity === "product" && ids.product.has(payload.product_id)) ||
+      (operation.entity === "sale" && ids.sale.has(payload.sale_id)) ||
+      (operation.entity === "expense" && ids.expense.has(payload.expense_id));
+
+    if (!matchesLocalRecord) summary.unmatchedQueue += 1;
+  });
+
+  return summary;
+}
+
+async function refreshLegacyRecoveryPanel() {
+  const panel = $("legacyRecoveryPanel");
+  if (!panel) return;
+
+  if (!isActiveBusinessOwner()) {
+    panel.classList.add("hidden");
+    return;
+  }
+
+  try {
+    const snapshot = await readLegacyRecoverySnapshot();
+    const summary = summarizeLegacyLocalData(snapshot);
+    const orphanCount = summary.products + summary.sales + summary.expenses;
+    const queueCount = summary.queue;
+
+    if (orphanCount === 0 && queueCount === 0) {
+      panel.classList.add("hidden");
+      return;
+    }
+
+    panel.classList.remove("hidden");
+
+    const summaryNode = $("legacyRecoverySummary");
+    if (summaryNode) {
+      summaryNode.textContent =
+        "Données sans commerce : " +
+        summary.products + " produit(s), " +
+        summary.sales + " vente(s), " +
+        summary.expenses + " dépense(s). " +
+        summary.queue + " opération(s) hors connexion sans commerce.";
+    }
+
+    const warningNode = $("legacyRecoveryWarning");
+    if (warningNode) {
+      warningNode.textContent =
+        "Avant le rattachement, vérifie que toutes ces anciennes données appartiennent bien à " +
+        currentBusinessName +
+        ". Les " + summary.otherBusiness +
+        " enregistrement(s) déjà associés à un autre commerce ne seront pas touchés. " +
+        summary.unmatchedQueue +
+        " opération(s) sans enregistrement local correspondant resteront bloquées et non attribuées.";
+    }
+
+    const applyButton = $("legacyRecoveryApply");
+    if (applyButton) {
+      applyButton.disabled =
+        orphanCount === 0 ||
+        legacyRecoveryBackupReadyForBusiness !== currentBusinessId;
+    }
+  } catch (error) {
+    console.error("Inspection des anciennes données locales :", error);
+    panel.classList.remove("hidden");
+    if ($("legacyRecoverySummary")) {
+      $("legacyRecoverySummary").textContent =
+        "Impossible d'inspecter les anciennes données locales.";
+    }
+  }
+}
+
+async function downloadLegacyLocalBackup() {
+  if (!isActiveBusinessOwner()) {
+    throw new Error("Seul le propriétaire peut sauvegarder les anciennes données.");
+  }
+
+  const snapshot = await readLegacyRecoverySnapshot();
+  const backup = {
+    format: "sama-business-local-backup",
+    version: 1,
+    exported_at: new Date().toISOString(),
+    business_id_review_target: currentBusinessId,
+    business_name_review_target: currentBusinessName,
+    data: snapshot
+  };
+
+  const blob = new Blob(
+    [JSON.stringify(backup, null, 2)],
+    { type: "application/json" }
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "sama-business-sauvegarde-locale-" +
+    new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+
+  legacyRecoveryBackupReadyForBusiness = currentBusinessId;
+  if ($("legacyRecoveryMessage")) {
+    $("legacyRecoveryMessage").textContent =
+      "Sauvegarde préparée. Tu peux maintenant confirmer le rattachement.";
+  }
+  if ($("legacyRecoveryApply")) $("legacyRecoveryApply").disabled = false;
+}
+
+function operationMatchesLocalBusinessRecord(operation, ids) {
+  const payload = operation?.payload || {};
+  if (operation?.entity === "product") return ids.product.has(payload.product_id);
+  if (operation?.entity === "sale") return ids.sale.has(payload.sale_id);
+  if (operation?.entity === "expense") return ids.expense.has(payload.expense_id);
+  return false;
+}
+
+async function recoverLegacyLocalData() {
+  if (!isActiveBusinessOwner()) {
+    throw new Error("Seul le propriétaire peut récupérer ces données.");
+  }
+
+  if (legacyRecoveryBackupReadyForBusiness !== currentBusinessId) {
+    throw new Error("Télécharge d'abord une sauvegarde de sécurité.");
+  }
+
+  const confirmed = window.confirm(
+    "Confirmer le rattachement au commerce « " + currentBusinessName + " » ?\n\n" +
+    "Tu confirmes que TOUTES les anciennes données sans business_id affichées " +
+    "appartiennent à ce commerce. Les données déjà attribuées à un autre commerce " +
+    "ne seront pas modifiées.\n\nCette action ne supprime aucune donnée."
+  );
+
+  if (!confirmed) return;
+
+  await new Promise((resolve, reject) => {
+    const stores = ["products", "sales", "expenses", "sync_queue"];
+    const tx = db.transaction(stores, "readwrite");
+    const snapshot = {};
+    let loaded = 0;
+
+    const applyUpdates = () => {
+      const ids = {
+        product: new Set((snapshot.products || []).map((record) => record.id)),
+        sale: new Set((snapshot.sales || []).map((record) => record.id)),
+        expense: new Set((snapshot.expenses || []).map((record) => record.id))
+      };
+
+      ["products", "sales", "expenses"].forEach((storeName) => {
+        const store = tx.objectStore(storeName);
+        (snapshot[storeName] || []).forEach((record) => {
+          if (!record.business_id) {
+            store.put({ ...record, business_id: currentBusinessId });
+          }
+        });
+      });
+
+      const queueStore = tx.objectStore("sync_queue");
+      (snapshot.sync_queue || []).forEach((operation) => {
+        if (
+          !operation.business_id &&
+          operationMatchesLocalBusinessRecord(operation, ids)
+        ) {
+          queueStore.put({
+            ...operation,
+            business_id: currentBusinessId,
+            updatedAt: new Date().toISOString()
+          });
+        }
+      });
+    };
+
+    stores.forEach((storeName) => {
+      const request = tx.objectStore(storeName).getAll();
+      request.onsuccess = () => {
+        snapshot[storeName] = request.result || [];
+        loaded += 1;
+        if (loaded === stores.length) applyUpdates();
+      };
+      request.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+      };
+    });
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Récupération locale impossible."));
+    tx.onabort = () => reject(tx.error || new Error("Récupération locale annulée."));
+  });
+
+  legacyRecoveryBackupReadyForBusiness = null;
+
+  if ($("legacyRecoveryMessage")) {
+    $("legacyRecoveryMessage").textContent =
+      "Récupération terminée. Les données associées à un autre commerce n'ont pas été modifiées.";
+  }
+
+  await refreshLegacyRecoveryPanel();
+  await render();
+}
+
 async function startApplication() {
   try {
     if (!db) await openDB();
@@ -1358,6 +1636,7 @@ try {
 }
 
     showApp();
+    await refreshLegacyRecoveryPanel();
 
     if ($("businessLabel")) {
       $("businessLabel").textContent = currentBusinessName;
@@ -3424,6 +3703,30 @@ $("backToLoginFromProfiles")?.addEventListener("click", () => {
       "click",
       render
     );
+
+    $("legacyRecoveryBackup")?.addEventListener("click", async () => {
+      try {
+        await downloadLegacyLocalBackup();
+      } catch (error) {
+        if ($("legacyRecoveryMessage")) {
+          $("legacyRecoveryMessage").textContent = error.message;
+        }
+      }
+    });
+
+    $("legacyRecoveryApply")?.addEventListener("click", async () => {
+      const button = $("legacyRecoveryApply");
+      if (button) button.disabled = true;
+      try {
+        await recoverLegacyLocalData();
+      } catch (error) {
+        if ($("legacyRecoveryMessage")) {
+          $("legacyRecoveryMessage").textContent = error.message;
+        }
+      } finally {
+        await refreshLegacyRecoveryPanel();
+      }
+    });
 
     /*
      * Écoute des événements d'authentification.
