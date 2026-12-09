@@ -1090,3 +1090,59 @@ textarea:focus-visible {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+
+/* =========================================================
+   PARAMÈTRES — NAVIGATION ET PRÉSENTATION RESPONSIVE
+   ========================================================= */
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.settings-menu, .settings-content {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.settings-menu { padding: 8px; display: grid; gap: 4px; }
+.settings-menu-item {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 13px 12px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ink); text-align: left;
+  cursor: pointer;
+}
+.settings-menu-item:hover { background: var(--bg); }
+.settings-menu-item.active { background: var(--green-light); color: var(--green); }
+.settings-menu-item span:last-child { display: grid; gap: 3px; }
+.settings-menu-item small { color: var(--muted); font-size: .82rem; }
+.settings-menu-icon { font-size: 1.25rem; width: 28px; text-align: center; }
+.settings-content { padding: clamp(18px, 3vw, 30px); min-width: 0; }
+.settings-content h2 { margin-top: 0; }
+.settings-panel[hidden] { display: none !important; }
+.settings-panel.active { display: block; }
+.settings-placeholder {
+  border: 1px dashed var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--muted); padding: 18px;
+}
+.settings-subsection { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.settings-staff-row {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line);
+}
+.settings-staff-row > div { display: grid; gap: 4px; }
+.settings-staff-row small { color: var(--muted); }
+.staff-status { color: var(--success); font-size: .85rem; font-weight: 600; }
+.weekly-recipient-panel { padding: 0; }
+.weekly-recipient-form { display: grid; gap: 10px; margin: 18px 0; }
+.weekly-recipient-list .report-line { padding: 12px 0; border-top: 1px solid var(--line); }
+.weekly-recipient-list .report-line > span { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .settings-layout { grid-template-columns: 1fr; }
+  .settings-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-menu-item { align-items: flex-start; padding: 11px 9px; }
+  .settings-menu-item small { font-size: .74rem; }
+  .settings-content { padding: 18px 14px; }
+}
