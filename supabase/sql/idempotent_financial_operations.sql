@@ -27,10 +27,16 @@ declare
   v_staff_id uuid;
   v_total bigint;
   v_sale_number text;
+  v_item_count integer;
 begin
   if p_sale_id is null or p_product_id is null then
     raise exception 'Identifiant de vente ou produit invalide.';
   end if;
+
+  -- Serialize retries that reuse the same client-generated ID, even across sessions.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('sama-business:sale:' || p_sale_id::text, 0)
+  );
   if p_quantity is null or p_quantity <= 0 or p_quantity <> trunc(p_quantity) then
     raise exception 'Quantité entière invalide.';
   end if;
@@ -83,17 +89,24 @@ begin
       raise exception 'Identifiant de vente déjà utilisé par un autre commerce.';
     end if;
 
-    select * into v_item
+    select pg_catalog.count(*) into v_item_count
     from public.sale_items
-    where sale_id = p_sale_id
-    limit 1;
+    where sale_id = p_sale_id;
 
-    if not found
+    if v_item_count = 1 then
+      select * into v_item
+      from public.sale_items
+      where sale_id = p_sale_id;
+    end if;
+
+    if v_item_count <> 1
        or v_existing.status <> 'completed'
        or v_existing.payment_method is distinct from p_payment_method
        or v_existing.occurred_at is distinct from p_occurred_at
        or v_item.product_id is distinct from p_product_id
-       or v_item.quantity is distinct from p_quantity then
+       or v_item.quantity is distinct from p_quantity
+       or v_existing.total_amount is distinct from v_item.line_total
+       or v_item.line_total is distinct from (v_item.unit_price * v_item.quantity)::bigint then
       raise exception 'Conflit : cet identifiant de vente existe avec un contenu différent.';
     end if;
 
@@ -179,6 +192,11 @@ declare
   v_name text := pg_catalog.btrim(coalesce(p_name,''));
 begin
   if p_expense_id is null then raise exception 'Identifiant de dépense invalide.'; end if;
+
+  -- Serialize retries that reuse the same client-generated ID.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('sama-business:expense:' || p_expense_id::text, 0)
+  );
   if v_name = '' or pg_catalog.length(v_name) > 120 then
     raise exception 'Libellé de dépense invalide.';
   end if;
