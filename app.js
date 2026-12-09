@@ -1244,7 +1244,7 @@ async function saveSecurityOwnerPin(event) {
   const currentPin = $("securityCurrentPin")?.value || "";
   const newPin = $("securityNewPin")?.value || "";
   const confirmation = $("securityConfirmPin")?.value || "";
-  if (!/^\\d{4}$/.test(currentPin) || !/^\\d{4}$/.test(newPin)) {
+  if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) {
     setMessage("securityOwnerPinMessage", "Chaque code PIN doit contenir exactement 4 chiffres.", true);
     return;
   }
