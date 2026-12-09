@@ -12,6 +12,7 @@ const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0"
 const allowedActions = new Set([
   "get_products", "get_categories", "get_sales", "get_expenses",
   "get_cash_registers", "get_daily_reports", "create_sale", "create_expense",
+  "create_sale_idempotent", "create_expense_idempotent",
   "open_register", "close_register", "get_report_settings", "save_report_settings",
   "create_product", "update_product", "deactivate_product",
   "get_weekly_reports", "get_weekly_recipients",
@@ -87,6 +88,7 @@ Deno.serve(async (req: Request) => {
       "get_sales",
       "get_cash_registers",
       "create_sale",
+      "create_sale_idempotent",
       "open_register",
       "close_register"
     ]);
@@ -159,6 +161,54 @@ Deno.serve(async (req: Request) => {
       });
       if (error) throw error;
       result = data;
+    } else if (action === "create_sale_idempotent") {
+      const saleId = typeof body.sale_id === "string" ? body.sale_id : "";
+      const productId = typeof body.product_id === "string" ? body.product_id : "";
+      const quantity = Number(body.quantity);
+      const payment = body.payment_method;
+      const occurredAt = typeof body.occurred_at === "string" ? body.occurred_at : "";
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(saleId) || !uuidPattern.test(productId) ||
+          !Number.isSafeInteger(quantity) || quantity <= 0 ||
+          !["cash", "wave", "orange_money", "other"].includes(payment) ||
+          !occurredAt || Number.isNaN(Date.parse(occurredAt))) {
+        return json({ error: "Données de vente hors connexion invalides." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_create_sale_idempotent", {
+        p_token_hash: tokenHash,
+        p_sale_id: saleId,
+        p_product_id: productId,
+        p_quantity: quantity,
+        p_payment_method: payment,
+        p_occurred_at: occurredAt
+      });
+      if (error) throw error;
+      result = { sale_id: data };
+    } else if (action === "create_expense_idempotent") {
+      const expenseId = typeof body.expense_id === "string" ? body.expense_id : "";
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const amount = Number(body.amount);
+      const category = typeof body.category === "string" ? body.category : "";
+      const payment = body.payment_method || "cash";
+      const occurredAt = typeof body.occurred_at === "string" ? body.occurred_at : "";
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(expenseId) || !name || name.length > 120 ||
+          !Number.isSafeInteger(amount) || amount <= 0 ||
+          !["cash", "wave", "orange_money", "other"].includes(payment) ||
+          !occurredAt || Number.isNaN(Date.parse(occurredAt))) {
+        return json({ error: "Données de dépense hors connexion invalides." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_create_expense_idempotent", {
+        p_token_hash: tokenHash,
+        p_expense_id: expenseId,
+        p_name: name,
+        p_amount: amount,
+        p_category: category,
+        p_payment_method: payment,
+        p_occurred_at: occurredAt
+      });
+      if (error) throw error;
+      result = { expense_id: data };
     } else if (action === "create_sale") {
       const productId = typeof body.product_id === "string" ? body.product_id : "";
       const quantity = Number(body.quantity);
