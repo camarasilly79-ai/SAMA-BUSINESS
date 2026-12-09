@@ -60,3 +60,31 @@ test("blocked operations no longer protect rejected local data from cloud merge"
     /if \\(!shouldProtectLocalRecordFromCloudMerge\\(operation\\)\\) return;/
   );
 });
+
+const businessHelperStart = source.indexOf("function belongsToCurrentBusiness(record, businessId)");
+const businessHelperEnd = source.indexOf("function all(storeName)", businessHelperStart);
+assert.notEqual(businessHelperStart, -1, "business isolation helper must exist");
+assert.notEqual(businessHelperEnd, -1, "business helper must precede all()");
+
+const businessContext = {};
+vm.runInNewContext(
+  source.slice(businessHelperStart, businessHelperEnd) +
+    "\\nglobalThis.belongsToCurrentBusiness = belongsToCurrentBusiness;",
+  businessContext
+);
+
+test("local records are visible only to their owning business", () => {
+  assert.equal(businessContext.belongsToCurrentBusiness({ business_id: "shop-A" }, "shop-A"), true);
+  assert.equal(businessContext.belongsToCurrentBusiness({ business_id: "shop-B" }, "shop-A"), false);
+  assert.equal(businessContext.belongsToCurrentBusiness({ business_id: null }, "shop-A"), false);
+  assert.equal(businessContext.belongsToCurrentBusiness({}, "shop-A"), false);
+  assert.equal(businessContext.belongsToCurrentBusiness({ business_id: "shop-A" }, null), false);
+});
+
+test("business data reads apply the strict ownership predicate", () => {
+  const allStart = source.indexOf("function all(storeName)");
+  const allEnd = source.indexOf("function put(storeName", allStart);
+  const allSource = source.slice(allStart, allEnd);
+  assert.match(allSource, /records\\.filter\\(\\(record\\) =>\\s*belongsToCurrentBusiness\\(record, currentBusinessId\\)\\s*\\)/);
+  assert.doesNotMatch(allSource, /!record\\.business_id\\s*\\|\\|/);
+});
