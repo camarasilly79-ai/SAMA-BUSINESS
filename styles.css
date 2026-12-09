@@ -1534,3 +1534,59 @@ textarea:focus-visible {
     min-height: 42px;
   }
 }
+
+/* PARAMÈTRES COMMERCE — FORMULAIRE RESPONSIVE */
+.business-settings-form { margin-top: 20px; }
+.business-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.business-settings-grid label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 600;
+}
+.business-settings-grid input,
+.business-settings-grid textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.business-settings-grid input[readonly] {
+  background: var(--bg);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.business-field-wide { grid-column: 1 / -1; }
+.required-mark { color: #b42318; }
+.business-settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.business-settings-actions p { margin: 0; }
+.business-settings-note {
+  display: grid;
+  gap: 5px;
+  margin-top: 24px;
+  padding: 15px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.business-settings-note span { color: var(--muted); font-size: .9rem; }
+@media (max-width: 560px) {
+  .business-settings-grid { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .business-field-wide { grid-column: auto; }
+  .business-settings-actions { align-items: stretch; }
+  .business-settings-actions button { width: 100%; }
+}
