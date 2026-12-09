@@ -1,5 +1,5 @@
 
-const CACHE = "sama-business-shell-v23";
+const CACHE = "sama-business-shell-v24";
 
 const BASE = self.registration.scope;
 
