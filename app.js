@@ -166,6 +166,10 @@ function openDB() {
   });
 }
 
+function belongsToCurrentBusiness(record, businessId) {
+  return Boolean(businessId && record?.business_id === businessId);
+}
+
 function all(storeName) {
   return new Promise((resolve, reject) => {
     if (!db) {
@@ -180,11 +184,11 @@ function all(storeName) {
       const records = request.result || [];
       const businessStores = ["products", "sales", "expenses"];
 
-      // Les enregistrements explicitement liés à un autre commerce
-      // ne doivent jamais apparaître dans la session actuelle.
-      if (businessStores.includes(storeName) && currentBusinessId) {
+      // Isolation stricte : les données sans business_id sont conservées
+      // dans IndexedDB, mais masquées jusqu'à une récupération contrôlée.
+      if (businessStores.includes(storeName)) {
         resolve(records.filter((record) =>
-          !record.business_id || record.business_id === currentBusinessId
+          belongsToCurrentBusiness(record, currentBusinessId)
         ));
         return;
       }
