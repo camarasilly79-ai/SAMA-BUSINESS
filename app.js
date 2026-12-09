@@ -268,6 +268,12 @@ async function mergeLocalRecords(storeName, cloudRecords) {
 
     const recordId = operation.payload?.[idField];
     if (recordId) pendingIdsByStore[storeNameForOperation].add(recordId);
+
+    // Une vente en attente a déjà diminué le stock local : ne pas écraser
+    // ce stock optimiste avec une ancienne valeur cloud avant confirmation.
+    if (operation.entity === "sale" && operation.payload?.product_id) {
+      pendingIdsByStore.products.add(operation.payload.product_id);
+    }
   });
 
   const merged = new Map();
