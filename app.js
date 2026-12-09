@@ -1840,6 +1840,7 @@ try {
 }
 
     showApp();
+    updateProfileAccessUI();
     updateReportsNavigation();
     await refreshLegacyRecoveryPanel();
 
@@ -2107,9 +2108,10 @@ function renderProducts(products) {
 
   if (!target) return;
 
-  const cashierReadOnly = window.SamaStaffSession?.hasRole?.("cashier") === true;
+  const activeRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  const canManageProducts = ["owner", "manager"].includes(activeRole);
   const productForm = $("productForm");
-  if (productForm) productForm.hidden = cashierReadOnly;
+  if (productForm) productForm.hidden = !canManageProducts;
 
   if (!products.length) {
     target.innerHTML =
@@ -2130,7 +2132,7 @@ function renderProducts(products) {
         </small>
       </div>
 
-${cashierReadOnly ? "" : `
+${!canManageProducts ? "" : `
       <div class="record-actions">
         <button
           type="button"
@@ -2274,6 +2276,12 @@ function renderRecent(sales, expenses) {
 async function addProduct(event) {
   event.preventDefault();
 
+  const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  if (!["owner", "manager"].includes(productRole)) {
+    setMessage("productMessage", "Ce profil ne peut pas ajouter ou modifier des produits.", true);
+    return;
+  }
+
   const name = $("productName")?.value.trim();
   const price = Number($("productPrice")?.value);
   const cost = Number($("productCost")?.value || 0);
@@ -2408,6 +2416,9 @@ async function addProduct(event) {
 
 
 async function editProduct(productId) {
+  const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  if (!["owner", "manager"].includes(productRole)) return;
+
   const products = await all("products");
 
   const product = products.find(
@@ -2446,6 +2457,9 @@ async function editProduct(productId) {
    ============================================================ */
 
 async function deleteProduct(productId) {
+  const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  if (!["owner", "manager"].includes(productRole)) return;
+
   const product = (await all("products")).find(
     item => item.id === productId
   );
@@ -2737,6 +2751,37 @@ function canCurrentProfileViewReports() {
   return ["owner", "manager", "viewer", "cashier"].includes(role);
 }
 
+function updateProfileAccessUI() {
+  const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  const isViewer = role === "viewer";
+  const canManageProducts = ["owner", "manager"].includes(role);
+
+  const salesTab = document.querySelector('[data-view="sales"]');
+  if (salesTab) {
+    salesTab.hidden = isViewer;
+    salesTab.classList.toggle("hidden", isViewer);
+    salesTab.setAttribute("aria-hidden", isViewer ? "true" : "false");
+  }
+
+  const saleForm = $("saleForm");
+  if (saleForm) saleForm.hidden = isViewer;
+
+  const productForm = $("productForm");
+  if (productForm) productForm.hidden = !canManageProducts;
+
+  if (isViewer && $("view-sales")?.classList.contains("active")) {
+    document.querySelectorAll("[data-view]").forEach((item) =>
+      item.classList.toggle("active", item.dataset.view === "dashboard")
+    );
+    document.querySelectorAll(".view").forEach((view) => {
+      const active = view.id === "view-dashboard";
+      view.classList.toggle("active", active);
+      view.classList.toggle("hidden", !active);
+      view.hidden = !active;
+    });
+  }
+}
+
 function updateReportsNavigation() {
   const tab = document.querySelector('[data-view="reports"]');
   if (!tab) return;
@@ -2782,6 +2827,12 @@ function setupNavigation() {
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => {
       const viewName = button.dataset.view;
+
+      const activeRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+      if (viewName === "sales" && activeRole === "viewer") {
+        updateProfileAccessUI();
+        return;
+      }
 
       if (viewName === "reports" && !canCurrentProfileViewReports()) {
         updateReportsNavigation();
@@ -4217,7 +4268,10 @@ async function init() {
         $("activeProfileButton")?.setAttribute("aria-expanded", "false");
       }
     });
-    window.addEventListener("sama:profile-changed", renderActiveProfile);
+    window.addEventListener("sama:profile-changed", () => {
+      renderActiveProfile();
+      updateProfileAccessUI();
+    });
     renderActiveProfile();
 
     $("signupForm")?.addEventListener("submit", signup);
