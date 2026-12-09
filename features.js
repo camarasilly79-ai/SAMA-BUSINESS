@@ -383,33 +383,17 @@ async function getDailyReports() {
      ============================================================ */
 
   async function checkBusinessOwner() {
-    const client = getClient();
     const businessId = getBusinessId();
 
     isBusinessOwner = false;
 
-    if (!businessId) return false;
-
-    const { data: userData, error: userError } =
-      await client.auth.getUser();
-
-    if (userError || !userData?.user) {
+    if (!businessId || !window.SamaStaffSession) {
       return false;
     }
 
-    const { data, error } = await client
-      .from("business_members")
-      .select("role")
-      .eq("business_id", businessId)
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Vérification du propriétaire :", error);
-      return false;
-    }
-
-    isBusinessOwner = data?.role === "owner";
+    // Le rôle provient de la session métier vérifiée par le Gateway,
+    // pas d'une nouvelle lecture PostgREST avec le JWT du propriétaire.
+    isBusinessOwner = window.SamaStaffSession.hasRole("owner");
 
     return isBusinessOwner;
   }
