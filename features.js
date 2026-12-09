@@ -505,6 +505,10 @@ async function getDailyReports() {
       const { data, error } = await client.functions.invoke(
         "generate-weekly-report",
         {
+          headers: {
+            "x-sama-session":
+              window.SamaStaffSession?.getSessionToken?.() || ""
+          },
           body: {
             business_id: businessId,
             week_end: weekEnd
@@ -1187,6 +1191,10 @@ async function closeRegister(registerId, countedAmount) {
     const { data, error } = await client.functions.invoke(
       "send-cash-report",
       {
+        headers: {
+          "x-sama-session":
+            window.SamaStaffSession?.getSessionToken?.() || ""
+        },
         body: {
           report_id: reportId
         }
