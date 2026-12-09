@@ -14,7 +14,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="features.js?v=20261209consultreadonly3" defer></script>
-<script src="app.js?v=20261209team-edit1" defer></script>
+<script src="app.js?v=20261209business-settings1" defer></script>
 
 <script>
 (function () {
@@ -541,9 +541,54 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
           <div class="settings-content">
             <section class="settings-panel active" data-settings-content="business">
-              <h2>Informations du commerce</h2>
-              <p class="muted">Les informations générales du commerce seront regroupées ici.</p>
-              <div class="settings-placeholder">Gestion des coordonnées et informations du commerce — à configurer.</div>
+              <h2>Identité du commerce</h2>
+              <p class="muted">Ces informations identifient votre établissement dans SAMA BUSINESS et pourront être reprises sur les reçus.</p>
+              <form id="businessSettingsForm" class="business-settings-form">
+                <div class="business-settings-grid">
+                  <label for="businessSettingName">Nom du commerce <span class="required-mark">*</span>
+                    <input id="businessSettingName" type="text" maxlength="120" required placeholder="Ex. Boutique Camara">
+                  </label>
+                  <label for="businessSettingType">Activité
+                    <input id="businessSettingType" type="text" maxlength="100" placeholder="Ex. Boutique, supérette, alimentation">
+                  </label>
+                  <label for="businessSettingPhone">Téléphone
+                    <input id="businessSettingPhone" type="tel" maxlength="30" placeholder="+221 77 000 00 00">
+                  </label>
+                  <label for="businessSettingEmail">E-mail professionnel
+                    <input id="businessSettingEmail" type="email" maxlength="160" placeholder="contact@commerce.sn">
+                  </label>
+                  <label for="businessSettingAddress" class="business-field-wide">Adresse
+                    <input id="businessSettingAddress" type="text" maxlength="240" placeholder="Rue, quartier, repère…">
+                  </label>
+                  <label for="businessSettingCity">Ville
+                    <input id="businessSettingCity" type="text" maxlength="100" placeholder="Dakar">
+                  </label>
+                  <label for="businessSettingCountry">Pays
+                    <input id="businessSettingCountry" type="text" value="Sénégal" readonly>
+                  </label>
+                  <label for="businessSettingNinea">NINEA
+                    <input id="businessSettingNinea" type="text" maxlength="40" placeholder="Numéro NINEA (facultatif)">
+                  </label>
+                  <label for="businessSettingRccm">RCCM
+                    <input id="businessSettingRccm" type="text" maxlength="40" placeholder="Numéro RCCM (facultatif)">
+                  </label>
+                  <label for="businessSettingCurrency">Devise
+                    <input id="businessSettingCurrency" type="text" value="Franc CFA (XOF)" readonly>
+                  </label>
+                  <label for="businessSettingFooter" class="business-field-wide">Message en bas des reçus
+                    <textarea id="businessSettingFooter" rows="3" maxlength="180" placeholder="Merci pour votre achat et à bientôt !"></textarea>
+                  </label>
+                </div>
+                <div class="business-settings-actions">
+                  <p class="muted">Les champs NINEA et RCCM sont facultatifs.</p>
+                  <button id="saveBusinessSettings" type="submit">Enregistrer les informations</button>
+                </div>
+                <p id="businessSettingsMessage" class="message" aria-live="polite"></p>
+              </form>
+              <div class="business-settings-note">
+                <strong>Paramètres régionaux</strong>
+                <span>Sénégal · Franc CFA (XOF) · Fuseau horaire Africa/Dakar</span>
+              </div>
             </section>
 
             <section class="settings-panel" data-settings-content="team" hidden>
