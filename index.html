@@ -14,7 +14,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="features.js?v=20261209consultreadonly3" defer></script>
-<script src="app.js?v=20261209cashierpin1" defer></script>
+<script src="app.js?v=20261209team-pin2" defer></script>
 
 <script>
 (function () {
@@ -559,8 +559,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <option value="viewer">Consultation (lecture seule)</option>
                 </select>
                 <div id="staffPinFields">
-                  <label for="staffPin">Code PIN (4 chiffres)</label>
-                  <input id="staffPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="••••">
+                  <label for="staffPin">Code PIN personnel (4 chiffres)</label>
+                  <input id="staffPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="••••" required>
+                  <small class="muted">Chaque collaborateur utilise son propre code, y compris le caissier et le profil consultation.</small>
                 </div>
                 <button id="staffCreateButton" type="submit">Créer le profil</button>
                 <p id="staffSettingsMessage" class="message" aria-live="polite"></p>
