@@ -1103,11 +1103,10 @@ function setupSettingsNavigation() {
 
 function updateStaffPinVisibility() {
   const role = $("staffRole")?.value;
-  const pinNotRequired = role === "viewer" || role === "cashier";
   const fields = $("staffPinFields");
   const pin = $("staffPin");
-  if (fields) fields.hidden = pinNotRequired;
-  if (pin) pin.required = !pinNotRequired;
+  if (fields) fields.hidden = false;
+  if (pin) pin.required = true;
 }
 
 async function loadStaffSettings() {
@@ -1157,14 +1156,14 @@ function setupTeamSettings() {
     const role = $("staffRole")?.value;
     const pin = $("staffPin")?.value || "";
     if (!name || !["manager", "cashier", "viewer"].includes(role)) return;
-    if (role === "manager" && !/^\d{4}$/.test(pin)) {
-      setMessage("staffSettingsMessage", "Le code PIN du manager doit contenir exactement 4 chiffres.", true);
+    if (!/^\d{4}$/.test(pin)) {
+      setMessage("staffSettingsMessage", "Chaque collaborateur doit avoir un PIN de 4 chiffres.", true);
       return;
     }
     const button = $("staffCreateButton");
     if (button) button.disabled = true;
     try {
-      await window.SamaStaff.createStaff(name, role, role === "manager" ? pin : null);
+      await window.SamaStaff.createStaff(name, role, pin);
       $("staffCreateForm").reset();
       updateStaffPinVisibility();
       setMessage("staffSettingsMessage", "Profil créé avec succès.");
@@ -4097,23 +4096,17 @@ async function openSelectedProfile(profile) {
   }
 
   if (description) {
-    description.textContent = profile.role === "viewer"
-      ? "Accès à l'espace de consultation."
-      : "Entre ton code PIN pour continuer.";
+    description.textContent = "Entre ton code PIN personnel pour continuer.";
   }
 
   if (pinInput) {
     pinInput.value = "";
-    pinInput.required = profile.role !== "viewer";
+    pinInput.required = true;
   }
 
   $("profilePinMessage")?.replaceChildren();
 
-  if (profile.role === "viewer") {
-    $("profilePinInput")?.classList.add("hidden");
-  } else {
-    $("profilePinInput")?.classList.remove("hidden");
-  }
+  $("profilePinInput")?.classList.remove("hidden");
 }
 
 
@@ -4156,10 +4149,7 @@ async function authenticateSelectedProfile(event) {
       throw new Error("Module de sécurité indisponible.");
     }
 
-    if (profile.role === "viewer") {
-      await session.loginViewer(profile);
-
-    } else {
+    {
       if (!/^\d{4}$/.test(pin)) {
         throw new Error("Entre un PIN de 4 chiffres.");
       }
