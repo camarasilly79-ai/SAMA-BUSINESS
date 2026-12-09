@@ -214,8 +214,8 @@ test("legacy recovery requires the exact unchanged backup snapshot", () => {
   const backupSource = source.slice(backupStart, recoveryStart);
   const recoverySource = source.slice(recoveryStart, recoveryEnd);
 
-  assert.match(backupSource, /legacyRecoveryBackupSnapshotSignature = JSON\\.stringify\\(scopedSnapshot\\)/);
-  assert.match(recoverySource, /buildLegacyRecoverySnapshot\\(snapshot, targetBusinessId\\)\\) !== legacyRecoveryBackupSnapshotSignature/);
+  assert.match(backupSource, /legacyRecoveryBackupSnapshotSignature = JSON\.stringify\(scopedSnapshot\)/);
+  assert.match(recoverySource, /buildLegacyRecoverySnapshot\(snapshot, targetBusinessId\)\) !== legacyRecoveryBackupSnapshotSignature/);
   assert.match(recoverySource, /Télécharge une nouvelle sauvegarde/);
   assert.match(recoverySource, /tx\.abort\(\)/);
 });
