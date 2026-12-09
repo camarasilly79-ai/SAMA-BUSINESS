@@ -37,3 +37,26 @@ test("keeps temporary/authentication/server responses retryable", () => {
     assert.equal(context.isPermanentSyncFailure({ status }), false, String(status));
   }
 });
+
+const mergeHelperStart = source.indexOf("function shouldProtectLocalRecordFromCloudMerge()");
+const mergeHelperEnd = source.indexOf("async function mergeLocalRecords(", mergeHelperStart);
+assert.notEqual(mergeHelperStart, -1, "merge protection helper must exist");
+assert.notEqual(mergeHelperEnd, -1, "merge helper must precede mergeLocalRecords");
+
+const mergeContext = {};
+vm.runInNewContext(
+  source.slice(mergeHelperStart, mergeHelperEnd) +
+    "\\nglobalThis.shouldProtectLocalRecordFromCloudMerge = shouldProtectLocalRecordFromCloudMerge;",
+  mergeContext
+);
+
+test("blocked operations no longer protect rejected local data from cloud merge", () => {
+  assert.equal(mergeContext.shouldProtectLocalRecordFromCloudMerge({ status: "blocked" }), false);
+  assert.equal(mergeContext.shouldProtectLocalRecordFromCloudMerge({ status: "pending" }), true);
+  assert.equal(mergeContext.shouldProtectLocalRecordFromCloudMerge({}), true);
+  assert.equal(mergeContext.shouldProtectLocalRecordFromCloudMerge(null), false);
+  assert.match(
+    source.slice(mergeHelperEnd, source.indexOf("/* SAMA BUSINESS — FRAGMENT 19", mergeHelperEnd)),
+    /if \\(!shouldProtectLocalRecordFromCloudMerge\\(operation\\)\\) return;/
+  );
+});
