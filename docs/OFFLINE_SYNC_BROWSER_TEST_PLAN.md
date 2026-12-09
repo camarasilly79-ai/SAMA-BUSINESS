@@ -30,3 +30,17 @@
 
 ## Limite actuelle des vérifications
 Le code JavaScript a passé un contrôle de syntaxe. Les scénarios ci-dessus nécessitent un navigateur avec IndexedDB et une instance Supabase de test. Ils ne sont pas déclarés réussis tant qu'ils n'ont pas été exécutés et vérifiés. Aucune migration SQL ni aucun déploiement n'est autorisé par ce document.
+
+## Isolation locale entre commerces
+- Ouvrir le commerce A et vérifier ses produits, ventes et dépenses.
+- Se déconnecter puis ouvrir le commerce B sur le même appareil.
+- Vérifier que les lignes marquées A n'apparaissent jamais dans B.
+- Vérifier que les opérations en file pour A ne sont jamais envoyées avec la session B.
+- Revenir sur A et vérifier que ses données sont toujours présentes.
+- Les anciennes lignes sans `business_id` doivent rester conservées mais masquées jusqu'à une récupération contrôlée; ne pas les attribuer automatiquement à B.
+
+## Vérification de l'idempotence
+- Enregistrer une vente hors ligne, puis simuler une réponse réseau perdue après validation serveur.
+- Rejouer l'opération avec le même UUID et le même payload.
+- Vérifier qu'il n'existe qu'une seule vente serveur et qu'une seule décrémentation de stock.
+- Réutiliser le même UUID avec un payload différent dans un environnement isolé : le serveur doit refuser le conflit.
