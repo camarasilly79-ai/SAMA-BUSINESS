@@ -1488,6 +1488,16 @@ async function closeRegister(registerId, countedAmount) {
   }
 
  async function loadReports() {
+  // Garde-fou côté interface : les permissions restent aussi contrôlées
+  // par le Gateway. Ne jamais appeler les actions réservées au caissier.
+  const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  if (role === "cashier") {
+    currentReports = [];
+    currentWeeklyReports = [];
+    renderReports([]);
+    return [];
+  }
+
   try {
     const reports = await getDailyReports();
 
