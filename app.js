@@ -1102,11 +1102,12 @@ function setupSettingsNavigation() {
 }
 
 function updateStaffPinVisibility() {
-  const viewer = $("staffRole")?.value === "viewer";
+  const role = $("staffRole")?.value;
+  const pinNotRequired = role === "viewer" || role === "cashier";
   const fields = $("staffPinFields");
   const pin = $("staffPin");
-  if (fields) fields.hidden = viewer;
-  if (pin) pin.required = !viewer;
+  if (fields) fields.hidden = pinNotRequired;
+  if (pin) pin.required = !pinNotRequired;
 }
 
 async function loadStaffSettings() {
@@ -1156,14 +1157,14 @@ function setupTeamSettings() {
     const role = $("staffRole")?.value;
     const pin = $("staffPin")?.value || "";
     if (!name || !["manager", "cashier", "viewer"].includes(role)) return;
-    if (role !== "viewer" && !/^\d{4}$/.test(pin)) {
-      setMessage("staffSettingsMessage", "Le code PIN doit contenir exactement 4 chiffres.", true);
+    if (role === "manager" && !/^\d{4}$/.test(pin)) {
+      setMessage("staffSettingsMessage", "Le code PIN du manager doit contenir exactement 4 chiffres.", true);
       return;
     }
     const button = $("staffCreateButton");
     if (button) button.disabled = true;
     try {
-      await window.SamaStaff.createStaff(name, role, role === "viewer" ? null : pin);
+      await window.SamaStaff.createStaff(name, role, role === "manager" ? pin : null);
       $("staffCreateForm").reset();
       updateStaffPinVisibility();
       setMessage("staffSettingsMessage", "Profil créé avec succès.");
@@ -2063,6 +2064,10 @@ function renderProducts(products) {
 
   if (!target) return;
 
+  const cashierReadOnly = window.SamaStaffSession?.hasRole?.("cashier") === true;
+  const productForm = $("productForm");
+  if (productForm) productForm.hidden = cashierReadOnly;
+
   if (!products.length) {
     target.innerHTML =
       '<p class="muted">Aucun produit enregistré.</p>';
@@ -2082,6 +2087,7 @@ function renderProducts(products) {
         </small>
       </div>
 
+${cashierReadOnly ? "" : `
       <div class="record-actions">
         <button
           type="button"
@@ -2094,7 +2100,7 @@ function renderProducts(products) {
           class="button danger"
           data-delete-product="${escapeHTML(product.id)}"
         >Supprimer</button>
-      </div>
+      </div>`}
     </div>
   `).join("");
 }
@@ -3926,8 +3932,24 @@ async function showProfileSelection() {
 
 /* Préparer l'écran d'authentification du profil */
 
-function openSelectedProfile(profile) {
+async function openSelectedProfile(profile) {
   window.samaSelectedProfile = profile;
+
+  if (profile?.role === "cashier") {
+    try {
+      const session = window.SamaStaffSession;
+      if (!session?.loginCashier) throw new Error("Accès caisse indisponible.");
+      await session.loginCashier(profile.id);
+      if (!session.getSessionToken() || session.getActiveProfile()?.role !== "cashier") {
+        throw new Error("La session caissier n'a pas pu être ouverte.");
+      }
+      await startApplication();
+    } catch (error) {
+      console.error("Ouverture libre de la caisse :", error);
+      setMessage("profileSelectionMessage", error.message || "Impossible d'ouvrir la caisse.", true);
+    }
+    return;
+  }
 
   $("profileSelectionSection")?.classList.add("hidden");
   $("profilePinSection")?.classList.remove("hidden");
@@ -4622,6 +4644,18 @@ async function authenticate(payload) {
     });
   }
 
+  async function loginCashier(staffId) {
+    if (typeof staffId !== "string" || !staffId) {
+      throw new Error("Profil caissier invalide.");
+    }
+
+    return authenticate({
+      action: "start_cashier_session",
+      identity: "staff",
+      staff_id: staffId
+    });
+  }
+
   function getActiveProfile() {
     return activeProfile;
   }
@@ -4662,6 +4696,7 @@ async function authenticate(payload) {
     loginOwner,
     loginStaff,
     loginViewer,
+    loginCashier,
     getActiveProfile,
     getSessionToken,
     getSessionExpiry,
