@@ -192,7 +192,7 @@ Deno.serve(async (req: Request) => {
       if (!["whatsapp", "email"].includes(channel)) return json({ error: "Mode de transmission invalide." }, 400);
       if (enabled && channel === "whatsapp" && !phone) return json({ error: "Numéro WhatsApp requis." }, 400);
       if (enabled && channel === "email" && !email) return json({ error: "Adresse email requise." }, 400);
-      if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Adresse email invalide." }, 400);
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Adresse email invalide." }, 400);
       const { data, error } = await admin.from("report_delivery_settings").upsert({
         business_id: businessId,
         channel,
