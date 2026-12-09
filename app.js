@@ -1567,15 +1567,20 @@ async function recoverLegacyLocalData() {
     let loaded = 0;
 
     const applyUpdates = () => {
+      if (!isActiveBusinessOwner() || currentBusinessId !== targetBusinessId) {
+        tx.abort();
+        return;
+      }
+
       const ids = {
         product: new Set((snapshot.products || [])
-          .filter((record) => !record.business_id || record.business_id === currentBusinessId)
+          .filter((record) => !record.business_id || record.business_id === targetBusinessId)
           .map((record) => record.id)),
         sale: new Set((snapshot.sales || [])
-          .filter((record) => !record.business_id || record.business_id === currentBusinessId)
+          .filter((record) => !record.business_id || record.business_id === targetBusinessId)
           .map((record) => record.id)),
         expense: new Set((snapshot.expenses || [])
-          .filter((record) => !record.business_id || record.business_id === currentBusinessId)
+          .filter((record) => !record.business_id || record.business_id === targetBusinessId)
           .map((record) => record.id))
       };
 
@@ -1596,7 +1601,7 @@ async function recoverLegacyLocalData() {
         ) {
           queueStore.put({
             ...operation,
-            business_id: currentBusinessId,
+            business_id: targetBusinessId,
             updatedAt: new Date().toISOString()
           });
         }
