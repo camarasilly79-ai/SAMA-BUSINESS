@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-sama-session",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -151,9 +151,8 @@ Deno.serve(async (req: Request) => {
     if (registerError || !register || register.status !== "closed") {
       return json({ error: "La caisse liée à ce rapport n'est pas clôturée ou est introuvable." }, 409);
     }
-    const isCurrentCloser = staffSession.role === "owner"
-      ? register.closed_by === userData.user.id && !register.closed_by_staff_id
-      : register.closed_by_staff_id === staffSession.staff_id;
+    const isCurrentCloser = staffSession.role === "owner" ||
+      (register.closed_by_staff_id === staffSession.staff_id);
     if (!isCurrentCloser) {
       return json({ error: "Seul le profil qui a clôturé cette caisse peut transmettre son rapport." }, 403);
     }
