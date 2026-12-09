@@ -55,7 +55,25 @@ function uuid() {
     return window.crypto.randomUUID();
   }
 
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  // Fallback UUID v4 valide pour les navigateurs sans randomUUID().
+  const bytes = new Uint8Array(16);
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20)
+  ].join("-");
 }
 
 function formatMoney(value) {
@@ -148,6 +166,10 @@ function openDB() {
   });
 }
 
+function belongsToCurrentBusiness(record, businessId) {
+  return Boolean(businessId && record?.business_id === businessId);
+}
+
 function all(storeName) {
   return new Promise((resolve, reject) => {
     if (!db) {
@@ -158,7 +180,21 @@ function all(storeName) {
     const transaction = db.transaction(storeName, "readonly");
     const request = transaction.objectStore(storeName).getAll();
 
-    request.onsuccess = () => resolve(request.result || []);
+    request.onsuccess = () => {
+      const records = request.result || [];
+      const businessStores = ["products", "sales", "expenses"];
+
+      // Isolation stricte : les données sans business_id sont conservées
+      // dans IndexedDB, mais masquées jusqu'à une récupération contrôlée.
+      if (businessStores.includes(storeName)) {
+        resolve(records.filter((record) =>
+          belongsToCurrentBusiness(record, currentBusinessId)
+        ));
+        return;
+      }
+
+      resolve(records);
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -211,6 +247,7 @@ function toCloudProduct(product) {
 function fromCloudProduct(product) {
   return {
     id: product.id,
+    business_id: product.business_id || currentBusinessId,
     name: product.name,
     price: Number(product.sale_price || 0),
     cost: Number(product.purchase_cost || 0),
@@ -226,18 +263,47 @@ function fromCloudProduct(product) {
    Préserve les modifications en attente de synchronisation.
    ============================================================ */
 
+function shouldProtectLocalRecordFromCloudMerge(operation) {
+  // Les opérations bloquées ont été rejetées définitivement.
+  // Elles restent dans la file pour audit, mais ne doivent plus
+  // empêcher la mise à jour des données confirmées par le serveur.
+  return Boolean(operation && operation.status !== "blocked");
+}
+
 async function mergeLocalRecords(storeName, cloudRecords) {
   const localRecords = await all(storeName);
   const pendingOperations = await all("sync_queue");
 
-  const pendingProductIds = new Set();
+  const pendingIdsByStore = {
+    products: new Set(),
+    sales: new Set(),
+    expenses: new Set()
+  };
 
   pendingOperations.forEach((operation) => {
-    if (
-      operation.entity === "product" &&
-      operation.payload?.product_id
-    ) {
-      pendingProductIds.add(operation.payload.product_id);
+    if (!shouldProtectLocalRecordFromCloudMerge(operation)) return;
+
+    const storeNameByEntity = {
+      product: "products",
+      sale: "sales",
+      expense: "expenses"
+    };
+    const storeNameForOperation = storeNameByEntity[operation?.entity];
+    if (!storeNameForOperation) return;
+
+    const idField = {
+      product: "product_id",
+      sale: "sale_id",
+      expense: "expense_id"
+    }[operation.entity];
+
+    const recordId = operation.payload?.[idField];
+    if (recordId) pendingIdsByStore[storeNameForOperation].add(recordId);
+
+    // Une vente en attente a déjà diminué le stock local : ne pas écraser
+    // ce stock optimiste avec une ancienne valeur cloud avant confirmation.
+    if (operation.entity === "sale" && operation.payload?.product_id) {
+      pendingIdsByStore.products.add(operation.payload.product_id);
     }
   });
 
@@ -250,10 +316,7 @@ async function mergeLocalRecords(storeName, cloudRecords) {
 
   // Les données cloud ne remplacent pas les modifications en attente.
   cloudRecords.forEach((record) => {
-    if (
-      storeName === "products" &&
-      pendingProductIds.has(record.id)
-    ) {
+    if (pendingIdsByStore[storeName]?.has(record.id)) {
       return;
     }
 
@@ -287,12 +350,22 @@ async function mergeLocalRecords(storeName, cloudRecords) {
    ============================================================ */
 
 async function queueSyncOperation(entity, action, payload) {
+  if (!currentBusinessId) {
+    throw new Error("Commerce introuvable : opération hors connexion non enregistrée.");
+  }
+
   const operation = {
     id: uuid(),
+    business_id: currentBusinessId,
     entity,
     action,
     payload,
-    createdAt: new Date().toISOString()
+    status: "pending",
+    attempts: 0,
+    lastError: null,
+    nextAttemptAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   };
 
   await put("sync_queue", operation);
@@ -306,106 +379,207 @@ async function queueSyncOperation(entity, action, payload) {
    Synchronisation sécurisée de la file hors connexion
 */
 
-async function syncPendingOperations() {
-  if (
-    !navigator.onLine ||
-    !window.SamaGateway ||
-    window.__samaSyncRunning
-  ) {
-    return;
+/* SAMA BUSINESS — FILE DE SYNCHRONISATION LOCAL-FIRST */
+
+/* Récupération atomique après un refus serveur définitif.
+   Les erreurs réseau ambiguës ne passent jamais dans cette fonction. */
+async function recordPermanentSyncFailure(operation, attempts, error) {
+  const entityStore = operation.entity === "sale" ? "sales" :
+    operation.entity === "expense" ? "expenses" : null;
+  const stores = ["sync_queue"];
+  if (entityStore) stores.push(entityStore);
+  if (operation.entity === "sale") stores.push("products");
+
+  const idField = operation.entity === "sale" ? "sale_id" : "expense_id";
+  const recordId = operation.payload?.[idField];
+  const safeMessage = String(error?.message || "Opération refusée par le serveur.").slice(0, 300);
+
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, "readwrite");
+    const queueStore = tx.objectStore("sync_queue");
+    const queueRequest = queueStore.get(operation.id);
+
+    queueRequest.onsuccess = () => {
+      const queued = queueRequest.result;
+      if (!queued || queued.status === "blocked") return;
+
+      const markQueueBlocked = () => queueStore.put({
+        ...queued,
+        attempts,
+        status: "blocked",
+        lastError: safeMessage,
+        lastAttemptAt: new Date().toISOString(),
+        nextAttemptAt: null,
+        updatedAt: new Date().toISOString()
+      });
+
+      if (operation.entity === "sale" && recordId) {
+        const saleStore = tx.objectStore("sales");
+        const saleRequest = saleStore.get(recordId);
+
+        saleRequest.onsuccess = () => {
+          const sale = saleRequest.result;
+          if (sale && sale.sync_status !== "rejected" && sale.sync_status !== "synced") {
+            const productStore = tx.objectStore("products");
+            const productRequest = productStore.get(operation.payload.product_id);
+
+            productRequest.onsuccess = () => {
+              const product = productRequest.result;
+              if (product) {
+                productStore.put({
+                  ...product,
+                  stock: Number(product.stock || 0) + Number(operation.payload.quantity || sale.quantity || 0)
+                });
+              }
+              saleStore.put({
+                ...sale,
+                sync_status: "rejected",
+                rejection_reason: safeMessage,
+                rejected_at: new Date().toISOString()
+              });
+              markQueueBlocked();
+            };
+          } else {
+            markQueueBlocked();
+          }
+        };
+      } else if (operation.entity === "expense" && recordId) {
+        const expenseStore = tx.objectStore("expenses");
+        const expenseRequest = expenseStore.get(recordId);
+        expenseRequest.onsuccess = () => {
+          const expense = expenseRequest.result;
+          if (expense && expense.sync_status !== "synced") {
+            expenseStore.put({
+              ...expense,
+              sync_status: "rejected",
+              rejection_reason: safeMessage,
+              rejected_at: new Date().toISOString()
+            });
+          }
+          markQueueBlocked();
+        };
+      } else {
+        markQueueBlocked();
+      }
+    };
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function getHttpStatus(error) {
+  const candidates = [
+    error?.status,
+    error?.context?.status,
+    error?.response?.status,
+    error?.cause?.status,
+    error?.cause?.context?.status
+  ];
+  for (const candidate of candidates) {
+    const status = Number(candidate);
+    if (Number.isInteger(status) && status >= 100 && status <= 599) {
+      return status;
+    }
   }
+  return 0;
+}
+
+function isPermanentSyncFailure(error) {
+  const status = getHttpStatus(error);
+  return status === 403 ||
+    (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
+}
+
+async function syncPendingOperations() {
+  if (!navigator.onLine || !window.SamaGateway || window.__samaSyncRunning) return;
 
   window.__samaSyncRunning = true;
-
   try {
     const operations = await all("sync_queue");
-
-    operations.sort((a, b) =>
-      new Date(a.createdAt) - new Date(b.createdAt)
-    );
+    operations.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 
     for (const operation of operations) {
-      // Vérifier le contenu de l'opération
-      if (
-        !operation ||
-        !operation.id ||
-        !operation.entity ||
-        !operation.action ||
-        !operation.payload
-      ) {
-        console.warn(
-          "Opération de synchronisation invalide :",
-          operation
-        );
+      if (!operation?.id || !operation.entity || !operation.action || !operation.payload) {
+        console.warn("Opération de synchronisation invalide :", operation);
         continue;
       }
+      if (!operation.business_id) {
+        console.error("Opération sans business_id : envoi bloqué.", operation.id);
+        break;
+      }
+      if (operation.business_id !== currentBusinessId) continue;
+      if (operation.status === "blocked") break;
+      if (operation.nextAttemptAt && new Date(operation.nextAttemptAt).getTime() > Date.now()) break;
 
-      // Pour le moment, seules les opérations produits sont prises en charge.
-      if (
-        operation.entity !== "product" ||
-        ![
-          "create_product",
-          "update_product",
-          "deactivate_product"
-        ].includes(operation.action)
-      ) {
-        console.warn(
-          "Opération en attente d'une prise en charge :",
-          operation
-        );
-        continue;
+      const supported =
+        (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
+        (operation.entity === "sale" && operation.action === "create_sale_idempotent") ||
+        (operation.entity === "expense" && operation.action === "create_expense_idempotent");
+
+      if (!supported) {
+        console.warn("Opération conservée : action serveur non prise en charge.", operation.id, operation.action);
+        break;
       }
 
       try {
-        // Envoyer au serveur
-        await window.SamaGateway.call(
-          operation.action,
-          operation.payload
-        );
+        await window.SamaGateway.call(operation.action, operation.payload);
 
-        // Supprimer de la file uniquement après confirmation
         await new Promise((resolve, reject) => {
-          const transaction = db.transaction(
-            "sync_queue",
-            "readwrite"
-          );
-
-          transaction.objectStore("sync_queue")
-            .delete(operation.id);
-
-          transaction.oncomplete = resolve;
-
-          transaction.onerror = () =>
-            reject(transaction.error);
-
-          transaction.onabort = () =>
-            reject(transaction.error);
+          const tx = db.transaction("sync_queue", "readwrite");
+          tx.objectStore("sync_queue").delete(operation.id);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
         });
 
+        if (operation.entity === "sale") {
+          const sale = await new Promise((resolve, reject) => {
+            const tx = db.transaction("sales", "readonly");
+            const req = tx.objectStore("sales").get(operation.payload.sale_id);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          if (sale) await put("sales", { ...sale, sync_status: "synced" });
+        } else if (operation.entity === "expense") {
+          const expense = await new Promise((resolve, reject) => {
+            const tx = db.transaction("expenses", "readonly");
+            const req = tx.objectStore("expenses").get(operation.payload.expense_id);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          if (expense) await put("expenses", { ...expense, sync_status: "synced" });
+        }
       } catch (error) {
-        console.warn(
-          "Synchronisation interrompue. Opération conservée :",
-          operation.id,
-          error
-        );
+        const attempts = Number(operation.attempts || 0) + 1;
+        // Les erreurs d'authentification temporaire, de délai, de quota et serveur sont retentées.
+        const permanentFailure = isPermanentSyncFailure(error);
+        const delayMs = Math.min(15 * 60 * 1000, 5000 * Math.pow(2, Math.min(attempts - 1, 8)));
 
-        // On arrête pour préserver l'ordre des opérations.
+        if (permanentFailure) {
+          await recordPermanentSyncFailure(operation, attempts, error);
+        } else {
+          await put("sync_queue", {
+            ...operation,
+            attempts,
+            status: "pending",
+            lastError: String(error?.message || "Erreur de synchronisation").slice(0, 500),
+            lastAttemptAt: new Date().toISOString(),
+            nextAttemptAt: new Date(Date.now() + delayMs).toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        console.warn("Synchronisation interrompue; opération conservée :", operation.id, error);
         break;
       }
     }
-
   } catch (error) {
-    console.error(
-      "Erreur générale de synchronisation :",
-      error
-    );
-
+    console.error("Erreur générale de synchronisation :", error);
   } finally {
     window.__samaSyncRunning = false;
   }
 }
-
-
 
 /* ============================================================
    SAMA BUSINESS — FRAGMENT 20
@@ -418,6 +592,9 @@ window.addEventListener("online", async () => {
   try {
     await syncPendingOperations();
     await syncProductsFromCloud();
+    await syncSalesFromCloud();
+    await syncExpensesFromCloud();
+    await render();
 
     console.log("Synchronisation terminée.");
   } catch (error) {
@@ -475,6 +652,7 @@ async function syncSalesFromCloud() {
 
     return {
       id: sale.id,
+      business_id: sale.business_id || currentBusinessId,
       productId: item?.product_id || null,
       productName:
         item?.product_name_snapshot || "Vente",
@@ -518,6 +696,7 @@ async function syncExpensesFromCloud() {
 
   const cloudExpenses = (data || []).map((item) => ({
     id: item.id,
+    business_id: item.business_id || currentBusinessId,
     name: item.name,
     amount: Number(item.amount || 0),
     category: item.category || "",
@@ -1162,6 +1341,350 @@ async function ensureOwnerSession() {
    DÉMARRAGE DE L'APPLICATION
    ============================================================ */
 
+/* ============================================================
+   RÉCUPÉRATION CONTRÔLÉE DES ANCIENNES DONNÉES LOCALES
+   - propriétaire uniquement
+   - sauvegarde JSON obligatoire avant rattachement
+   - aucune donnée déjà attribuée à un autre commerce n'est modifiée
+   - les opérations orphelines sans enregistrement local associé
+     restent non attribuées et ne seront jamais synchronisées
+   ============================================================ */
+
+let legacyRecoveryBackupReadyForBusiness = null;
+let legacyRecoveryBackupSnapshotSignature = null;
+
+function isActiveBusinessOwner() {
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  return Boolean(profile && profile.role === "owner" && currentBusinessId);
+}
+
+function readLegacyRecoverySnapshot() {
+  return new Promise((resolve, reject) => {
+    if (!db) {
+      reject(new Error("La base locale n'est pas ouverte."));
+      return;
+    }
+
+    const stores = ["products", "sales", "expenses", "sync_queue"];
+    const tx = db.transaction(stores, "readonly");
+    const snapshot = {};
+
+    stores.forEach((storeName) => {
+      const request = tx.objectStore(storeName).getAll();
+      request.onsuccess = () => {
+        snapshot[storeName] = request.result || [];
+      };
+      request.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+      };
+    });
+
+    tx.oncomplete = () => resolve(snapshot);
+    tx.onerror = () => reject(tx.error || new Error("Lecture locale impossible."));
+    tx.onabort = () => reject(tx.error || new Error("Lecture locale annulée."));
+  });
+}
+
+function buildLegacyRecoverySnapshot(snapshot, businessId) {
+  const result = {
+    products: (snapshot.products || []).filter((record) =>
+      !record.business_id || record.business_id === businessId
+    ),
+    sales: (snapshot.sales || []).filter((record) =>
+      !record.business_id || record.business_id === businessId
+    ),
+    expenses: (snapshot.expenses || []).filter((record) =>
+      !record.business_id || record.business_id === businessId
+    ),
+    sync_queue: []
+  };
+
+  const ids = {
+    product: new Set(result.products.map((record) => record.id)),
+    sale: new Set(result.sales.map((record) => record.id)),
+    expense: new Set(result.expenses.map((record) => record.id))
+  };
+
+  result.sync_queue = (snapshot.sync_queue || []).filter((operation) =>
+    operation.business_id === businessId ||
+    (!operation.business_id && operationMatchesLocalBusinessRecord(operation, ids))
+  );
+
+  return result;
+}
+
+function summarizeLegacyLocalData(snapshot) {
+  const businessStores = ["products", "sales", "expenses"];
+  const summary = {
+    products: 0,
+    sales: 0,
+    expenses: 0,
+    queue: 0,
+    recoverableQueue: 0,
+    otherBusiness: 0,
+    unmatchedQueue: 0
+  };
+
+  const ids = {
+    product: new Set(),
+    sale: new Set(),
+    expense: new Set()
+  };
+
+  businessStores.forEach((storeName) => {
+    (snapshot[storeName] || []).forEach((record) => {
+      if (!record.business_id) {
+        summary[storeName] += 1;
+      } else if (record.business_id !== currentBusinessId) {
+        summary.otherBusiness += 1;
+      }
+
+      if (!record.business_id || record.business_id === currentBusinessId) {
+        if (storeName === "products") ids.product.add(record.id);
+        if (storeName === "sales") ids.sale.add(record.id);
+        if (storeName === "expenses") ids.expense.add(record.id);
+      }
+    });
+  });
+
+  (snapshot.sync_queue || []).forEach((operation) => {
+    if (operation.business_id) return;
+
+    summary.queue += 1;
+    const payload = operation.payload || {};
+
+    const matchesLocalRecord =
+      (operation.entity === "product" && ids.product.has(payload.product_id)) ||
+      (operation.entity === "sale" && ids.sale.has(payload.sale_id)) ||
+      (operation.entity === "expense" && ids.expense.has(payload.expense_id));
+
+    if (matchesLocalRecord) summary.recoverableQueue += 1;
+    else summary.unmatchedQueue += 1;
+  });
+
+  return summary;
+}
+
+async function refreshLegacyRecoveryPanel() {
+  const panel = $("legacyRecoveryPanel");
+  if (!panel) return;
+
+  if (!isActiveBusinessOwner()) {
+    panel.classList.add("hidden");
+    return;
+  }
+
+  try {
+    const snapshot = await readLegacyRecoverySnapshot();
+    const summary = summarizeLegacyLocalData(snapshot);
+    const orphanCount = summary.products + summary.sales + summary.expenses;
+    const queueCount = summary.queue;
+
+    if (orphanCount === 0 && summary.recoverableQueue === 0 && queueCount === 0) {
+      panel.classList.add("hidden");
+      return;
+    }
+
+    panel.classList.remove("hidden");
+
+    const summaryNode = $("legacyRecoverySummary");
+    if (summaryNode) {
+      summaryNode.textContent =
+        "Données sans commerce : " +
+        summary.products + " produit(s), " +
+        summary.sales + " vente(s), " +
+        summary.expenses + " dépense(s). " +
+        summary.queue + " opération(s) hors connexion sans commerce.";
+    }
+
+    const warningNode = $("legacyRecoveryWarning");
+    if (warningNode) {
+      warningNode.textContent =
+        "Avant le rattachement, vérifie que toutes ces anciennes données appartiennent bien à " +
+        currentBusinessName +
+        ". Les " + summary.otherBusiness +
+        " enregistrement(s) déjà associés à un autre commerce ne seront pas touchés. " +
+        summary.unmatchedQueue +
+        " opération(s) sans enregistrement local correspondant resteront bloquées et non attribuées.";
+    }
+
+    const applyButton = $("legacyRecoveryApply");
+    if (applyButton) {
+      applyButton.disabled =
+        (orphanCount === 0 && summary.recoverableQueue === 0) ||
+        legacyRecoveryBackupReadyForBusiness !== currentBusinessId;
+    }
+  } catch (error) {
+    console.error("Inspection des anciennes données locales :", error);
+    panel.classList.remove("hidden");
+    if ($("legacyRecoverySummary")) {
+      $("legacyRecoverySummary").textContent =
+        "Impossible d'inspecter les anciennes données locales.";
+    }
+  }
+}
+
+async function downloadLegacyLocalBackup() {
+  if (!isActiveBusinessOwner()) {
+    throw new Error("Seul le propriétaire peut sauvegarder les anciennes données.");
+  }
+
+  const snapshot = await readLegacyRecoverySnapshot();
+  const scopedSnapshot = buildLegacyRecoverySnapshot(snapshot, currentBusinessId);
+  const backup = {
+    format: "sama-business-local-backup",
+    version: 1,
+    exported_at: new Date().toISOString(),
+    business_id_review_target: currentBusinessId,
+    business_name_review_target: currentBusinessName,
+    data: scopedSnapshot
+  };
+
+  const blob = new Blob(
+    [JSON.stringify(backup, null, 2)],
+    { type: "application/json" }
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "sama-business-sauvegarde-locale-" +
+    new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  legacyRecoveryBackupReadyForBusiness = currentBusinessId;
+  legacyRecoveryBackupSnapshotSignature = JSON.stringify(scopedSnapshot);
+  if ($("legacyRecoveryMessage")) {
+    $("legacyRecoveryMessage").textContent =
+      "Sauvegarde préparée. Tu peux maintenant confirmer le rattachement.";
+  }
+  if ($("legacyRecoveryApply")) $("legacyRecoveryApply").disabled = false;
+}
+
+function operationMatchesLocalBusinessRecord(operation, ids) {
+  const payload = operation?.payload || {};
+  if (operation?.entity === "product") return ids.product.has(payload.product_id);
+  if (operation?.entity === "sale") return ids.sale.has(payload.sale_id);
+  if (operation?.entity === "expense") return ids.expense.has(payload.expense_id);
+  return false;
+}
+
+async function recoverLegacyLocalData() {
+  if (!isActiveBusinessOwner()) {
+    throw new Error("Seul le propriétaire peut récupérer ces données.");
+  }
+
+  if (legacyRecoveryBackupReadyForBusiness !== currentBusinessId) {
+    throw new Error("Télécharge d'abord une sauvegarde de sécurité.");
+  }
+
+  const targetBusinessId = currentBusinessId;
+  const targetBusinessName = currentBusinessName;
+
+  const confirmed = window.confirm(
+    "Confirmer le rattachement au commerce « " + targetBusinessName + " » ?\n\n" +
+    "Tu confirmes que TOUTES les anciennes données sans business_id affichées " +
+    "appartiennent à ce commerce. Les données déjà attribuées à un autre commerce " +
+    "ne seront pas modifiées.\n\nCette action ne supprime aucune donnée."
+  );
+
+  if (!confirmed) return;
+  if (!isActiveBusinessOwner() || currentBusinessId !== targetBusinessId) {
+    throw new Error("Le commerce actif a changé. Relance la récupération.");
+  }
+
+  await new Promise((resolve, reject) => {
+    const stores = ["products", "sales", "expenses", "sync_queue"];
+    const tx = db.transaction(stores, "readwrite");
+    const snapshot = {};
+    let loaded = 0;
+    let abortReason = null;
+
+    const applyUpdates = () => {
+      if (!isActiveBusinessOwner() || currentBusinessId !== targetBusinessId) {
+        abortReason = new Error("Le commerce actif a changé. Relance la récupération.");
+        tx.abort();
+        return;
+      }
+
+      if (
+        !legacyRecoveryBackupSnapshotSignature ||
+        JSON.stringify(buildLegacyRecoverySnapshot(snapshot, targetBusinessId)) !== legacyRecoveryBackupSnapshotSignature
+      ) {
+        abortReason = new Error(
+          "Les données locales ont changé depuis la sauvegarde. Télécharge une nouvelle sauvegarde avant de continuer."
+        );
+        tx.abort();
+        return;
+      }
+
+      const ids = {
+        product: new Set((snapshot.products || [])
+          .filter((record) => !record.business_id || record.business_id === targetBusinessId)
+          .map((record) => record.id)),
+        sale: new Set((snapshot.sales || [])
+          .filter((record) => !record.business_id || record.business_id === targetBusinessId)
+          .map((record) => record.id)),
+        expense: new Set((snapshot.expenses || [])
+          .filter((record) => !record.business_id || record.business_id === targetBusinessId)
+          .map((record) => record.id))
+      };
+
+      ["products", "sales", "expenses"].forEach((storeName) => {
+        const store = tx.objectStore(storeName);
+        (snapshot[storeName] || []).forEach((record) => {
+          if (!record.business_id) {
+            store.put({ ...record, business_id: targetBusinessId });
+          }
+        });
+      });
+
+      const queueStore = tx.objectStore("sync_queue");
+      (snapshot.sync_queue || []).forEach((operation) => {
+        if (
+          !operation.business_id &&
+          operationMatchesLocalBusinessRecord(operation, ids)
+        ) {
+          queueStore.put({
+            ...operation,
+            business_id: targetBusinessId,
+            updatedAt: new Date().toISOString()
+          });
+        }
+      });
+    };
+
+    stores.forEach((storeName) => {
+      const request = tx.objectStore(storeName).getAll();
+      request.onsuccess = () => {
+        snapshot[storeName] = request.result || [];
+        loaded += 1;
+        if (loaded === stores.length) applyUpdates();
+      };
+      request.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+      };
+    });
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Récupération locale impossible."));
+    tx.onabort = () => reject(abortReason || tx.error || new Error("Récupération locale annulée."));
+  });
+
+  legacyRecoveryBackupReadyForBusiness = null;
+  legacyRecoveryBackupSnapshotSignature = null;
+
+  if ($("legacyRecoveryMessage")) {
+    $("legacyRecoveryMessage").textContent =
+      "Récupération terminée. Les données associées à un autre commerce n'ont pas été modifiées.";
+  }
+
+  await refreshLegacyRecoveryPanel();
+  await render();
+}
+
 async function startApplication() {
   try {
     if (!db) await openDB();
@@ -1179,6 +1702,7 @@ try {
 }
 
     showApp();
+    await refreshLegacyRecoveryPanel();
 
     if ($("businessLabel")) {
       $("businessLabel").textContent = currentBusinessName;
@@ -1322,8 +1846,13 @@ async function render() {
   const sales = await all("sales");
   const expenses = await all("expenses");
 
-  const todaySales = dayRecords(sales);
-  const todayExpenses = dayRecords(expenses);
+  // Les opérations définitivement rejetées restent dans l'historique local
+  // pour audit, mais ne doivent entrer dans aucun total comptable.
+  const acceptedSales = sales.filter((sale) => sale.sync_status !== "rejected");
+  const acceptedExpenses = expenses.filter((expense) => expense.sync_status !== "rejected");
+
+  const todaySales = dayRecords(acceptedSales);
+  const todayExpenses = dayRecords(acceptedExpenses);
 
   const revenue = todaySales.reduce(
     (sum, sale) => sum + Number(sale.total || 0),
@@ -1367,10 +1896,10 @@ async function render() {
   }
 
   renderProducts(products);
-  renderSales(sales);
-  renderExpenses(expenses);
+  renderSales(acceptedSales);
+  renderExpenses(acceptedExpenses);
   renderAlerts(products);
-  renderRecent(sales, expenses);
+  renderRecent(acceptedSales, acceptedExpenses);
 
   const select = $("saleProduct");
 
@@ -1592,6 +2121,7 @@ async function addProduct(event) {
 
   const localProduct = {
     id: productId,
+    business_id: currentBusinessId,
     name,
     price,
     cost,
@@ -1811,6 +2341,12 @@ async function deleteProduct(productId) {
    VENTES
    ============================================================ */
 
+/* ============================================================
+   VENTES ET DÉPENSES — ENREGISTREMENT LOCAL-FIRST
+   Chaque opération reçoit un UUID stable avant tout envoi.
+   Le même UUID est réutilisé à chaque reprise réseau.
+   ============================================================ */
+
 async function addSale(event) {
   event.preventDefault();
 
@@ -1818,115 +2354,111 @@ async function addSale(event) {
   const quantity = Number($("saleQty")?.value);
   const payment = $("salePayment")?.value || "cash";
 
-  if (
-    !productId ||
-    !Number.isSafeInteger(quantity) ||
-    quantity <= 0 ||
-    !currentBusinessId
-  ) {
-    setMessage(
-      "saleMessage",
-      "Choisis un produit et une quantité entière valide.",
-      true
-    );
+  if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0 || !currentBusinessId) {
+    setMessage("saleMessage", "Choisis un produit et une quantité entière valide.", true);
     return;
   }
-
   if (!window.SamaGateway || !window.SamaStaffSession) {
-    setMessage(
-      "saleMessage",
-      "Le service sécurisé n'est pas disponible.",
-      true
-    );
+    setMessage("saleMessage", "Le service sécurisé n'est pas disponible.", true);
+    return;
+  }
+  const saleProfile = window.SamaStaffSession.getActiveProfile?.();
+  if (!["owner", "manager", "cashier"].includes(saleProfile?.role)) {
+    setMessage("saleMessage", "Ce profil n'est pas autorisé à enregistrer une vente.", true);
+    return;
+  }
+  if (!["cash", "wave", "orange_money", "other"].includes(payment)) {
+    setMessage("saleMessage", "Mode de paiement invalide.", true);
     return;
   }
 
   const products = await all("products");
-
-  const product = products.find(
-    (item) => item.id === productId
-  );
-
+  const product = products.find((item) => item.id === productId);
   if (!product) {
     setMessage("saleMessage", "Produit introuvable.", true);
     return;
   }
-
   if (Number(product.stock) < quantity) {
-    setMessage(
-      "saleMessage",
-      "Stock insuffisant pour cette vente.",
-      true
-    );
+    setMessage("saleMessage", "Stock insuffisant pour cette vente.", true);
     return;
   }
 
+  const saleId = uuid();
+  const occurredAt = new Date().toISOString();
+  const sale = {
+    id: saleId,
+    business_id: currentBusinessId,
+    productId,
+    productName: product.name,
+    quantity,
+    unitPrice: Number(product.price),
+    unitCost: Number(product.cost || 0),
+    total: Number(product.price) * quantity,
+    payment,
+    date: occurredAt,
+    sync_status: "pending"
+  };
+  const payload = {
+    sale_id: saleId,
+    product_id: productId,
+    quantity,
+    payment_method: payment,
+    occurred_at: occurredAt
+  };
+  const operation = {
+    id: uuid(),
+    business_id: currentBusinessId,
+    entity: "sale",
+    action: "create_sale_idempotent",
+    payload,
+    status: "pending",
+    attempts: 0,
+    lastError: null,
+    nextAttemptAt: null,
+    createdAt: occurredAt,
+    updatedAt: occurredAt
+  };
+
   try {
-    const result = await window.SamaGateway.createSale(
-      productId,
-      quantity,
-      payment
-    );
-
-    const saleId =
-      typeof result === "string"
-        ? result
-        : result?.sale_id ||
-          result?.id ||
-          result?.data?.sale_id ||
-          result?.data?.id;
-
-    if (!saleId) {
-      throw new Error(
-        "La vente a été transmise, mais son identifiant n'a pas été reçu. Vérifie l'historique avant de recommencer."
-      );
-    }
-
-    /* Mise à jour locale du stock */
-    product.stock = Number(product.stock) - quantity;
-    await put("products", product);
-
-    /* Enregistrement local de la vente */
-    await put("sales", {
-      id: saleId,
-      productId,
-      productName: product.name,
-      quantity,
-      unitPrice: Number(product.price),
-      unitCost: Number(product.cost || 0),
-      total: Number(product.price) * quantity,
-      payment,
-      date: new Date().toISOString()
+    // Vente, stock local et file sont enregistrés dans une seule transaction IndexedDB.
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(["products", "sales", "sync_queue"], "readwrite");
+      const productStore = tx.objectStore("products");
+      const salesStore = tx.objectStore("sales");
+      const queueStore = tx.objectStore("sync_queue");
+      productStore.put({ ...product, stock: Number(product.stock) - quantity });
+      salesStore.put(sale);
+      queueStore.put(operation);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
 
     $("saleForm")?.reset();
 
-    setMessage(
-      "saleMessage",
-      "Vente enregistrée et synchronisée avec succès."
-    );
+    if (navigator.onLine) {
+      await syncPendingOperations();
+      await syncProductsFromCloud();
+      await syncSalesFromCloud();
+      const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
+      setMessage(
+        "saleMessage",
+        stillPending
+          ? "Vente enregistrée sur cet appareil. Synchronisation en attente."
+          : "Vente enregistrée et synchronisée avec succès."
+      );
+    } else {
+      setMessage("saleMessage", "Vente enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.");
+    }
 
     await render();
     await refreshCashInterface();
-
   } catch (error) {
-    console.error(
-      "Enregistrement sécurisé de la vente :",
-      error
-    );
-
-    setMessage(
-      "saleMessage",
-      "Erreur : " + (error.message || "Enregistrement impossible."),
-      true
-    );
+    console.error("Enregistrement local de la vente :", error);
+    setMessage("saleMessage", "Impossible d'enregistrer la vente localement : " + (error.message || "Erreur inconnue."), true);
   }
 }
 
-
-/* ============================================================
-   DÉPENSES
-   ============================================================ */
 
 async function addExpense(event) {
   event.preventDefault();
@@ -1934,96 +2466,89 @@ async function addExpense(event) {
   const name = $("expenseName")?.value.trim();
   const amount = Number($("expenseAmount")?.value);
   const payment = $("expensePayment")?.value || "cash";
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
 
-  const allowedPayments = [
-    "cash",
-    "wave",
-    "orange_money",
-    "other"
-  ];
-
-  if (
-    !name ||
-    !Number.isSafeInteger(amount) ||
-    amount <= 0 ||
-    !currentBusinessId ||
-    !allowedPayments.includes(payment)
-  ) {
-    setMessage(
-      "expenseMessage",
-      "Vérifie les informations de la dépense.",
-      true
-    );
+  if (!name || name.length > 120 || !Number.isSafeInteger(amount) || amount <= 0 ||
+      !currentBusinessId || !["cash", "wave", "orange_money", "other"].includes(payment)) {
+    setMessage("expenseMessage", "Vérifie les informations de la dépense.", true);
     return;
   }
-
   if (!window.SamaGateway || !window.SamaStaffSession) {
-    setMessage(
-      "expenseMessage",
-      "Le service sécurisé n'est pas disponible.",
-      true
-    );
+    setMessage("expenseMessage", "Le service sécurisé n'est pas disponible.", true);
     return;
   }
+  if (!["owner", "manager"].includes(profile?.role)) {
+    setMessage("expenseMessage", "Seul le propriétaire ou le responsable peut enregistrer une dépense.", true);
+    return;
+  }
+
+  const expenseId = uuid();
+  const occurredAt = new Date().toISOString();
+  const expense = {
+    id: expenseId,
+    business_id: currentBusinessId,
+    name,
+    amount,
+    category: "",
+    payment,
+    date: occurredAt,
+    sync_status: "pending"
+  };
+  const payload = {
+    expense_id: expenseId,
+    name,
+    amount,
+    category: "",
+    payment_method: payment,
+    occurred_at: occurredAt
+  };
+  const operation = {
+    id: uuid(),
+    business_id: currentBusinessId,
+    entity: "expense",
+    action: "create_expense_idempotent",
+    payload,
+    status: "pending",
+    attempts: 0,
+    lastError: null,
+    nextAttemptAt: null,
+    createdAt: occurredAt,
+    updatedAt: occurredAt
+  };
 
   try {
-    const result = await window.SamaGateway.createExpense(
-      name,
-      amount,
-      null,
-      payment
-    );
-
-    const expenseId =
-      typeof result === "string"
-        ? result
-        : result?.expense_id ||
-          result?.id ||
-          result?.data?.expense_id ||
-          result?.data?.id;
-
-    if (!expenseId) {
-      throw new Error(
-        "La dépense a été transmise, mais son identifiant n'a pas été reçu. Vérifie l'historique avant de recommencer."
-      );
-    }
-
-    const occurredAt = new Date().toISOString();
-
-    await put("expenses", {
-      id: expenseId,
-      name,
-      amount,
-      category: "",
-      payment,
-      date: occurredAt
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(["expenses", "sync_queue"], "readwrite");
+      tx.objectStore("expenses").put(expense);
+      tx.objectStore("sync_queue").put(operation);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
 
     $("expenseForm")?.reset();
 
-    setMessage(
-      "expenseMessage",
-      "Dépense enregistrée et synchronisée."
-    );
+    if (navigator.onLine) {
+      await syncPendingOperations();
+      await syncExpensesFromCloud();
+      const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
+      setMessage(
+        "expenseMessage",
+        stillPending
+          ? "Dépense enregistrée sur cet appareil. Synchronisation en attente."
+          : "Dépense enregistrée et synchronisée."
+      );
+    } else {
+      setMessage("expenseMessage", "Dépense enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.");
+    }
 
     await render();
     await refreshCashInterface();
-
   } catch (error) {
-    console.error(
-      "Enregistrement sécurisé de la dépense :",
-      error
-    );
-
-    setMessage(
-      "expenseMessage",
-      "Erreur d'enregistrement : " +
-        (error.message || "Opération impossible."),
-      true
-    );
+    console.error("Enregistrement local de la dépense :", error);
+    setMessage("expenseMessage", "Impossible d'enregistrer la dépense localement : " + (error.message || "Erreur inconnue."), true);
   }
 }
-
 
 /* ============================================================
    NAVIGATION
@@ -2585,6 +3110,10 @@ function setupCashAndReports() {
           await supabaseClient.functions.invoke(
             "send-cash-report",
             {
+              headers: {
+                "x-sama-session":
+                  window.SamaStaffSession?.getSessionToken?.() || ""
+              },
               body: {
                 report_id: reportId
               }
@@ -3241,6 +3770,30 @@ $("backToLoginFromProfiles")?.addEventListener("click", () => {
       render
     );
 
+    $("legacyRecoveryBackup")?.addEventListener("click", async () => {
+      try {
+        await downloadLegacyLocalBackup();
+      } catch (error) {
+        if ($("legacyRecoveryMessage")) {
+          $("legacyRecoveryMessage").textContent = error.message;
+        }
+      }
+    });
+
+    $("legacyRecoveryApply")?.addEventListener("click", async () => {
+      const button = $("legacyRecoveryApply");
+      if (button) button.disabled = true;
+      try {
+        await recoverLegacyLocalData();
+      } catch (error) {
+        if ($("legacyRecoveryMessage")) {
+          $("legacyRecoveryMessage").textContent = error.message;
+        }
+      } finally {
+        await refreshLegacyRecoveryPanel();
+      }
+    });
+
     /*
      * Écoute des événements d'authentification.
      */
@@ -3663,9 +4216,16 @@ window.SamaGateway = (function () {
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      throw new Error(
+      const error = new Error(
         result.error || "Erreur de communication avec le serveur."
       );
+      error.status = response.status;
+      error.retryable =
+        response.status === 408 ||
+        response.status === 425 ||
+        response.status === 429 ||
+        response.status >= 500;
+      throw error;
     }
 
     return result.data;
@@ -3717,7 +4277,9 @@ window.SamaGateway = (function () {
   window.SamaGateway.createSale = async function (
     productId,
     quantity,
-    paymentMethod
+    paymentMethod,
+    saleId,
+    occurredAt
   ) {
     if (!productId) {
       throw new Error("Produit non sélectionné.");
@@ -3740,10 +4302,12 @@ window.SamaGateway = (function () {
       throw new Error("Mode de paiement invalide.");
     }
 
-    return window.SamaGateway.call("create_sale", {
+    return window.SamaGateway.call("create_sale_idempotent", {
+      sale_id: saleId || uuid(),
       product_id: productId,
       quantity: qty,
-      payment_method: paymentMethod
+      payment_method: paymentMethod,
+      occurred_at: occurredAt || new Date().toISOString()
     });
   };
 
@@ -3751,7 +4315,9 @@ window.SamaGateway = (function () {
     name,
     amount,
     category,
-    paymentMethod
+    paymentMethod,
+    expenseId,
+    occurredAt
   ) {
     const expenseName = String(name || "").trim();
     const expenseAmount = Number(amount);
@@ -3775,11 +4341,13 @@ window.SamaGateway = (function () {
       throw new Error("Mode de paiement invalide.");
     }
 
-    return window.SamaGateway.call("create_expense", {
+    return window.SamaGateway.call("create_expense_idempotent", {
+      expense_id: expenseId || uuid(),
       name: expenseName,
       amount: expenseAmount,
       category: String(category || ""),
-      payment_method: payment
+      payment_method: payment,
+      occurred_at: occurredAt || new Date().toISOString()
     });
   };
 

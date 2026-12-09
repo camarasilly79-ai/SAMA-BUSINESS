@@ -383,33 +383,17 @@ async function getDailyReports() {
      ============================================================ */
 
   async function checkBusinessOwner() {
-    const client = getClient();
     const businessId = getBusinessId();
 
     isBusinessOwner = false;
 
-    if (!businessId) return false;
-
-    const { data: userData, error: userError } =
-      await client.auth.getUser();
-
-    if (userError || !userData?.user) {
+    if (!businessId || !window.SamaStaffSession) {
       return false;
     }
 
-    const { data, error } = await client
-      .from("business_members")
-      .select("role")
-      .eq("business_id", businessId)
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Vérification du propriétaire :", error);
-      return false;
-    }
-
-    isBusinessOwner = data?.role === "owner";
+    // Le rôle provient de la session métier vérifiée par le Gateway,
+    // pas d'une nouvelle lecture PostgREST avec le JWT du propriétaire.
+    isBusinessOwner = window.SamaStaffSession.hasRole("owner");
 
     return isBusinessOwner;
   }
@@ -426,14 +410,7 @@ async function getDailyReports() {
       throw new Error("Entreprise introuvable.");
     }
 
-    const { data, error } = await client
-      .from("weekly_reports")
-      .select("*")
-      .eq("business_id", businessId)
-      .order("week_start", { ascending: false })
-      .limit(52);
-
-    if (error) throw error;
+    const data = await window.SamaGateway.call("get_weekly_reports");
 
     currentWeeklyReports = data || [];
 
@@ -450,13 +427,7 @@ async function getDailyReports() {
       return [];
     }
 
-    const { data, error } = await client
-      .from("weekly_report_recipients")
-      .select("id,recipient_email,label,is_active")
-      .eq("business_id", businessId)
-      .order("created_at", { ascending: true });
-
-    if (error) throw error;
+    const data = await window.SamaGateway.call("get_weekly_recipients");
 
     currentWeeklyRecipients = data || [];
 
@@ -479,21 +450,10 @@ async function getDailyReports() {
       throw new Error("Adresse email invalide.");
     }
 
-    const { data: userData } = await client.auth.getUser();
-
-    const { error } = await client
-      .from("weekly_report_recipients")
-      .upsert({
-        business_id: businessId,
-        recipient_email: normalizedEmail,
-        label: String(label || "").trim() || null,
-        is_active: true,
-        created_by: userData?.user?.id || null
-      }, {
-        onConflict: "business_id,recipient_email"
-      });
-
-    if (error) throw error;
+    await window.SamaGateway.call("add_weekly_recipient", {
+      recipient_email: normalizedEmail,
+      label: String(label || "").trim()
+    });
 
     await loadWeeklyRecipients();
     renderWeeklySection();
@@ -513,13 +473,9 @@ async function getDailyReports() {
       throw new Error("Destinataire introuvable.");
     }
 
-    const { error } = await client
-      .from("weekly_report_recipients")
-      .delete()
-      .eq("id", recipientId)
-      .eq("business_id", businessId);
-
-    if (error) throw error;
+    await window.SamaGateway.call("remove_weekly_recipient", {
+      recipient_id: recipientId
+    });
 
     await loadWeeklyRecipients();
     renderWeeklySection();
@@ -549,6 +505,10 @@ async function getDailyReports() {
       const { data, error } = await client.functions.invoke(
         "generate-weekly-report",
         {
+          headers: {
+            "x-sama-session":
+              window.SamaStaffSession?.getSessionToken?.() || ""
+          },
           body: {
             business_id: businessId,
             week_end: weekEnd
@@ -1210,31 +1170,18 @@ async function closeRegister(registerId, countedAmount) {
       throw new Error("Rapport ou entreprise introuvable.");
     }
 
-    const { data: settings, error: settingsError } = await client
-      .from("report_delivery_settings")
-      .select("channel,recipient_email,enabled")
-      .eq("business_id", businessId)
-      .maybeSingle();
-
-    if (settingsError) throw settingsError;
-
-    if (!settings || !settings.enabled) {
-      return {
-        skipped: true,
-        message: "La transmission automatique est désactivée."
-      };
-    }
-
-    if (settings.channel !== "email" || !settings.recipient_email) {
-      return {
-        skipped: true,
-        message: "La transmission par email n'est pas configurée."
-      };
-    }
+    // La passerelle protège la lecture des paramètres au propriétaire.
+    // L'Edge Function vérifie elle-même la configuration côté serveur,
+    // ce qui permet au profil ayant clôturé la caisse de déclencher l'envoi
+    // sans exposer les paramètres de transmission au caissier/gestionnaire.
 
     const { data, error } = await client.functions.invoke(
       "send-cash-report",
       {
+        headers: {
+          "x-sama-session":
+            window.SamaStaffSession?.getSessionToken?.() || ""
+        },
         body: {
           report_id: reportId
         }
