@@ -10,7 +10,8 @@ const CORE_FILES = [
   "./features.js?v=20261209consultreadonly3",
   "./app.js?v=20261209consultreadonly3",
   "./manifest.webmanifest",
-  "./assets/icon.svg"
+  "./assets/icon.svg",
+  "./assets/sama-business-logo.svg"
 ];
 
 self.addEventListener("install", (event) => {
