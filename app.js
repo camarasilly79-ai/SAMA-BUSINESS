@@ -725,11 +725,14 @@ function showAuth() {
 
   if (authScreen) {
     authScreen.hidden = false;
+    authScreen.style.removeProperty("display");
+    authScreen.setAttribute("aria-hidden", "false");
     authScreen.classList.remove("hidden");
   }
 
   if (appShell) {
     appShell.hidden = true;
+    appShell.setAttribute("aria-hidden", "true");
     appShell.classList.add("hidden");
   }
 }
@@ -740,11 +743,15 @@ function showApp() {
 
   if (authScreen) {
     authScreen.hidden = true;
+    authScreen.style.setProperty("display", "none", "important");
+    authScreen.setAttribute("aria-hidden", "true");
     authScreen.classList.add("hidden");
   }
 
   if (appShell) {
     appShell.hidden = false;
+    appShell.style.removeProperty("display");
+    appShell.setAttribute("aria-hidden", "false");
     appShell.classList.remove("hidden");
   }
 }
@@ -3462,8 +3469,21 @@ async function showProfileSelection() {
   });
 
   $("profileSelectionSection")?.classList.remove("hidden");
-  $("authScreen")?.classList.remove("hidden");
-  $("appShell")?.classList.add("hidden");
+
+  const authScreen = $("authScreen");
+  if (authScreen) {
+    authScreen.hidden = false;
+    authScreen.style.removeProperty("display");
+    authScreen.setAttribute("aria-hidden", "false");
+    authScreen.classList.remove("hidden");
+  }
+
+  const appShell = $("appShell");
+  if (appShell) {
+    appShell.hidden = true;
+    appShell.setAttribute("aria-hidden", "true");
+    appShell.classList.add("hidden");
+  }
 
   const list = $("staffProfilesList");
 
