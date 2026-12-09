@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-sama-session",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const reply = (body: unknown, status = 200) =>
@@ -90,9 +90,8 @@ Deno.serve(async (req: Request) => {
     if (!sundayRegister || sundayRegister.status !== "closed")
       return reply({ error: "La caisse du dimanche doit être clôturée avant de générer le rapport hebdomadaire.", code:"SUNDAY_NOT_CLOSED" }, 409);
 
-    const closedByCurrentSession = staffSession.role === "owner"
-      ? sundayRegister.closed_by === ud.user.id && !sundayRegister.closed_by_staff_id
-      : sundayRegister.closed_by_staff_id === staffSession.staff_id;
+    const closedByCurrentSession = staffSession.role === "owner" ||
+      sundayRegister.closed_by_staff_id === staffSession.staff_id;
     if (!closedByCurrentSession) {
       return reply({ error: "Le rapport automatique doit être déclenché par le profil qui a clôturé la caisse du dimanche." }, 403);
     }
