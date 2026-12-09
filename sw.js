@@ -1,5 +1,5 @@
 
-const CACHE = "sama-business-shell-v41";
+const CACHE = "sama-business-shell-v42";
 
 const BASE = self.registration.scope;
 
@@ -8,7 +8,7 @@ const CORE_FILES = [
   "./index.html",
   "./styles.css?v=20261209security3",
   "./features.js?v=20261209consultreadonly3",
-  "./app.js?v=20261209staffpinfix2",
+  "./app.js?v=20261209staffpinfix3",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/sama-business-logo.svg"
