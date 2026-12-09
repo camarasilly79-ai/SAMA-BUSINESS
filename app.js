@@ -506,11 +506,17 @@ async function syncPendingOperations() {
         continue;
       }
       if (!operation.business_id) {
-        console.error("Opération sans business_id : envoi bloqué.", operation.id);
-        break;
+        // Ne jamais deviner le commerce d'une ancienne opération orpheline.
+        // Mais ne pas laisser cette opération bloquer les autres commerces.
+        console.error("Opération sans business_id : envoi ignoré.", operation.id);
+        continue;
       }
       if (operation.business_id !== currentBusinessId) continue;
-      if (operation.status === "blocked") break;
+      if (operation.status === "blocked") {
+        // Un rejet définitif ne sera jamais retenté : on le conserve pour audit
+        // et on poursuit avec les opérations indépendantes suivantes.
+        continue;
+      }
       if (operation.nextAttemptAt && new Date(operation.nextAttemptAt).getTime() > Date.now()) break;
 
       const supported =
