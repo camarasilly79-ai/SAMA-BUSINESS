@@ -10,12 +10,13 @@ Le jeton métier est haché en SHA-256 côté serveur puis comparé à `business
 
 ## send-cash-report
 
-- Propriétaire uniquement.
-- La session métier doit avoir le rôle `owner`.
+- Le propriétaire, le manager ou le caissier qui a réellement clôturé la caisse peuvent transmettre son rapport.
+- Le rôle doit être `owner`, `manager` ou `cashier`; le profil employé doit toujours être actif et son rôle doit correspondre à la session.
 - `owner_user_id` doit correspondre à l'utilisateur du JWT.
-- Le propriétaire doit toujours être membre actif du commerce.
-- Le rapport doit appartenir au `business_id` de la session.
-- Les paramètres d'envoi, le fournisseur Resend et le marquage d'état restent inchangés.
+- Le propriétaire doit toujours être membre actif du commerce lorsqu'il agit avec le rôle `owner`.
+- Le rapport et la caisse clôturée doivent appartenir au `business_id` de la session.
+- Le profil actif doit correspondre à `closed_by` (propriétaire) ou `closed_by_staff_id` (employé).
+- Les paramètres d'envoi restent modifiables uniquement par le propriétaire ; le fournisseur Resend et le marquage d'état restent inchangés.
 
 ## generate-weekly-report
 
