@@ -3023,6 +3023,7 @@ function setupNavigation() {
       }
 
       if (viewName === "settings") {
+        loadBusinessSettings();
         loadStaffSettings();
         window.SamaFeatures?.loadWeeklyRecipientsSettings?.();
       }
