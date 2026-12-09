@@ -10,11 +10,11 @@
 
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261209business-settings1">
+  <link rel="stylesheet" href="styles.css?v=20261209security1">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="features.js?v=20261209consultreadonly3" defer></script>
-<script src="app.js?v=20261209business-settings2" defer></script>
+<script src="app.js?v=20261209security1" defer></script>
 
 <script>
 (function () {
@@ -650,9 +650,57 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             </section>
 
             <section class="settings-panel" data-settings-content="security" hidden>
-              <h2>Sécurité et codes PIN</h2>
-              <p class="muted">Les accès sont contrôlés par rôle. La gestion avancée des codes PIN sera centralisée dans cette rubrique.</p>
-              <div class="settings-placeholder">Les contrôles de sécurité existants restent actifs.</div>
+              <h2>Sécurité du compte et des accès</h2>
+              <p class="muted">Protégez le compte propriétaire et l'accès à votre espace. Ces réglages sont réservés au propriétaire.</p>
+
+              <div class="security-settings-card">
+                <div class="security-settings-heading">
+                  <span class="settings-menu-icon">🔑</span>
+                  <div><h3>Mot de passe du compte</h3><p class="muted">Modifiez le mot de passe utilisé avec votre adresse e-mail pour vous connecter à SAMA BUSINESS.</p></div>
+                </div>
+                <form id="securityPasswordForm" class="security-settings-form">
+                  <label for="securityCurrentPassword">Mot de passe actuel
+                    <input id="securityCurrentPassword" type="password" autocomplete="current-password" required>
+                  </label>
+                  <label for="securityNewPassword">Nouveau mot de passe
+                    <input id="securityNewPassword" type="password" minlength="8" autocomplete="new-password" required>
+                  </label>
+                  <label for="securityConfirmPassword">Confirmer le nouveau mot de passe
+                    <input id="securityConfirmPassword" type="password" minlength="8" autocomplete="new-password" required>
+                  </label>
+                  <div class="security-settings-actions"><button id="securityPasswordButton" type="submit">Modifier le mot de passe</button></div>
+                  <p id="securityPasswordMessage" class="message" aria-live="polite"></p>
+                </form>
+              </div>
+
+              <div class="security-settings-card">
+                <div class="security-settings-heading">
+                  <span class="settings-menu-icon">🔐</span>
+                  <div><h3>Code PIN propriétaire</h3><p class="muted">Le PIN protège l'ouverture de votre espace propriétaire après la connexion au compte.</p></div>
+                </div>
+                <form id="securityOwnerPinForm" class="security-settings-form">
+                  <label for="securityCurrentPin">PIN actuel (4 chiffres)
+                    <input id="securityCurrentPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+                  </label>
+                  <label for="securityNewPin">Nouveau PIN (4 chiffres)
+                    <input id="securityNewPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" required>
+                  </label>
+                  <label for="securityConfirmPin">Confirmer le nouveau PIN
+                    <input id="securityConfirmPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" required>
+                  </label>
+                  <div class="security-settings-actions"><button id="securityOwnerPinButton" type="submit">Modifier le PIN propriétaire</button></div>
+                  <p id="securityOwnerPinMessage" class="message" aria-live="polite"></p>
+                </form>
+              </div>
+
+              <div class="security-settings-note">
+                <strong>Codes PIN des collaborateurs</strong>
+                <span>La création et la modification des PIN individuels des collaborateurs restent dans « Équipe et accès ».</span>
+              </div>
+              <div class="security-settings-note">
+                <strong>Appareils connectés</strong>
+                <span>La gestion et la révocation à distance des appareils seront ajoutées après la mise en place d'un identifiant d'appareil sécurisé. Cette fonction n'est pas encore activée.</span>
+              </div>
             </section>
 
             <section class="settings-panel" data-settings-content="preferences" hidden>
