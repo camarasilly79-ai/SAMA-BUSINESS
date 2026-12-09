@@ -703,7 +703,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
               </div>
               <div class="security-settings-note">
                 <strong>Appareils connectés</strong>
-                <span>La gestion et la révocation à distance des appareils seront ajoutées après la mise en place d'un identifiant d'appareil sécurisé. Cette fonction n'est pas encore activée.</span>
+                <span>Consulte les appareils ayant ouvert une session sur ce commerce. Tu peux révoquer à distance un appareil pour invalider ses sessions actives.</span>
+                <div id="securityDevicesList" class="security-devices-list"><p class="muted">Chargement des appareils…</p></div>
+                <p id="securityDevicesMessage" class="message" aria-live="polite"></p>
               </div>
             </section>
 
