@@ -4837,16 +4837,12 @@ async function authenticate(payload) {
     });
   }
 
-  async function loginViewer(staff) {
-    if (!staff || !staff.id) {
-      throw new Error("Profil lecteur invalide.");
+  async function loginViewer(staff, pin) {
+    if (!staff || !staff.id || !/^\\d{4}$/.test(String(pin))) {
+      throw new Error("Profil lecteur ou code PIN invalide.");
     }
 
-    return authenticate({
-      action: "start_viewer_session",
-      identity: "staff",
-      staff_id: staff.id
-    });
+    return loginStaff(staff.id, pin);
   }
 
   async function loginCashier(staffId, pin) {
