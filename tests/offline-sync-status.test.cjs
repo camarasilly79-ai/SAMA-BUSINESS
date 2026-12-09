@@ -279,3 +279,21 @@ test("legacy backup excludes records and queue items belonging to other business
   assert.deepEqual(Array.from(backup.expenses, (r) => r.id), ["orphan-expense"]);
   assert.deepEqual(Array.from(backup.sync_queue, (r) => r.id), ["q-A", "q-orphan"]);
 });
+
+test("blocked and unassigned queue records do not stall later valid operations", () => {
+  const syncStart = source.indexOf("async function syncPendingOperations()");
+  const syncEnd = source.indexOf("SAMA BUSINESS — FRAGMENT 20", syncStart);
+  const syncSource = source.slice(syncStart, syncEnd);
+
+  const unassignedStart = syncSource.indexOf("if (!operation.business_id)");
+  const unassignedEnd = syncSource.indexOf("if (operation.business_id !== currentBusinessId)", unassignedStart);
+  const blockedStart = syncSource.indexOf('if (operation.status === "blocked")');
+  const blockedEnd = syncSource.indexOf("if (operation.nextAttemptAt", blockedStart);
+
+  assert.notEqual(unassignedStart, -1);
+  assert.notEqual(blockedStart, -1);
+  assert.match(syncSource.slice(unassignedStart, unassignedEnd), /continue;/);
+  assert.doesNotMatch(syncSource.slice(unassignedStart, unassignedEnd), /break;/);
+  assert.match(syncSource.slice(blockedStart, blockedEnd), /continue;/);
+  assert.doesNotMatch(syncSource.slice(blockedStart, blockedEnd), /break;/);
+});
