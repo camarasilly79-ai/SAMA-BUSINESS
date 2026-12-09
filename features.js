@@ -613,7 +613,7 @@ async function getDailyReports() {
       <div class="report-line">
         <span>${escapeHTML(closure.date)}</span>
         <strong>
-          Écart : ${money(closure.difference)}
+          <span>Écart :</span> ${money(closure.difference)}
         </strong>
       </div>
     `).join("") || `
@@ -715,7 +715,7 @@ async function getDailyReports() {
           ` : ""}
 
           <small class="muted">
-            Généré le ${escapeHTML(formatDate(report.generated_at))}
+            <span>Généré le</span> ${escapeHTML(formatDate(report.generated_at))}
           </small>
         </div>
 
@@ -770,7 +770,7 @@ async function getDailyReports() {
         <article class="record report-record weekly-report-record">
           <div class="report-record-header">
             <div><strong>Rapport hebdomadaire</strong>
-              <small class="muted">Du ${escapeHTML(report.week_start)} au ${escapeHTML(report.week_end)}</small>
+              <small class="muted"><span>Du</span> ${escapeHTML(report.week_start)} <span>au</span> ${escapeHTML(report.week_end)}</small>
               <small class="muted">${report.status === "complete" ? "Semaine complète" : "Rapport incomplet"}</small>
             </div>
             <div class="report-record-total"><strong>${money(totals.sales_total)}</strong><small class="muted">${escapeHTML(emailLabel)}</small></div>
@@ -1425,7 +1425,7 @@ async function closeRegister(registerId, countedAmount) {
           <div class="report-record-header">
             <div>
               <strong>
-                Clôture du ${escapeHTML(report.business_date || "Date inconnue")}
+                <span>Clôture du</span> ${escapeHTML(report.business_date || "Date inconnue")}
               </strong>
 
               <small class="muted">
