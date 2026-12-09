@@ -1391,6 +1391,7 @@ function summarizeLegacyLocalData(snapshot) {
     sales: 0,
     expenses: 0,
     queue: 0,
+    recoverableQueue: 0,
     otherBusiness: 0,
     unmatchedQueue: 0
   };
@@ -1426,7 +1427,8 @@ function summarizeLegacyLocalData(snapshot) {
       (operation.entity === "sale" && ids.sale.has(payload.sale_id)) ||
       (operation.entity === "expense" && ids.expense.has(payload.expense_id));
 
-    if (!matchesLocalRecord) summary.unmatchedQueue += 1;
+    if (matchesLocalRecord) summary.recoverableQueue += 1;
+    else summary.unmatchedQueue += 1;
   });
 
   return summary;
@@ -1447,7 +1449,7 @@ async function refreshLegacyRecoveryPanel() {
     const orphanCount = summary.products + summary.sales + summary.expenses;
     const queueCount = summary.queue;
 
-    if (orphanCount === 0 && queueCount === 0) {
+    if (orphanCount === 0 && summary.recoverableQueue === 0 && queueCount === 0) {
       panel.classList.add("hidden");
       return;
     }
@@ -1478,7 +1480,7 @@ async function refreshLegacyRecoveryPanel() {
     const applyButton = $("legacyRecoveryApply");
     if (applyButton) {
       applyButton.disabled =
-        orphanCount === 0 ||
+        (orphanCount === 0 && summary.recoverableQueue === 0) ||
         legacyRecoveryBackupReadyForBusiness !== currentBusinessId;
     }
   } catch (error) {
