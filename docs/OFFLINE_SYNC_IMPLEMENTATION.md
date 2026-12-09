@@ -21,13 +21,11 @@ Conserver les opérations locales sans les envoyer sous la session d'un autre co
 
 ### Ventes hors connexion
 
-Elles ne sont pas encore activées. Le Gateway actuel appelle `app_private.gateway_create_sale`, qui génère lui-même un nouvel UUID à chaque appel. Si le serveur enregistre une vente mais que la réponse réseau se perd, le client ne peut pas rejouer la même opération de façon sûre : un nouvel appel peut créer une deuxième vente et décrémenter le stock une deuxième fois.
-
-L'application affiche donc un avertissement et n'enregistre pas de vente lorsqu'elle détecte l'absence de réseau.
+Le frontend met maintenant les ventes en file locale avec un UUID stable et un décrément de stock optimiste. Le flux serveur idempotent est préparé dans la branche, mais il n'est pas opérationnel de bout en bout tant que la migration SQL n'est pas installée et que le Gateway correspondant n'est pas déployé. Ne pas considérer une vente locale en attente comme confirmée par le serveur.
 
 ### Dépenses hors connexion
 
-Même problème : `app_private.gateway_create_expense` génère son propre UUID et n'accepte pas de clé d'idempotence fournie par le client. L'enregistrement hors connexion est donc bloqué pour le moment.
+Le frontend met maintenant les dépenses en file locale avec un UUID stable. Leur confirmation serveur attend également l'installation de la migration idempotente et le déploiement du Gateway correspondant.
 
 ### Anciennes données locales
 
@@ -56,7 +54,9 @@ Les fonctions doivent rester dans le schéma privé ou être exposées uniquemen
 
 - Créer, modifier et désactiver un produit hors ligne, puis se reconnecter : chaque opération doit être appliquée une seule fois.
 - Couper le réseau pendant une requête et vérifier que la file conserve l'opération.
-- Répéter la requête après une réponse perdue : aucune duplication.
+- Répéter la requête après une réponse perdue : aucune duplication, y compris avec deux sessions différentes qui rejouent simultanément le même UUID (verrou transactionnel consulté dans le SQL).
+- Réutiliser le même UUID avec un payload différent : le serveur doit refuser l'opération.
+- Vérifier qu'une vente existante ne possède qu'une seule ligne de vente cohérente et que le total de la vente correspond à cette ligne.
 - Vérifier le comportement après fermeture/réouverture de Safari et redémarrage du téléphone.
 - Tester deux commerces sur le même appareil : aucune opération ne doit être envoyée avec la session de l'autre commerce.
 - Tester les rôles owner, manager, cashier et viewer.
@@ -88,4 +88,13 @@ Le script SQL de travail est actuellement dans `supabase/sql/idempotent_financia
 - Ne pas fusionner ni déployer l'application avant d'avoir converti le SQL en migration, appliqué cette migration sur une base de test, puis déployé le Gateway correspondant.
 - Les ventes et dépenses hors connexion sont mises en attente localement, mais ne sont pas encore opérationnelles de bout en bout tant que les deux RPC idempotentes ne sont pas installées.
 - Une opération refusée par le serveur pour une raison permanente (profil révoqué, stock insuffisant, payload incohérent) reste bloquée pour éviter des écritures financières automatiques incorrectes. Une erreur 401 reste réessayable après reconnexion.
+- **Point restant à corriger avant activation réelle :** une vente refusée définitivement conserve actuellement son enregistrement local et son décrément de stock optimiste. Il faut concevoir et tester une procédure de rapprochement/annulation locale idempotente avant d'activer le flux, afin qu'une vente bloquée ne continue pas à fausser les chiffres du tableau de bord ou le stock affiché.
 - Les anciennes entrées de file sans `business_id` restent bloquées pour éviter leur envoi dans le mauvais commerce.
+
+
+## Revue technique complémentaire — 9 décembre 2026
+
+- Le schéma de production a été consulté en lecture seule pour vérifier les colonnes utilisées par le brouillon SQL. Les types des tables `sales`, `sale_items`, `products`, `stock_movements`, `expenses`, `business_staff` et `business_staff_sessions` correspondent aux colonnes ciblées par le script.
+- Le script SQL a été renforcé sur la branche : verrou consultatif transactionnel par UUID de vente/dépense pour sérialiser les répétitions concurrentes, vérification qu'une vente rejouée possède exactement une ligne `sale_items`, et cohérence entre le total de la vente et le total de sa ligne.
+- Cette vérification de schéma ne remplace pas les tests d'exécution. Aucun SQL n'a été appliqué à Supabase et aucun Edge Function n'a été déployé.
+- Aucun test de concurrence réel n'a été exécuté : la branche Supabase de développement payante n'a pas été créée.
