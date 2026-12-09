@@ -2882,6 +2882,7 @@ const translations = {
     "Stock :": "Stock:",
     "unité(s)": "benn(y)",
     "Vente :": "Jaay:",
+    "Vente :": "Jaay:",
     "restant(s)": "des",
     "Créer votre compte": "Sos sa compte",
     "Démarrez avec 7 jours d'essai gratuit.": "Tambali ak 7 fan yu jarul fay.",
@@ -3233,8 +3234,8 @@ function applyLanguage(code) {
       const translated = dict[record.source] || record.source;
 
       if (translated !== trimmed) {
-        const leading = raw.match(/^\\s*/)?.[0] || "";
-        const trailing = raw.match(/\\s*$/)?.[0] || "";
+        const leading = raw.match(/^\s*/)?.[0] || "";
+        const trailing = raw.match(/\s*$/)?.[0] || "";
         node.nodeValue = leading + translated + trailing;
       }
 
