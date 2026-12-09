@@ -1301,9 +1301,13 @@ async function saveSecurityStaffPin(button) {
   }
 
   const input = row.querySelector("[data-security-staff-pin]");
-  const pin = input?.value || "";
-  if (!/^\d{4}$/.test(pin)) {
-    setMessage("securityStaffPinMessage", "Entre exactement 4 chiffres.", true);
+  const pin = String(input?.value ?? "").trim();
+  const validPin = pin.length === 4 && Array.from(pin).every(char => {
+    const code = char.charCodeAt(0);
+    return code >= 48 && code <= 57;
+  });
+  if (!validPin) {
+    setMessage("securityStaffPinMessage", "Le PIN saisi contient " + pin.length + " caractère(s). Saisis 4 chiffres de 0 à 9.", true);
     input?.focus();
     return;
   }
