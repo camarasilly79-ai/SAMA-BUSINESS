@@ -1204,6 +1204,11 @@ async function loadSecuritySettings() {
       '<div class="security-staff-pin-action"><input type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" data-security-staff-pin placeholder="Nouveau PIN (4 chiffres)" aria-label="Nouveau PIN">' +
       '<button type="button" class="secondary-button" data-security-staff-pin-save>Enregistrer le PIN</button></div></div>'
     ).join("") : '<p class="muted">Aucun collaborateur enregistré.</p>';
+
+    // Attacher directement l'action à chaque bouton nouvellement affiché.
+    pinList.querySelectorAll("[data-security-staff-pin-save]").forEach(button => {
+      button.addEventListener("click", () => saveSecurityStaffPin(button));
+    });
   } catch (error) {
     pinList.textContent = error.message || "Impossible de charger les collaborateurs.";
   }
@@ -1287,35 +1292,42 @@ async function saveSecurityOwnerPin(event) {
   }
 }
 
+async function saveSecurityStaffPin(button) {
+  const row = button.closest("[data-security-staff]");
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (!row || !profile || profile.role !== "owner") {
+    setMessage("securityStaffPinMessage", "Seul le propriétaire peut modifier ces PIN.", true);
+    return;
+  }
+
+  const input = row.querySelector("[data-security-staff-pin]");
+  const pin = input?.value || "";
+  if (!/^\\d{4}$/.test(pin)) {
+    setMessage("securityStaffPinMessage", "Entre exactement 4 chiffres.", true);
+    input?.focus();
+    return;
+  }
+
+  button.disabled = true;
+  setMessage("securityStaffPinMessage", "Enregistrement du nouveau PIN…");
+  try {
+    const result = await window.SamaStaff.changeStaffPin(row.dataset.securityStaff, pin);
+    if (result?.success !== true) {
+      throw new Error(result?.error || "Le serveur n'a pas confirmé la modification du PIN.");
+    }
+    input.value = "";
+    setMessage("securityStaffPinMessage", "PIN du collaborateur modifié avec succès. Le nouveau code est enregistré.");
+  } catch (error) {
+    console.error("Modification du PIN collaborateur :", error);
+    setMessage("securityStaffPinMessage", error.message || "Modification du PIN impossible.", true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function setupSecuritySettings() {
   $("securityPasswordForm")?.addEventListener("submit", saveSecurityPassword);
   $("securityOwnerPinForm")?.addEventListener("submit", saveSecurityOwnerPin);
-  $("securityStaffPinList")?.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-security-staff-pin-save]");
-    if (!button) return;
-    const row = button.closest("[data-security-staff]");
-    const profile = window.SamaStaffSession?.getActiveProfile?.();
-    if (!row || !profile || profile.role !== "owner") {
-      setMessage("securityStaffPinMessage", "Seul le propriétaire peut modifier ces PIN.", true);
-      return;
-    }
-    const input = row.querySelector("[data-security-staff-pin]");
-    const pin = input?.value || "";
-    if (!/^\\d{4}$/.test(pin)) {
-      setMessage("securityStaffPinMessage", "Entre exactement 4 chiffres.", true);
-      return;
-    }
-    button.disabled = true;
-    try {
-      await window.SamaStaff.changeStaffPin(row.dataset.securityStaff, pin);
-      input.value = "";
-      setMessage("securityStaffPinMessage", "PIN du collaborateur mis à jour avec succès.");
-    } catch (error) {
-      setMessage("securityStaffPinMessage", error.message || "Modification du PIN impossible.", true);
-    } finally {
-      button.disabled = false;
-    }
-  });
 }
 
 function updateStaffPinVisibility() {
