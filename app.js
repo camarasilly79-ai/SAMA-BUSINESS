@@ -1351,6 +1351,7 @@ async function ensureOwnerSession() {
    ============================================================ */
 
 let legacyRecoveryBackupReadyForBusiness = null;
+let legacyRecoveryBackupSnapshotSignature = null;
 
 function isActiveBusinessOwner() {
   const profile = window.SamaStaffSession?.getActiveProfile?.();
@@ -1525,6 +1526,7 @@ async function downloadLegacyLocalBackup() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
   legacyRecoveryBackupReadyForBusiness = currentBusinessId;
+  legacyRecoveryBackupSnapshotSignature = JSON.stringify(snapshot);
   if ($("legacyRecoveryMessage")) {
     $("legacyRecoveryMessage").textContent =
       "Sauvegarde préparée. Tu peux maintenant confirmer le rattachement.";
@@ -1569,9 +1571,22 @@ async function recoverLegacyLocalData() {
     const tx = db.transaction(stores, "readwrite");
     const snapshot = {};
     let loaded = 0;
+    let abortReason = null;
 
     const applyUpdates = () => {
       if (!isActiveBusinessOwner() || currentBusinessId !== targetBusinessId) {
+        abortReason = new Error("Le commerce actif a changé. Relance la récupération.");
+        tx.abort();
+        return;
+      }
+
+      if (
+        !legacyRecoveryBackupSnapshotSignature ||
+        JSON.stringify(snapshot) !== legacyRecoveryBackupSnapshotSignature
+      ) {
+        abortReason = new Error(
+          "Les données locales ont changé depuis la sauvegarde. Télécharge une nouvelle sauvegarde avant de continuer."
+        );
         tx.abort();
         return;
       }
@@ -1626,10 +1641,11 @@ async function recoverLegacyLocalData() {
 
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error || new Error("Récupération locale impossible."));
-    tx.onabort = () => reject(tx.error || new Error("Récupération locale annulée."));
+    tx.onabort = () => reject(abortReason || tx.error || new Error("Récupération locale annulée."));
   });
 
   legacyRecoveryBackupReadyForBusiness = null;
+  legacyRecoveryBackupSnapshotSignature = null;
 
   if ($("legacyRecoveryMessage")) {
     $("legacyRecoveryMessage").textContent =
