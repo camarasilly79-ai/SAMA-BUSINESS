@@ -111,14 +111,16 @@ Deno.serve(async (req: Request) => {
       return json({ error: "La session métier ne correspond pas à l'utilisateur connecté." }, 403);
     }
 
+    const { data: activeOwner, error: activeOwnerError } = await admin
+      .from("business_members").select("user_id")
+      .eq("business_id", staffSession.business_id)
+      .eq("user_id", userData.user.id).eq("role", "owner").maybeSingle();
+    if (activeOwnerError || !activeOwner) {
+      return json({ error: "Accès au commerce révoqué." }, 403);
+    }
+
     if (staffSession.role === "owner") {
-      const { data: activeOwner, error: activeOwnerError } = await admin
-        .from("business_members").select("user_id")
-        .eq("business_id", staffSession.business_id)
-        .eq("user_id", userData.user.id).eq("role", "owner").maybeSingle();
-      if (activeOwnerError || !activeOwner) {
-        return json({ error: "Accès propriétaire révoqué." }, 403);
-      }
+      // Le propriétaire est confirmé comme membre actif ci-dessus.
     } else if (staffSession.role === "manager" || staffSession.role === "cashier") {
       const { data: staff, error: staffError } = await admin.from("business_staff")
         .select("id,role,is_active").eq("id", staffSession.staff_id)
