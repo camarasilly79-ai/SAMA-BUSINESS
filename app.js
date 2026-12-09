@@ -230,15 +230,29 @@ async function mergeLocalRecords(storeName, cloudRecords) {
   const localRecords = await all(storeName);
   const pendingOperations = await all("sync_queue");
 
-  const pendingProductIds = new Set();
+  const pendingIdsByStore = {
+    products: new Set(),
+    sales: new Set(),
+    expenses: new Set()
+  };
 
   pendingOperations.forEach((operation) => {
-    if (
-      operation.entity === "product" &&
-      operation.payload?.product_id
-    ) {
-      pendingProductIds.add(operation.payload.product_id);
-    }
+    const storeNameByEntity = {
+      product: "products",
+      sale: "sales",
+      expense: "expenses"
+    };
+    const storeNameForOperation = storeNameByEntity[operation?.entity];
+    if (!storeNameForOperation) return;
+
+    const idField = {
+      product: "product_id",
+      sale: "sale_id",
+      expense: "expense_id"
+    }[operation.entity];
+
+    const recordId = operation.payload?.[idField];
+    if (recordId) pendingIdsByStore[storeNameForOperation].add(recordId);
   });
 
   const merged = new Map();
@@ -250,10 +264,7 @@ async function mergeLocalRecords(storeName, cloudRecords) {
 
   // Les données cloud ne remplacent pas les modifications en attente.
   cloudRecords.forEach((record) => {
-    if (
-      storeName === "products" &&
-      pendingProductIds.has(record.id)
-    ) {
+    if (pendingIdsByStore[storeName]?.has(record.id)) {
       return;
     }
 
@@ -287,12 +298,22 @@ async function mergeLocalRecords(storeName, cloudRecords) {
    ============================================================ */
 
 async function queueSyncOperation(entity, action, payload) {
+  if (!currentBusinessId) {
+    throw new Error("Commerce introuvable : opération hors connexion non enregistrée.");
+  }
+
   const operation = {
     id: uuid(),
+    business_id: currentBusinessId,
     entity,
     action,
     payload,
-    createdAt: new Date().toISOString()
+    status: "pending",
+    attempts: 0,
+    lastError: null,
+    nextAttemptAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   };
 
   await put("sync_queue", operation);
@@ -340,7 +361,20 @@ async function syncPendingOperations() {
         continue;
       }
 
-      // Pour le moment, seules les opérations produits sont prises en charge.
+      // Une ancienne opération sans commerce lié ne doit jamais être
+      // envoyée avec la session d'un autre commerce.
+      if (!operation.business_id) {
+        console.error(
+          "Opération locale sans business_id : synchronisation bloquée pour sécurité.",
+          operation.id
+        );
+        break;
+      }
+
+      // Ne traiter que les opérations du commerce actuellement connecté.
+      if (operation.business_id !== currentBusinessId) continue;
+
+      // Les ventes et dépenses attendent une API idempotente dédiée.
       if (
         operation.entity !== "product" ||
         ![
@@ -350,10 +384,21 @@ async function syncPendingOperations() {
         ].includes(operation.action)
       ) {
         console.warn(
-          "Opération en attente d'une prise en charge :",
-          operation
+          "Opération conservée : prise en charge serveur non disponible.",
+          operation.id,
+          operation.entity,
+          operation.action
         );
-        continue;
+        break;
+      }
+
+      if (operation.status === "blocked") continue;
+
+      if (
+        operation.nextAttemptAt &&
+        new Date(operation.nextAttemptAt).getTime() > Date.now()
+      ) {
+        break;
       }
 
       try {
@@ -383,6 +428,27 @@ async function syncPendingOperations() {
         });
 
       } catch (error) {
+        const attempts = Number(operation.attempts || 0) + 1;
+        const status = Number(error?.status || 0);
+        const permanentFailure = status >= 400 && status < 500 &&
+          ![408, 425, 429].includes(status);
+        const delayMs = Math.min(
+          15 * 60 * 1000,
+          5000 * Math.pow(2, Math.min(attempts - 1, 8))
+        );
+
+        await put("sync_queue", {
+          ...operation,
+          attempts,
+          status: permanentFailure ? "blocked" : "pending",
+          lastError: String(error?.message || "Erreur de synchronisation").slice(0, 500),
+          lastAttemptAt: new Date().toISOString(),
+          nextAttemptAt: permanentFailure
+            ? null
+            : new Date(Date.now() + delayMs).toISOString(),
+          updatedAt: new Date().toISOString()
+        });
+
         console.warn(
           "Synchronisation interrompue. Opération conservée :",
           operation.id,
@@ -418,6 +484,9 @@ window.addEventListener("online", async () => {
   try {
     await syncPendingOperations();
     await syncProductsFromCloud();
+    await syncSalesFromCloud();
+    await syncExpensesFromCloud();
+    await render();
 
     console.log("Synchronisation terminée.");
   } catch (error) {
@@ -3667,9 +3736,16 @@ window.SamaGateway = (function () {
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      throw new Error(
+      const error = new Error(
         result.error || "Erreur de communication avec le serveur."
       );
+      error.status = response.status;
+      error.retryable =
+        response.status === 408 ||
+        response.status === 425 ||
+        response.status === 429 ||
+        response.status >= 500;
+      throw error;
     }
 
     return result.data;
