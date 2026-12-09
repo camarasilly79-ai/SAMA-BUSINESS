@@ -2182,13 +2182,15 @@ function renderRecent(sales, expenses) {
 
   const items = [
     ...sales.map((item) => ({
-      label: `Vente : ${item.productName || "Produit"}`,
+      label: "Vente :",
+      detail: item.productName || "Produit",
       amount: item.total,
       date: item.date
     })),
 
     ...expenses.map((item) => ({
-      label: `Dépense : ${item.name}`,
+      label: "Dépense :",
+      detail: item.name,
       amount: -Number(item.amount),
       date: item.date
     }))
@@ -2197,7 +2199,7 @@ function renderRecent(sales, expenses) {
   target.innerHTML = items.length
     ? items.slice(0, 8).map((item) => `
       <div class="record">
-        <strong>${escapeHTML(item.label)}</strong>
+        <strong><span>${escapeHTML(item.label)}</span> ${escapeHTML(item.detail)}</strong>
         <div>${formatMoney(item.amount)}</div>
         <small class="muted">
           ${new Date(item.date).toLocaleString("fr-FR")}
@@ -2879,6 +2881,7 @@ const translations = {
     "Coût d'achat :": "Njëgu jënd:",
     "Stock :": "Stock:",
     "unité(s)": "benn(y)",
+    "Vente :": "Jaay:",
     "restant(s)": "des",
     "Créer votre compte": "Sos sa compte",
     "Démarrez avec 7 jours d'essai gratuit.": "Tambali ak 7 fan yu jarul fay.",
