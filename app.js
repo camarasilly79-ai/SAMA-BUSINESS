@@ -456,6 +456,23 @@ async function recordPermanentSyncFailure(operation, attempts, error) {
   });
 }
 
+function getHttpStatus(error) {
+  const candidates = [
+    error?.status,
+    error?.context?.status,
+    error?.response?.status,
+    error?.cause?.status,
+    error?.cause?.context?.status
+  ];
+  for (const candidate of candidates) {
+    const status = Number(candidate);
+    if (Number.isInteger(status) && status >= 100 && status <= 599) {
+      return status;
+    }
+  }
+  return 0;
+}
+
 async function syncPendingOperations() {
   if (!navigator.onLine || !window.SamaGateway || window.__samaSyncRunning) return;
 
@@ -517,7 +534,7 @@ async function syncPendingOperations() {
         }
       } catch (error) {
         const attempts = Number(operation.attempts || 0) + 1;
-        const status = Number(error?.status || 0);
+        const status = getHttpStatus(error);
         // 401 peut être résolu après reconnexion; 403/validation/conflit nécessitent une intervention.
         const permanentFailure = status === 403 ||
           (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
