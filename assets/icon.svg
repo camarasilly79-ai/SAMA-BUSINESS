@@ -1,7 +1,15 @@
-
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="110" fill="#123F32"/>
-  <path d="M128 154h256v52H128zm0 76h256v52H128zm0 76h166v52H128z" fill="#fff"/>
-  <circle cx="365" cy="333" r="54" fill="#D9B56D"/>
-  <path d="M342 333l16 16 31-34" fill="none" stroke="#123F32" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#092c24"/><stop offset="1" stop-color="#123c32"/></linearGradient>
+ <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1d765d"/><stop offset=".55" stop-color="#20a96b"/><stop offset="1" stop-color="#a6df35"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4d77b"/><stop offset="1" stop-color="#c58c19"/></linearGradient>
+</defs>
+<rect x="12" y="12" width="488" height="488" rx="112" fill="url(#bg)" stroke="url(#gold)" stroke-width="9"/>
+<path d="M78 192c0-48 28-76 77-76h150c38 0 62 20 62 52 0 29-19 48-55 57 47 5 73 30 73 70 0 48-36 77-91 77H140c-45 0-69-23-69-62 0-30 17-51 49-61-27-9-42-27-42-57zm77-26c-17 0-26 9-26 24s9 24 26 24h133c17 0 26-8 26-23s-9-25-26-25zm-10 120c-18 0-28 10-28 26s10 25 28 25h151c21 0 32-9 32-26s-11-25-32-25z" fill="url(#green)"/>
+<path d="M305 242h92l-12 91c-2 13-12 22-25 22h-38c-13 0-23-9-25-22l-13-91h-20" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M316 269h70M321 294h61M327 319h49" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+<circle cx="336" cy="374" r="10" fill="#fff"/><circle cx="379" cy="374" r="10" fill="#fff"/>
+<path d="M108 410c100-6 190-39 269-102 33-27 60-57 83-91" fill="none" stroke="url(#gold)" stroke-width="12" stroke-linecap="round"/>
+<path d="M429 204l39-9-4 42" fill="none" stroke="url(#gold)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M373 187v-36h20v36M405 187v-59h20v59M437 187V97h20v90" fill="url(#green)" opacity=".95"/>
 </svg>
