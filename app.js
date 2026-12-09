@@ -1083,6 +1083,81 @@ function renderSubscription() {
    ============================================================ */
 
 
+async function loadBusinessSettings() {
+  const form = $("businessSettingsForm");
+  if (!form) return;
+
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (!profile || profile.role !== "owner") {
+    form.hidden = true;
+    setMessage("businessSettingsMessage", "Seul le propriétaire peut consulter et modifier ces informations.", true);
+    return;
+  }
+
+  form.hidden = false;
+  setMessage("businessSettingsMessage", "Chargement des informations…");
+  try {
+    const response = await window.SamaStaff.getBusinessProfile();
+    const business = response?.business || {};
+    const fields = {
+      businessSettingName: business.name,
+      businessSettingType: business.business_type,
+      businessSettingPhone: business.phone,
+      businessSettingEmail: business.email,
+      businessSettingAddress: business.address,
+      businessSettingCity: business.city,
+      businessSettingNinea: business.ninea,
+      businessSettingRccm: business.rccm,
+      businessSettingFooter: business.receipt_footer
+    };
+    Object.entries(fields).forEach(([id, value]) => {
+      if ($(id)) $(id).value = value || "";
+    });
+    if ($("businessSettingCountry")) $("businessSettingCountry").value = business.country_code === "SN" ? "Sénégal" : (business.country_code || "—");
+    if ($("businessSettingCurrency")) $("businessSettingCurrency").value = business.currency === "XOF" ? "Franc CFA (XOF)" : (business.currency || "—");
+    setMessage("businessSettingsMessage", "");
+  } catch (error) {
+    console.error("Chargement du commerce :", error);
+    setMessage("businessSettingsMessage", error.message || "Impossible de charger les informations du commerce.", true);
+  }
+}
+
+async function saveBusinessSettings(event) {
+  event.preventDefault();
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (!profile || profile.role !== "owner") {
+    setMessage("businessSettingsMessage", "Seul le propriétaire peut modifier ces informations.", true);
+    return;
+  }
+
+  const button = $("saveBusinessSettings");
+  if (button) button.disabled = true;
+  const changes = {
+    name: $("businessSettingName")?.value.trim() || "",
+    business_type: $("businessSettingType")?.value.trim() || "",
+    phone: $("businessSettingPhone")?.value.trim() || "",
+    email: $("businessSettingEmail")?.value.trim() || "",
+    address: $("businessSettingAddress")?.value.trim() || "",
+    city: $("businessSettingCity")?.value.trim() || "",
+    ninea: $("businessSettingNinea")?.value.trim() || "",
+    rccm: $("businessSettingRccm")?.value.trim() || "",
+    receipt_footer: $("businessSettingFooter")?.value.trim() || ""
+  };
+
+  try {
+    const response = await window.SamaStaff.updateBusinessProfile(changes);
+    const business = response?.business || {};
+    currentBusinessName = business.name || changes.name;
+    if ($("businessLabel")) $("businessLabel").textContent = currentBusinessName;
+    setMessage("businessSettingsMessage", "Les informations du commerce ont été enregistrées.");
+  } catch (error) {
+    console.error("Enregistrement du commerce :", error);
+    setMessage("businessSettingsMessage", error.message || "Impossible d'enregistrer les informations.", true);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 function setupSettingsNavigation() {
   document.querySelectorAll("[data-settings-panel]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -1095,6 +1170,7 @@ function setupSettingsNavigation() {
         panel.hidden = !active;
         panel.classList.toggle("active", active);
       });
+      if (name === "business") loadBusinessSettings();
       if (name === "team") loadStaffSettings();
       if (name === "weekly") window.SamaFeatures?.loadWeeklyRecipientsSettings?.();
     });
@@ -4324,6 +4400,7 @@ async function init() {
     setupReportSettings();
     setupSettingsNavigation();
     setupTeamSettings();
+    $("businessSettingsForm")?.addEventListener("submit", saveBusinessSettings);
 
     $("activeProfileButton")?.addEventListener("click", toggleActiveProfilePanel);
     document.addEventListener("click", (event) => {
@@ -4728,6 +4805,14 @@ window.SamaStaff = (() => {
         staff_id: staffId,
         ...changes
       });
+    },
+
+    getBusinessProfile() {
+      return call("get_business_profile");
+    },
+
+    updateBusinessProfile(changes) {
+      return call("update_business_profile", changes);
     }
 
   };
