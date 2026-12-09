@@ -1302,7 +1302,7 @@ async function saveSecurityStaffPin(button) {
 
   const input = row.querySelector("[data-security-staff-pin]");
   const pin = input?.value || "";
-  if (!/^\\d{4}$/.test(pin)) {
+  if (!/^\d{4}$/.test(pin)) {
     setMessage("securityStaffPinMessage", "Entre exactement 4 chiffres.", true);
     input?.focus();
     return;
