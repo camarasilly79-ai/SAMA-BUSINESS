@@ -1862,6 +1862,11 @@ async function addSale(event) {
     setMessage("saleMessage", "Le service sécurisé n'est pas disponible.", true);
     return;
   }
+  const saleProfile = window.SamaStaffSession.getActiveProfile?.();
+  if (!["owner", "manager", "cashier"].includes(saleProfile?.role)) {
+    setMessage("saleMessage", "Ce profil n'est pas autorisé à enregistrer une vente.", true);
+    return;
+  }
   if (!["cash", "wave", "orange_money", "other"].includes(payment)) {
     setMessage("saleMessage", "Mode de paiement invalide.", true);
     return;
