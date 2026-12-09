@@ -1867,38 +1867,30 @@ try {
 }
 
 
-/* SAMA BUSINESS — FRAGMENT 15
-   DÉCONNEXION COMPLÈTE ET NETTOYAGE DES SESSIONS */
+/* SAMA BUSINESS — CHANGEMENT DE PROFIL
+   Ferme uniquement la session PIN du profil courant.
+   Le compte Supabase reste connecté pour permettre
+   de choisir ensuite Propriétaire, Manager ou Caissier. */
 
 async function logout() {
   try {
-    // Fermer d'abord la session personnalisée.
     if (window.SamaStaffSession) {
       window.SamaStaffSession.logoutProfile();
     }
 
-    // Fermer ensuite la session Supabase.
-    if (supabaseClient) {
-      const { error } = await supabaseClient.auth.signOut();
-
-      if (error) {
-        throw error;
-      }
-    }
-
-    currentUser = null;
-    currentBusinessId = null;
-    currentBusinessName = "";
-    currentSubscription = null;
+    window.samaSelectedProfile = null;
+    window.samaOwnerPinSetupPending = false;
     isBusinessOwner = false;
 
-    showAuth();
+    // Revenir au sélecteur des profils sans fermer
+    // le compte principal ni interrompre la session Supabase.
+    await showProfileSelection();
 
   } catch (error) {
-    console.error("Erreur de déconnexion :", error);
+    console.error("Erreur lors du changement de profil :", error);
 
     alert(
-      "Impossible de fermer complètement la session : " +
+      "Impossible de revenir au choix des profils : " +
       error.message
     );
   }
@@ -3790,14 +3782,34 @@ $("backToProfiles")?.addEventListener("click", () => {
   if ($("profilePinConfirm")) $("profilePinConfirm").value = "";
 });
 
-$("backToLoginFromProfiles")?.addEventListener("click", () => {
-  $("profileSelectionSection")?.classList.add("hidden");
-  $("profilePinSection")?.classList.add("hidden");
+$("backToLoginFromProfiles")?.addEventListener("click", async () => {
+  try {
+    if (window.SamaStaffSession) {
+      window.SamaStaffSession.logoutProfile();
+    }
 
-  window.samaSelectedProfile = null;
-  window.samaOwnerPinSetupPending = false;
+    if (supabaseClient) {
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) throw error;
+    }
 
-  showAuth();
+    currentUser = null;
+    currentBusinessId = null;
+    currentBusinessName = "";
+    currentSubscription = null;
+    isBusinessOwner = false;
+    window.samaSelectedProfile = null;
+    window.samaOwnerPinSetupPending = false;
+
+    showAuth();
+  } catch (error) {
+    console.error("Déconnexion du compte :", error);
+    setMessage(
+      "profileSelectionMessage",
+      error.message || "Impossible de déconnecter le compte.",
+      true
+    );
+  }
 });
 
     $("backToLogin")?.addEventListener("click", () => {
