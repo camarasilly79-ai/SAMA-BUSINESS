@@ -144,3 +144,65 @@ test("server sale retries are idempotent and reject changed payloads", () => {
   assert.match(saleSql, /return p_sale_id;/);
   assert.match(saleSql, /set stock_quantity = stock_quantity - p_quantity/);
 });
+
+const recoveryStart = source.indexOf("function summarizeLegacyLocalData(snapshot)");
+const recoveryEnd = source.indexOf("async function refreshLegacyRecoveryPanel()", recoveryStart);
+assert.notEqual(recoveryStart, -1, "legacy recovery summary must exist");
+assert.notEqual(recoveryEnd, -1, "legacy recovery summary must end before panel refresh");
+const recoveryContext = { currentBusinessId: "shop-A" };
+vm.runInNewContext(
+  source.slice(recoveryStart, recoveryEnd) +
+    "\nglobalThis.summarizeLegacyLocalData = summarizeLegacyLocalData;",
+  recoveryContext
+);
+
+test("legacy recovery counts only unassigned records and current-business queue links", () => {
+  const summary = recoveryContext.summarizeLegacyLocalData({
+    products: [
+      { id: "orphan-product" },
+      { id: "product-A", business_id: "shop-A" },
+      { id: "product-B", business_id: "shop-B" }
+    ],
+    sales: [
+      { id: "orphan-sale" },
+      { id: "sale-B", business_id: "shop-B" }
+    ],
+    expenses: [{ id: "orphan-expense" }],
+    sync_queue: [
+      { entity: "product", payload: { product_id: "orphan-product" } },
+      { entity: "sale", payload: { sale_id: "sale-B" } },
+      { entity: "expense", payload: { expense_id: "missing-expense" } }
+    ]
+  });
+
+  assert.equal(summary.products, 1);
+  assert.equal(summary.sales, 1);
+  assert.equal(summary.expenses, 1);
+  assert.equal(summary.otherBusiness, 2);
+  assert.equal(summary.queue, 3);
+  assert.equal(summary.recoverableQueue, 1);
+  assert.equal(summary.unmatchedQueue, 2);
+});
+
+test("legacy recovery requires an owner, a backup and explicit confirmation", () => {
+  const recoveryStart = source.indexOf("async function recoverLegacyLocalData()");
+  const recoveryEnd = source.indexOf("async function startApplication()", recoveryStart);
+  const recoverySource = source.slice(recoveryStart, recoveryEnd);
+  assert.match(recoverySource, /if \(!isActiveBusinessOwner\(\)\)/);
+  assert.match(recoverySource, /legacyRecoveryBackupReadyForBusiness !== currentBusinessId/);
+  assert.match(recoverySource, /window\.confirm\(/);
+  assert.match(recoverySource, /const targetBusinessId = currentBusinessId/);
+  assert.match(recoverySource, /record\.business_id === targetBusinessId/);
+  assert.match(recoverySource, /business_id: targetBusinessId/);
+});
+
+test("legacy recovery never attaches an orphan queue item without a matching local record", () => {
+  const matchStart = source.indexOf("function operationMatchesLocalBusinessRecord(operation, ids)");
+  const matchEnd = source.indexOf("async function recoverLegacyLocalData()", matchStart);
+  assert.notEqual(matchStart, -1);
+  const matchSource = source.slice(matchStart, matchEnd);
+  assert.match(matchSource, /ids\.product\.has\(payload\.product_id\)/);
+  assert.match(matchSource, /ids\.sale\.has\(payload\.sale_id\)/);
+  assert.match(matchSource, /ids\.expense\.has\(payload\.expense_id\)/);
+  assert.match(matchSource, /return false;/);
+});
