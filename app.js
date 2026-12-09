@@ -368,6 +368,94 @@ async function queueSyncOperation(entity, action, payload) {
 
 /* SAMA BUSINESS — FILE DE SYNCHRONISATION LOCAL-FIRST */
 
+/* Récupération atomique après un refus serveur définitif.
+   Les erreurs réseau ambiguës ne passent jamais dans cette fonction. */
+async function recordPermanentSyncFailure(operation, attempts, error) {
+  const entityStore = operation.entity === "sale" ? "sales" :
+    operation.entity === "expense" ? "expenses" : null;
+  const stores = ["sync_queue"];
+  if (entityStore) stores.push(entityStore);
+  if (operation.entity === "sale") stores.push("products");
+
+  const idField = operation.entity === "sale" ? "sale_id" : "expense_id";
+  const recordId = operation.payload?.[idField];
+  const safeMessage = String(error?.message || "Opération refusée par le serveur.").slice(0, 300);
+
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, "readwrite");
+    const queueStore = tx.objectStore("sync_queue");
+    const queueRequest = queueStore.get(operation.id);
+
+    queueRequest.onsuccess = () => {
+      const queued = queueRequest.result;
+      if (!queued || queued.status === "blocked") return;
+
+      const markQueueBlocked = () => queueStore.put({
+        ...queued,
+        attempts,
+        status: "blocked",
+        lastError: safeMessage,
+        lastAttemptAt: new Date().toISOString(),
+        nextAttemptAt: null,
+        updatedAt: new Date().toISOString()
+      });
+
+      if (operation.entity === "sale" && recordId) {
+        const saleStore = tx.objectStore("sales");
+        const saleRequest = saleStore.get(recordId);
+
+        saleRequest.onsuccess = () => {
+          const sale = saleRequest.result;
+          if (sale && sale.sync_status !== "rejected" && sale.sync_status !== "synced") {
+            const productStore = tx.objectStore("products");
+            const productRequest = productStore.get(operation.payload.product_id);
+
+            productRequest.onsuccess = () => {
+              const product = productRequest.result;
+              if (product) {
+                productStore.put({
+                  ...product,
+                  stock: Number(product.stock || 0) + Number(operation.payload.quantity || sale.quantity || 0)
+                });
+              }
+              saleStore.put({
+                ...sale,
+                sync_status: "rejected",
+                rejection_reason: safeMessage,
+                rejected_at: new Date().toISOString()
+              });
+              markQueueBlocked();
+            };
+          } else {
+            markQueueBlocked();
+          }
+        };
+      } else if (operation.entity === "expense" && recordId) {
+        const expenseStore = tx.objectStore("expenses");
+        const expenseRequest = expenseStore.get(recordId);
+        expenseRequest.onsuccess = () => {
+          const expense = expenseRequest.result;
+          if (expense && expense.sync_status !== "synced") {
+            expenseStore.put({
+              ...expense,
+              sync_status: "rejected",
+              rejection_reason: safeMessage,
+              rejected_at: new Date().toISOString()
+            });
+          }
+          markQueueBlocked();
+        };
+      } else {
+        markQueueBlocked();
+      }
+    };
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 async function syncPendingOperations() {
   if (!navigator.onLine || !window.SamaGateway || window.__samaSyncRunning) return;
 
@@ -435,15 +523,19 @@ async function syncPendingOperations() {
           (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
         const delayMs = Math.min(15 * 60 * 1000, 5000 * Math.pow(2, Math.min(attempts - 1, 8)));
 
-        await put("sync_queue", {
-          ...operation,
-          attempts,
-          status: permanentFailure ? "blocked" : "pending",
-          lastError: String(error?.message || "Erreur de synchronisation").slice(0, 500),
-          lastAttemptAt: new Date().toISOString(),
-          nextAttemptAt: permanentFailure ? null : new Date(Date.now() + delayMs).toISOString(),
-          updatedAt: new Date().toISOString()
-        });
+        if (permanentFailure) {
+          await recordPermanentSyncFailure(operation, attempts, error);
+        } else {
+          await put("sync_queue", {
+            ...operation,
+            attempts,
+            status: "pending",
+            lastError: String(error?.message || "Erreur de synchronisation").slice(0, 500),
+            lastAttemptAt: new Date().toISOString(),
+            nextAttemptAt: new Date(Date.now() + delayMs).toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
         console.warn("Synchronisation interrompue; opération conservée :", operation.id, error);
         break;
       }
