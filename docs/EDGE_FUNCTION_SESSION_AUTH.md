@@ -15,7 +15,8 @@ Le jeton métier est haché en SHA-256 côté serveur puis comparé à `business
 - `owner_user_id` doit correspondre à l'utilisateur du JWT.
 - Le propriétaire doit toujours être membre actif du commerce lorsqu'il agit avec le rôle `owner`.
 - Le rapport et la caisse clôturée doivent appartenir au `business_id` de la session.
-- Le profil actif doit correspondre à `closed_by` (propriétaire) ou `closed_by_staff_id` (employé).
+- Le propriétaire actif peut transmettre le rapport de son commerce.
+- Un manager ou caissier ne peut transmettre que le rapport de la caisse qu'il a lui-même clôturée.
 - Les paramètres d'envoi restent modifiables uniquement par le propriétaire ; le fournisseur Resend et le marquage d'état restent inchangés.
 
 ## generate-weekly-report
@@ -23,7 +24,8 @@ Le jeton métier est haché en SHA-256 côté serveur puis comparé à `business
 - Les profils `owner`, `manager` et `cashier` peuvent déclencher l'automatisation.
 - Le profil employé doit être encore actif et son rôle doit toujours correspondre à la session.
 - La caisse du dimanche doit être clôturée.
-- La clôture doit appartenir au profil qui déclenche la génération : `closed_by` pour le propriétaire ou `closed_by_staff_id` pour l'employé.
+- Le propriétaire actif peut générer un rapport pour une caisse du dimanche clôturée.
+- Un manager ou caissier ne peut déclencher l'automatisation que pour la caisse qu'il a lui-même clôturée.
 - Le profil `viewer` est refusé.
 - L'archivage, les destinataires, le contenu et l'envoi hebdomadaire ne sont pas modifiés.
 
