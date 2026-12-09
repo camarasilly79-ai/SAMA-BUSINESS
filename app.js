@@ -1053,6 +1053,99 @@ function renderSubscription() {
    ============================================================ */
 
 
+function setupSettingsNavigation() {
+  document.querySelectorAll("[data-settings-panel]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const name = button.dataset.settingsPanel;
+      document.querySelectorAll("[data-settings-panel]").forEach((item) =>
+        item.classList.toggle("active", item === button)
+      );
+      document.querySelectorAll("[data-settings-content]").forEach((panel) => {
+        const active = panel.dataset.settingsContent === name;
+        panel.hidden = !active;
+        panel.classList.toggle("active", active);
+      });
+      if (name === "team") loadStaffSettings();
+      if (name === "weekly") window.SamaFeatures?.loadWeeklyRecipientsSettings?.();
+    });
+  });
+}
+
+function updateStaffPinVisibility() {
+  const viewer = $("staffRole")?.value === "viewer";
+  const fields = $("staffPinFields");
+  const pin = $("staffPin");
+  if (fields) fields.hidden = viewer;
+  if (pin) pin.required = !viewer;
+}
+
+async function loadStaffSettings() {
+  const list = $("staffSettingsList");
+  if (!list) return;
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (!profile || profile.role !== "owner") {
+    list.textContent = "Seul le propriétaire peut gérer les profils.";
+    return;
+  }
+  list.textContent = "Chargement des profils…";
+  try {
+    const response = await window.SamaStaff.listStaff();
+    const profiles = Array.isArray(response) ? response :
+      response?.staff || response?.data?.staff || [];
+    const active = profiles.filter(item =>
+      item.is_active !== false && ["manager", "cashier", "viewer"].includes(item.role)
+    );
+    const labels = {manager:"Manager", cashier:"Caissier", viewer:"Consultation"};
+    list.innerHTML = active.length ? active.map(item =>
+      '<div class="settings-staff-row"><div><strong>' +
+      escapeSettingsText(item.full_name || "Sans nom") +
+      '</strong><small>' + labels[item.role] + '</small></div><span class="staff-status">Actif</span></div>'
+    ).join("") : '<p class="muted">Aucun collaborateur enregistré pour le moment.</p>';
+  } catch (error) {
+    list.textContent = error.message || "Impossible de charger les profils.";
+  }
+}
+
+function escapeSettingsText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;"
+  })[char]);
+}
+
+function setupTeamSettings() {
+  $("staffRole")?.addEventListener("change", updateStaffPinVisibility);
+  updateStaffPinVisibility();
+  $("staffCreateForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const profile = window.SamaStaffSession?.getActiveProfile?.();
+    if (!profile || profile.role !== "owner") {
+      setMessage("staffSettingsMessage", "Seul le propriétaire peut créer des profils.", true);
+      return;
+    }
+    const name = $("staffFullName")?.value.trim();
+    const role = $("staffRole")?.value;
+    const pin = $("staffPin")?.value || "";
+    if (!name || !["manager", "cashier", "viewer"].includes(role)) return;
+    if (role !== "viewer" && !/^\\d{4}$/.test(pin)) {
+      setMessage("staffSettingsMessage", "Le code PIN doit contenir exactement 4 chiffres.", true);
+      return;
+    }
+    const button = $("staffCreateButton");
+    if (button) button.disabled = true;
+    try {
+      await window.SamaStaff.createStaff(name, role, role === "viewer" ? null : pin);
+      $("staffCreateForm").reset();
+      updateStaffPinVisibility();
+      setMessage("staffSettingsMessage", "Profil créé avec succès.");
+      await loadStaffSettings();
+    } catch (error) {
+      setMessage("staffSettingsMessage", error.message || "Création du profil impossible.", true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+}
+
 function setupReportSettings() {
   $("reportChannel")?.addEventListener(
     "change",
@@ -1072,6 +1165,13 @@ function setReportTabVisibility(visible) {
   tab.hidden = !visible;
   tab.classList.toggle("hidden", !visible);
   tab.setAttribute("aria-hidden", String(!visible));
+
+  const settingsView = $("view-settings");
+  if (!visible && settingsView?.classList.contains("active")) {
+    settingsView.classList.add("hidden");
+    settingsView.classList.remove("active");
+    settingsView.hidden = true;
+  }
 }
 
 function setReportFieldVisibility(inputId, visible) {
@@ -1132,7 +1232,7 @@ async function loadReportSettings() {
   const profile = window.SamaStaffSession?.getActiveProfile?.();
 
   if (!profile || profile.role !== "owner") {
-    const settingsView = $("view-report-settings");
+    const settingsView = $("view-settings");
 
     if (settingsView) {
       settingsView.hidden = true;
@@ -2576,7 +2676,7 @@ function setupNavigation() {
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => {
       const viewName = button.dataset.view;
-       if (viewName === "report-settings") {
+       if (viewName === "settings") {
   if (!isBusinessOwner) {
     alert("Seul le propriétaire peut accéder à ces paramètres.");
     setReportTabVisibility(false);
@@ -2605,6 +2705,11 @@ function setupNavigation() {
 
       if (viewName === "cash") {
         refreshCashInterface();
+      }
+
+      if (viewName === "settings") {
+        loadStaffSettings();
+        window.SamaFeatures?.loadWeeklyRecipientsSettings?.();
       }
     });
   });
@@ -3620,6 +3725,8 @@ async function init() {
     setupLanguage();
     setupCashAndReports();
     setupReportSettings();
+    setupSettingsNavigation();
+    setupTeamSettings();
 
     $("signupForm")?.addEventListener("submit", signup);
     $("loginForm")?.addEventListener("submit", login);
