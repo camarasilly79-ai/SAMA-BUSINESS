@@ -1823,6 +1823,7 @@ async function recoverLegacyLocalData() {
 }
 
 async function startApplication() {
+  renderActiveProfile();
   try {
     if (!db) await openDB();
 
@@ -1896,6 +1897,48 @@ try {
    Ferme uniquement la session PIN du profil courant.
    Le compte Supabase reste connecté pour permettre
    de choisir ensuite Propriétaire, Manager ou Caissier. */
+
+function renderActiveProfile() {
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  const button = $("activeProfileButton");
+  const label = button?.querySelector(".active-profile-button-label");
+  const nameNode = $("activeProfileName");
+  const roleNode = $("activeProfileRole");
+  const panel = $("activeProfilePanel");
+  if (!button || !label || !nameNode || !roleNode) return;
+
+  if (!profile) {
+    label.textContent = "Profil";
+    nameNode.textContent = "Aucun profil actif";
+    roleNode.textContent = "";
+    if (panel) panel.classList.add("hidden");
+    button.setAttribute("aria-expanded", "false");
+    return;
+  }
+
+  const roleLabels = {
+    owner: "Propriétaire",
+    manager: "Manager",
+    cashier: "Caissier",
+    viewer: "Consultation"
+  };
+  const fallbackName = profile.role === "owner"
+    ? (currentUser?.user_metadata?.full_name || currentUser?.email || "Propriétaire")
+    : roleLabels[profile.role] || "Profil";
+  const fullName = profile.full_name || profile.name || fallbackName;
+  label.textContent = fullName;
+  nameNode.textContent = fullName;
+  roleNode.textContent = roleLabels[profile.role] || "Profil actif";
+}
+
+function toggleActiveProfilePanel() {
+  const button = $("activeProfileButton");
+  const panel = $("activeProfilePanel");
+  if (!button || !panel) return;
+  const willOpen = panel.classList.contains("hidden");
+  panel.classList.toggle("hidden", !willOpen);
+  button.setAttribute("aria-expanded", String(willOpen));
+}
 
 async function logout() {
   try {
@@ -3918,9 +3961,32 @@ async function showProfileSelection() {
         viewer: "Consultation"
       };
 
-      button.textContent =
-        labels[profile.role] + " — " + profile.full_name;
+      const descriptions = {
+        manager: "Supervision et gestion des opérations",
+        cashier: "Ventes et gestion de la caisse",
+        viewer: "Consultation des informations et rapports"
+      };
+      const icons = { manager: "▦", cashier: "▤", viewer: "◉" };
+      const icon = document.createElement("span");
+      icon.className = "profile-choice-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = icons[profile.role] || "•";
 
+      const copy = document.createElement("span");
+      copy.className = "profile-choice-copy";
+      const name = document.createElement("strong");
+      name.textContent = (profile.full_name || labels[profile.role]);
+      const description = document.createElement("small");
+      description.textContent = labels[profile.role] + " · " + descriptions[profile.role];
+      copy.append(name, description);
+
+      const arrow = document.createElement("span");
+      arrow.className = "profile-choice-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "›";
+
+      button.append(icon, copy, arrow);
+      button.setAttribute("aria-label", labels[profile.role] + " : " + (profile.full_name || ""));
       button.onclick = () => {
         openSelectedProfile(profile);
       };
@@ -4142,6 +4208,17 @@ async function init() {
     setupReportSettings();
     setupSettingsNavigation();
     setupTeamSettings();
+
+    $("activeProfileButton")?.addEventListener("click", toggleActiveProfilePanel);
+    document.addEventListener("click", (event) => {
+      const wrap = document.querySelector(".active-profile-wrap");
+      if (wrap && !wrap.contains(event.target)) {
+        $("activeProfilePanel")?.classList.add("hidden");
+        $("activeProfileButton")?.setAttribute("aria-expanded", "false");
+      }
+    });
+    window.addEventListener("sama:profile-changed", renderActiveProfile);
+    renderActiveProfile();
 
     $("signupForm")?.addEventListener("submit", signup);
     $("loginForm")?.addEventListener("submit", login);
