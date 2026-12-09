@@ -66,10 +66,12 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "La session active ne correspond pas à ce commerce." }, 403);
     }
 
+    const { data: activeOwner, error: activeOwnerError } = await admin.from("business_members").select("user_id")
+      .eq("business_id", businessId).eq("user_id", ud.user.id).eq("role", "owner").maybeSingle();
+    if (activeOwnerError || !activeOwner) return reply({ error: "Accès au commerce révoqué." }, 403);
+
     if (staffSession.role === "owner") {
-      const { data: owner, error: ownerError } = await admin.from("business_members").select("user_id")
-        .eq("business_id", businessId).eq("user_id", ud.user.id).eq("role", "owner").maybeSingle();
-      if (ownerError || !owner) return reply({ error: "Accès propriétaire révoqué." }, 403);
+      // Le propriétaire est confirmé comme membre actif ci-dessus.
     } else if (staffSession.role === "manager" || staffSession.role === "cashier") {
       const { data: staff, error: staffError } = await admin.from("business_staff")
         .select("id,role,is_active").eq("id", staffSession.staff_id)
