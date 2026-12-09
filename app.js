@@ -1191,6 +1191,7 @@ async function loadSecuritySettings() {
   forms.forEach(id => { if ($(id)) $(id).hidden = false; });
   setMessage("securityPasswordMessage", "");
   setMessage("securityOwnerPinMessage", "");
+  loadSecurityDevices();
   if (!pinList) return;
   pinList.textContent = "Chargement des collaborateurs…";
   try {
@@ -1211,6 +1212,54 @@ async function loadSecuritySettings() {
     });
   } catch (error) {
     pinList.textContent = error.message || "Impossible de charger les collaborateurs.";
+  }
+}
+
+ 
+async function loadSecurityDevices() {
+  const list = $("securityDevicesList");
+  if (!list) return;
+  const currentId = window.SamaStaffSession?.getDeviceId?.();
+  list.textContent = "Chargement des appareils…";
+  try {
+    const response = await window.SamaStaff?.listDevices?.();
+    const devices = Array.isArray(response?.devices) ? response.devices : [];
+    if (!devices.length) {
+      list.innerHTML = '<p class="muted">Aucun appareil enregistré pour le moment. Les appareils apparaîtront après leur prochaine connexion par PIN.</p>';
+      return;
+    }
+    list.innerHTML = devices.map(device => {
+      const current = device.device_id === currentId;
+      const revoked = !!device.revoked_at;
+      const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).toLocaleString("fr-FR") : "Date inconnue";
+      const firstSeen = device.first_seen_at ? new Date(device.first_seen_at).toLocaleDateString("fr-FR") : "";
+      return '<div class="security-device-row" data-security-device="' + escapeSettingsText(device.device_id) + '">' +
+        '<div class="security-device-info"><strong>' + escapeSettingsText(device.device_name || "Appareil") + (current ? ' <span class="security-device-current">Cet appareil</span>' : '') + '</strong>' +
+        '<span>' + (revoked ? 'Révoqué' : 'Actif') + ' · Dernière activité : ' + escapeSettingsText(lastSeen) + (firstSeen ? ' · Ajouté le ' + escapeSettingsText(firstSeen) : '') + '</span></div>' +
+        (revoked ? '<span class="muted">Accès révoqué</span>' : '<button type="button" class="secondary-button" data-security-device-revoke>' + (current ? 'Déconnecter cet appareil' : 'Révoquer') + '</button>') +
+        '</div>';
+    }).join("");
+    list.querySelectorAll("[data-security-device-revoke]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const row = button.closest("[data-security-device]");
+        const deviceId = row?.dataset.securityDevice;
+        if (!deviceId) return;
+        if (!window.confirm("Révoquer cet appareil ? Sa session actuelle sera invalidée.")) return;
+        button.disabled = true;
+        setMessage("securityDevicesMessage", "Révocation de l’appareil…");
+        try {
+          await window.SamaStaff.revokeDevice(deviceId);
+          setMessage("securityDevicesMessage", "Appareil révoqué. Ses sessions actives ont été invalidées.");
+          await loadSecurityDevices();
+          if (deviceId === currentId) window.SamaStaffSession?.logoutProfile?.();
+        } catch (error) {
+          setMessage("securityDevicesMessage", error.message || "Révocation impossible.", true);
+          button.disabled = false;
+        }
+      });
+    });
+  } catch (error) {
+    list.textContent = error.message || "Impossible de charger les appareils.";
   }
 }
 
@@ -4958,6 +5007,14 @@ window.SamaStaff = (() => {
       });
     },
 
+    listDevices() {
+      return call("list_devices");
+    },
+
+    revokeDevice(deviceId) {
+      return call("revoke_device", { device_id: String(deviceId) });
+    },
+
     getBusinessProfile() {
       return call("get_business_profile");
     },
@@ -4983,6 +5040,31 @@ window.SamaStaffSession = (function () {
   let activeProfile = null;
   let sessionToken = null;
   let sessionExpiresAt = null;
+
+  function getDeviceInfo() {
+    const storageKey = "sama_secure_device_id";
+    let deviceId = "";
+    try {
+      deviceId = localStorage.getItem(storageKey) || "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceId)) {
+        deviceId = crypto.randomUUID();
+        localStorage.setItem(storageKey, deviceId);
+      }
+    } catch (_) {
+      deviceId = crypto.randomUUID();
+    }
+    const ua = navigator.userAgent || "";
+    let deviceType = "unknown", deviceName = "Appareil";
+    if (/iPad/i.test(ua)) { deviceType = "ipad"; deviceName = "iPad"; }
+    else if (/iPhone|iPod/i.test(ua)) { deviceType = "iphone"; deviceName = "iPhone"; }
+    else if (/Android/i.test(ua)) { deviceType = "android"; deviceName = "Android"; }
+    else if (/Windows|Macintosh|Linux/i.test(ua)) { deviceType = "desktop"; deviceName = /Macintosh/i.test(ua) ? "Ordinateur Mac" : /Windows/i.test(ua) ? "Ordinateur Windows" : "Ordinateur"; }
+    return { device_id: deviceId, device_name: deviceName, device_type: deviceType };
+  }
+
+  function getDeviceId() {
+    return getDeviceInfo().device_id;
+  }
 
   function getClient() {
   return typeof supabaseClient !== "undefined"
@@ -5010,6 +5092,7 @@ async function authenticate(payload) {
     {
       body: {
         business_id: businessId,
+        ...(payload.action === "verify_pin" ? getDeviceInfo() : {}),
         ...payload
       }
     }
@@ -5136,6 +5219,7 @@ async function authenticate(payload) {
     loginViewer,
     loginCashier,
     getActiveProfile,
+    getDeviceId,
     getSessionToken,
     getSessionExpiry,
     logoutProfile,
