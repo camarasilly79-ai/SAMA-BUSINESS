@@ -473,6 +473,12 @@ function getHttpStatus(error) {
   return 0;
 }
 
+function isPermanentSyncFailure(error) {
+  const status = getHttpStatus(error);
+  return status === 403 ||
+    (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
+}
+
 async function syncPendingOperations() {
   if (!navigator.onLine || !window.SamaGateway || window.__samaSyncRunning) return;
 
@@ -534,10 +540,8 @@ async function syncPendingOperations() {
         }
       } catch (error) {
         const attempts = Number(operation.attempts || 0) + 1;
-        const status = getHttpStatus(error);
-        // 401 peut être résolu après reconnexion; 403/validation/conflit nécessitent une intervention.
-        const permanentFailure = status === 403 ||
-          (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
+        // Les erreurs d'authentification temporaire, de délai, de quota et serveur sont retentées.
+        const permanentFailure = isPermanentSyncFailure(error);
         const delayMs = Math.min(15 * 60 * 1000, 5000 * Math.pow(2, Math.min(attempts - 1, 8)));
 
         if (permanentFailure) {
