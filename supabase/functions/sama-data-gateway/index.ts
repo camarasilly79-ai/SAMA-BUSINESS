@@ -15,7 +15,11 @@ const allowedActions = new Set([
   "open_register", "close_register", "get_report_settings", "save_report_settings",
   "create_product", "update_product", "deactivate_product",
   "get_weekly_reports", "get_weekly_recipients",
-  "add_weekly_recipient", "remove_weekly_recipient"
+  "add_weekly_recipient", "remove_weekly_recipient",
+  "get_customers", "create_customer", "update_customer", "delete_customer",
+  "get_suppliers", "create_supplier", "update_supplier", "delete_supplier",
+  "get_stock_movements",
+  "create_category", "update_category", "delete_category"
 ]);
 
 Deno.serve(async (req: Request) => {
@@ -87,6 +91,13 @@ Deno.serve(async (req: Request) => {
       "close_register"
     ]);
 
+    const ownerManagerOnlyActions = new Set([
+      "get_customers", "create_customer", "update_customer", "delete_customer",
+      "get_suppliers", "create_supplier", "update_supplier", "delete_supplier",
+      "get_stock_movements",
+      "create_category", "update_category", "delete_category"
+    ]);
+
     const ownerOnlyActions = new Set([
       "get_report_settings",
       "save_report_settings",
@@ -113,6 +124,10 @@ Deno.serve(async (req: Request) => {
       }
     } else {
       return json({ error: "Rôle inconnu ou non autorisé." }, 403);
+    }
+
+    if (ownerManagerOnlyActions.has(action) && role !== "owner" && role !== "manager") {
+      return json({ error: "Droits insuffisants pour cette opération." }, 403);
     }
 
     await admin.from("business_staff_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", session.id);
@@ -337,6 +352,92 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       if (!data) return json({ error: "Destinataire introuvable." }, 404);
       result = data;
+
+    } else if (action === "get_customers" || action === "get_suppliers") {
+      const table = action === "get_customers" ? "customers" : "suppliers";
+      const { data, error } = await admin.from(table)
+        .select("id,business_id,name,phone,created_at")
+        .eq("business_id", businessId).order("name").limit(500);
+      if (error) throw error;
+      result = data || [];
+    } else if (action === "create_customer" || action === "create_supplier") {
+      const table = action === "create_customer" ? "customers" : "suppliers";
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+      if (!name || name.length > 120 || phone.length > 40) {
+        return json({ error: "Nom ou téléphone invalide." }, 400);
+      }
+      const { data, error } = await admin.from(table).insert({
+        id: crypto.randomUUID(), business_id: businessId,
+        name, phone: phone || null
+      }).select("id,business_id,name,phone,created_at").single();
+      if (error) throw error;
+      result = data;
+    } else if (action === "update_customer" || action === "update_supplier") {
+      const table = action === "update_customer" ? "customers" : "suppliers";
+      const id = typeof body.id === "string" ? body.id : "";
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) ||
+          !name || name.length > 120 || phone.length > 40) {
+        return json({ error: "Identifiant, nom ou téléphone invalide." }, 400);
+      }
+      const { data, error } = await admin.from(table).update({
+        name, phone: phone || null
+      }).eq("id", id).eq("business_id", businessId)
+        .select("id,business_id,name,phone,created_at").maybeSingle();
+      if (error) throw error;
+      if (!data) return json({ error: "Enregistrement introuvable dans ce commerce." }, 404);
+      result = data;
+    } else if (action === "delete_customer" || action === "delete_supplier") {
+      const table = action === "delete_customer" ? "customers" : "suppliers";
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+        return json({ error: "Identifiant invalide." }, 400);
+      }
+      const { data, error } = await admin.from(table).delete()
+        .eq("id", id).eq("business_id", businessId)
+        .select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return json({ error: "Enregistrement introuvable dans ce commerce." }, 404);
+      result = data;
+    } else if (action === "get_stock_movements") {
+      const { data, error } = await admin.from("stock_movements")
+        .select("id,business_id,product_id,movement_type,quantity_delta,reference_id,occurred_at,created_at,performed_by_staff_id")
+        .eq("business_id", businessId).order("occurred_at", { ascending: false }).limit(500);
+      if (error) throw error;
+      result = data || [];
+    } else if (action === "create_category" || action === "update_category" || action === "delete_category") {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (action === "create_category") {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (!name || name.length > 80) return json({ error: "Nom de catégorie invalide." }, 400);
+        const { data, error } = await admin.from("categories").insert({
+          id: crypto.randomUUID(), business_id: businessId, name
+        }).select("id,business_id,name,created_at").single();
+        if (error) throw error;
+        result = data;
+      } else {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+          return json({ error: "Identifiant de catégorie invalide." }, 400);
+        }
+        if (action === "update_category") {
+          const name = typeof body.name === "string" ? body.name.trim() : "";
+          if (!name || name.length > 80) return json({ error: "Nom de catégorie invalide." }, 400);
+          const { data, error } = await admin.from("categories").update({ name })
+            .eq("id", id).eq("business_id", businessId)
+            .select("id,business_id,name,created_at").maybeSingle();
+          if (error) throw error;
+          if (!data) return json({ error: "Catégorie introuvable." }, 404);
+          result = data;
+        } else {
+          const { data, error } = await admin.from("categories").delete()
+            .eq("id", id).eq("business_id", businessId).select("id").maybeSingle();
+          if (error) throw error;
+          if (!data) return json({ error: "Catégorie introuvable." }, 404);
+          result = data;
+        }
+      }
     } else if (action === "get_products") {
       const { data, error } = await admin.from("products")
         .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at")
