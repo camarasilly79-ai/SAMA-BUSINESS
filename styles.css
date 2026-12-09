@@ -1293,3 +1293,102 @@ textarea:focus-visible {
     height: 34px;
   }
 }
+
+
+/* TABLEAU DE BORD — FINITION PROFESSIONNELLE */
+#view-dashboard .page-heading {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+#view-dashboard .page-heading h1 {
+  letter-spacing: -.7px;
+}
+#view-dashboard .dashboard-grid {
+  gap: 14px;
+}
+#view-dashboard .metric-card {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 20px 19px;
+  border-radius: 14px;
+  box-shadow: 0 3px 14px rgba(18,60,50,.045);
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+#view-dashboard .metric-card::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--green2);
+  content: "";
+}
+#view-dashboard .metric-card:hover {
+  border-color: #c4d6cb;
+  box-shadow: 0 7px 20px rgba(18,60,50,.08);
+  transform: translateY(-2px);
+}
+#view-dashboard .metric-card span {
+  min-height: 20px;
+  margin-bottom: 9px;
+  font-size: 12px;
+  letter-spacing: .15px;
+}
+#view-dashboard .metric-card strong {
+  font-size: clamp(18px, 2vw, 25px);
+  line-height: 1.25;
+  letter-spacing: -.45px;
+}
+#view-dashboard .dashboard-panels {
+  gap: 14px;
+}
+#view-dashboard .dashboard-panels .panel {
+  padding: 21px;
+  border-radius: 14px;
+  box-shadow: 0 3px 14px rgba(18,60,50,.045);
+}
+#view-dashboard .dashboard-panels .panel h2 {
+  margin-bottom: 15px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+}
+#view-dashboard #alerts,
+#view-dashboard #recent {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  #view-dashboard .page-heading {
+    padding-bottom: 14px;
+    margin-bottom: 17px;
+  }
+  #view-dashboard .dashboard-grid {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  #view-dashboard .metric-card {
+    padding: 16px 14px;
+    border-radius: 12px;
+  }
+  #view-dashboard .metric-card span {
+    min-height: 0;
+    margin-bottom: 7px;
+    font-size: 11px;
+  }
+  #view-dashboard .metric-card strong {
+    font-size: clamp(16px, 4.5vw, 21px);
+  }
+  #view-dashboard .dashboard-panels {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  #view-dashboard .dashboard-panels .panel {
+    padding: 18px 16px;
+    margin-bottom: 13px;
+  }
+}
+@media (max-width: 350px) {
+  #view-dashboard .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
