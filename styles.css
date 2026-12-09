@@ -1250,3 +1250,10 @@ textarea:focus-visible {
   .settings-menu-item small { font-size: .74rem; }
   .settings-content { padding: 18px 14px; }
 }
+
+/* IDENTITÉ VISUELLE OFFICIELLE — SAMA BUSINESS */
+.brand-logo-image{display:block;width:min(100%,270px);height:auto;margin:0 auto 18px;object-fit:contain}
+.topbar-logo-image{flex:0 0 48px;width:48px;height:48px;margin:0;border-radius:13px;box-shadow:0 2px 9px rgba(0,0,0,.14)}
+.footer-brand-logo{display:block;width:min(230px,70vw);height:auto;margin:0 auto 8px}
+.topbar-brand{gap:13px}
+@media(max-width:720px){.brand-logo-image{width:min(230px,85%)}.topbar-logo-image{flex-basis:40px;width:40px;height:40px}.topbar-brand strong{font-size:14px}.footer-brand-logo{width:min(210px,75vw)}}
