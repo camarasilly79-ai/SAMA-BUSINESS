@@ -1691,7 +1691,9 @@ async function loadStaffSettings() {
       '</select></label>' +
       '<span class="staff-status">' + (item.is_active === false ? "Désactivé" : "Actif") + '</span>' +
       '<button type="button" class="secondary-button" data-staff-update>Enregistrer les modifications</button>' +
-      '<button type="button" class="secondary-button" data-staff-toggle>' + (item.is_active === false ? "Réactiver" : "Désactiver") + '</button>' +
+      '<button type="button" class="secondary-button" data-staff-toggle' +
+        (isStarterSubscription() && item.role !== "manager" && item.is_active === false ? ' disabled title="Disponible à partir du forfait Business"' : '') + '>' +
+        (isStarterSubscription() && item.role !== "manager" && item.is_active === false ? "Indisponible en Starter" : (item.is_active === false ? "Réactiver" : "Désactiver")) + '</button>' +
       '</div>'
     ).join("") : '<p class="muted">Aucun collaborateur enregistré pour le moment.</p>';
   } catch (error) {
