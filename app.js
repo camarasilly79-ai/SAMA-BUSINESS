@@ -1032,7 +1032,7 @@ async function loadUserBusiness() {
 async function loadSubscription() {
   const { data, error } = await supabaseClient
     .from("subscriptions")
-    .select("plan,status,current_period_end,trial_ends_at,base_plan,promo_plan,promo_started_at,promo_ends_at")
+    .select("plan,status,current_period_end,trial_ends_at,base_plan,promo_plan,promo_started_at,promo_ends_at,plan_started_at,upgrade_window_ends_at,billing_period,period_months")
     .eq("business_id", currentBusinessId)
     .maybeSingle();
 
@@ -1079,6 +1079,9 @@ function renderSubscription() {
       if (statusCard) statusCard.dataset.state = "active";
       target.textContent = "Abonnement " + (planNames[effectivePlan] || effectivePlan) +
         " actif jusqu'au " + new Date(sub.current_period_end).toLocaleDateString("fr-FR") + ".";
+      if (sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now) {
+        target.textContent += " Passage à un forfait supérieur possible jusqu’au " + new Date(sub.upgrade_window_ends_at).toLocaleString("fr-FR") + " avec calcul au prorata.";
+      }
       if (sub.promo_plan && sub.promo_started_at && new Date(sub.promo_started_at).getTime() > now) {
         target.textContent += " Ensuite : 7 jours gratuits " +
           (planNames[sub.promo_plan] || sub.promo_plan) + " à partir du " +
@@ -1132,7 +1135,8 @@ async function startUnitechPayCheckout(plan, button) {
         },
         body: JSON.stringify({
           plan: plan,
-          business_id: currentBusinessId
+          business_id: currentBusinessId,
+          billing_period: $("subscriptionBillingPeriod")?.value || "monthly"
         })
       }
     );
@@ -1207,7 +1211,34 @@ async function verifyUnitechPayPayment(orderReference, button) {
   }
 }
 
+function updateSubscriptionPricing() {
+  const period = $("subscriptionBillingPeriod")?.value || "monthly";
+  const config = {
+    monthly: { months: 1, discount: 0, suffix: "/ mois" },
+    quarterly: { months: 3, discount: 0.05, suffix: "pour 3 mois" },
+    yearly: { months: 12, discount: 0.10, suffix: "pour 12 mois" }
+  }[period];
+  if (!config) return;
+  document.querySelectorAll(".subscription-plan-card").forEach((card) => {
+    const price = Number(card.dataset.monthlyPrice || 0);
+    const value = Math.round(price * config.months * (1 - config.discount));
+    const strong = card.querySelector(".subscription-price strong");
+    const suffix = card.querySelector(".subscription-price small");
+    if (strong) strong.textContent = new Intl.NumberFormat("fr-FR").format(value);
+    if (suffix) suffix.textContent = config.suffix;
+    const note = card.querySelector(".subscription-plan-note");
+    if (note) note.textContent = period === "monthly" ? "Facturation mensuelle" :
+      (period === "quarterly" ? "3 mois • remise de 5 %" : "12 mois • remise de 10 %");
+  });
+}
+
 function initUnitechPayUI() {
+  const billingSelect = $("subscriptionBillingPeriod");
+  if (billingSelect && !billingSelect.dataset.listenerReady) {
+    billingSelect.dataset.listenerReady = "true";
+    billingSelect.addEventListener("change", updateSubscriptionPricing);
+  }
+  updateSubscriptionPricing();
   const plans = $("subscriptionPlans");
   if (plans && !plans.dataset.listenerReady) {
     plans.dataset.listenerReady = "true";
