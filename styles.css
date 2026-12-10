@@ -1990,3 +1990,7 @@ textarea:focus-visible {
   .subscription-billing-choice { grid-template-columns:1fr; }
   .subscription-billing-choice p { grid-column:1; }
 }
+
+
+.subscription-plan-button:disabled { opacity:.48; cursor:not-allowed; transform:none; box-shadow:none; }
+.subscription-billing-choice select:disabled { opacity:.72; cursor:not-allowed; background:#f0f4f1; }
