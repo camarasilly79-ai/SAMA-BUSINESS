@@ -1626,7 +1626,35 @@ function setupSecuritySettings() {
   $("securityOwnerPinForm")?.addEventListener("submit", saveSecurityOwnerPin);
 }
 
+function getEffectiveSubscriptionPlan() {
+  const sub = currentSubscription;
+  if (!sub) return "starter";
+  const now = Date.now();
+  const start = sub.promo_started_at ? new Date(sub.promo_started_at).getTime() : 0;
+  const end = sub.promo_ends_at ? new Date(sub.promo_ends_at).getTime() : 0;
+  const promoActive = Boolean(sub.promo_plan && start && end && now >= start && now < end);
+  return String(promoActive ? sub.promo_plan : sub.plan || "starter").toLowerCase();
+}
+
+function isStarterSubscription() {
+  return getEffectiveSubscriptionPlan() === "starter";
+}
+
+function updateStaffRoleAvailability() {
+  const select = $("staffRole");
+  if (!select) return;
+  const starter = isStarterSubscription();
+  Array.from(select.options).forEach(option => {
+    if (option.value === "cashier" || option.value === "viewer") {
+      option.disabled = starter;
+      option.hidden = starter;
+    }
+  });
+  if (starter && select.value !== "manager") select.value = "manager";
+}
+
 function updateStaffPinVisibility() {
+  updateStaffRoleAvailability();
   const role = $("staffRole")?.value;
   const fields = $("staffPinFields");
   const pin = $("staffPin");
@@ -1656,8 +1684,10 @@ async function loadStaffSettings() {
       '<label>Nom complet<input type="text" maxlength="100" data-staff-name value="' + escapeSettingsText(item.full_name || "") + '"></label>' +
       '<label>Rôle<select data-staff-role>' +
       '<option value="manager"' + (item.role === "manager" ? " selected" : "") + '>Manager</option>' +
-      '<option value="cashier"' + (item.role === "cashier" ? " selected" : "") + '>Caissier</option>' +
-      '<option value="viewer"' + (item.role === "viewer" ? " selected" : "") + '>Consultation</option>' +
+      (isStarterSubscription()
+        ? (item.role === "manager" ? "" : '<option value="' + escapeSettingsText(item.role) + '" selected disabled>' + (item.role === "cashier" ? "Caissier — indisponible en Starter" : "Consultation — indisponible en Starter") + '</option>')
+        : '<option value="cashier"' + (item.role === "cashier" ? " selected" : "") + '>Caissier</option>' +
+          '<option value="viewer"' + (item.role === "viewer" ? " selected" : "") + '>Consultation</option>') +
       '</select></label>' +
       '<span class="staff-status">' + (item.is_active === false ? "Désactivé" : "Actif") + '</span>' +
       '<button type="button" class="secondary-button" data-staff-update>Enregistrer les modifications</button>' +
