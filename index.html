@@ -265,37 +265,47 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       <button type="button" data-view="expenses">Dépenses</button>
       <button type="button" data-view="cash">Caisse</button>
       <button type="button" data-view="reports">Rapports</button>
+      <button type="button" data-view="subscription" id="subscriptionTab" class="hidden">Abonnements</button>
       <button type="button" data-view="settings" id="reportSettingsTab" class="hidden">
         Paramètres
       </button>
     </nav>
 
     <main class="main-content">
-      <section id="subscriptionBanner" class="subscription-banner hidden">
-        <div id="subscriptionInfo" aria-live="polite"></div>
-        <div id="subscriptionPlans" class="panel" hidden>
-          <h2>Choisir un abonnement</h2>
-          <p class="muted">Paiement sécurisé par Wave ou Orange Money.</p>
-          <div class="dashboard-grid">
-            <article class="metric-card">
-              <span>Starter</span>
-              <strong>3 000 FCFA</strong>
-              <button type="button" data-unitech-plan="starter">Choisir Starter</button>
-            </article>
-            <article class="metric-card">
-              <span>Business</span>
-              <strong>5 000 FCFA</strong>
-              <button type="button" data-unitech-plan="business">Choisir Business</button>
-            </article>
-            <article class="metric-card">
-              <span>Premium</span>
-              <strong>10 000 FCFA</strong>
-              <button type="button" data-unitech-plan="premium">Choisir Premium</button>
-            </article>
+      <section id="view-subscription" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Abonnements</h1>
+            <p>Consultez votre formule et gérez le renouvellement de votre commerce.</p>
           </div>
-          <p id="subscriptionPaymentMessage" class="message" aria-live="polite"></p>
         </div>
+        <section id="subscriptionBanner" class="subscription-banner">
+          <div id="subscriptionInfo" aria-live="polite"></div>
+          <div id="subscriptionPlans" class="panel" hidden>
+            <h2>Choisir un abonnement</h2>
+            <p class="muted">Paiement sécurisé par Wave ou Orange Money.</p>
+            <div class="dashboard-grid">
+              <article class="metric-card">
+                <span>Starter</span>
+                <strong>3 000 FCFA / mois</strong>
+                <button type="button" data-unitech-plan="starter">Choisir Starter</button>
+              </article>
+              <article class="metric-card">
+                <span>Business</span>
+                <strong>5 000 FCFA / mois</strong>
+                <button type="button" data-unitech-plan="business">Choisir Business</button>
+              </article>
+              <article class="metric-card">
+                <span>Premium</span>
+                <strong>10 000 FCFA / mois</strong>
+                <button type="button" data-unitech-plan="premium">Choisir Premium</button>
+              </article>
+            </div>
+            <p id="subscriptionPaymentMessage" class="message" aria-live="polite"></p>
+          </div>
+        </section>
       </section>
+
 
       <!-- ACCUEIL -->
       <section id="view-dashboard" class="view active">
