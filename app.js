@@ -1043,38 +1043,119 @@ async function loadSubscription() {
 
 function renderSubscription() {
   const target = $("subscriptionInfo");
+  const banner = $("subscriptionBanner");
+  if (!target || !banner) return;
 
-  if (!target || !currentSubscription) return;
-
-  const sub = currentSubscription;
-
-  const planNames = {
-    starter: "Starter",
-    business: "Business",
-    premium: "Premium"
-  };
-
-  let message = "";
-
-  if (sub.status === "trial") {
-    message = "Ton essai gratuit est en cours.";
-
-  } else if (sub.status === "active" && sub.current_period_end) {
-    message =
-      `Abonnement ${planNames[sub.plan] || sub.plan} actif jusqu'au ` +
-      new Date(sub.current_period_end).toLocaleDateString("fr-FR") +
-      ".";
-
+  if (!currentSubscription) {
+    target.textContent = "Aucun abonnement trouvé.";
+    banner.hidden = false;
   } else {
-    message =
-      `Abonnement : ${planNames[sub.plan] || sub.plan} — statut : ${sub.status}.`;
+    const sub = currentSubscription;
+    const planNames = {
+      starter: "Starter",
+      business: "Business",
+      premium: "Premium"
+    };
+
+    if (sub.status === "trial") {
+      target.textContent = "Ton essai gratuit est en cours.";
+    } else if (sub.status === "active" && sub.current_period_end) {
+      target.textContent =
+        `Abonnement ${planNames[sub.plan] || sub.plan} actif jusqu'au ` +
+        new Date(sub.current_period_end).toLocaleDateString("fr-FR") + ".";
+    } else {
+      target.textContent =
+        `Abonnement : ${planNames[sub.plan] || sub.plan} — statut : ${sub.status}.`;
+    }
+    banner.hidden = false;
   }
 
-  target.textContent = message;
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  const plans = $("subscriptionPlans");
+  if (plans) plans.hidden = profile?.role !== "owner";
+}
 
-  const banner = $("subscriptionBanner");
+async function startUnitechPayCheckout(plan, button) {
+  const message = $("subscriptionPaymentMessage");
+  if (!supabaseClient || !currentBusinessId) {
+    if (message) message.textContent = "Session ou commerce introuvable. Reconnecte-toi.";
+    return;
+  }
 
-  if (banner) banner.hidden = false;
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (profile?.role !== "owner") {
+    if (message) message.textContent = "Seul le propriétaire peut gérer l'abonnement.";
+    return;
+  }
+
+  const originalText = button?.textContent || "Continuer";
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Préparation du paiement…";
+  }
+  if (message) message.textContent = "";
+
+  try {
+    const { data: sessionData, error: sessionError } =
+      await supabaseClient.auth.getSession();
+    if (sessionError) throw sessionError;
+    const accessToken = sessionData?.session?.access_token;
+    if (!accessToken) throw new Error("Ta session a expiré. Reconnecte-toi.");
+
+    const response = await fetch(
+      SUPABASE_URL + "/functions/v1/unitechpay-create-checkout",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_KEY,
+          "Authorization": "Bearer " + accessToken
+        },
+        body: JSON.stringify({
+          plan: plan,
+          business_id: currentBusinessId
+        })
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success || !result.checkout_url) {
+      throw new Error(result.error || "Impossible de préparer le paiement.");
+    }
+
+    window.location.assign(result.checkout_url);
+  } catch (error) {
+    console.error("Paiement UnitechPay :", error);
+    if (message) message.textContent = error.message || "Erreur lors de la création du paiement.";
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  }
+}
+
+function initUnitechPayUI() {
+  const plans = $("subscriptionPlans");
+  if (plans && !plans.dataset.listenerReady) {
+    plans.dataset.listenerReady = "true";
+    plans.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-unitech-plan]");
+      if (!button || button.disabled) return;
+      startUnitechPayCheckout(button.dataset.unitechPlan, button);
+    });
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("payment_return") === "1") {
+    const message = $("subscriptionPaymentMessage");
+    if (message) {
+      message.textContent =
+        "Retour du paiement reçu. L'abonnement sera activé après confirmation sécurisée d'UnitechPay.";
+    }
+  } else if (params.get("payment_cancel") === "1") {
+    const message = $("subscriptionPaymentMessage");
+    if (message) message.textContent = "Paiement annulé. Aucun abonnement n'a été modifié.";
+  }
 }
 
 /* ============================================================
@@ -2183,6 +2264,7 @@ try {
     }
 
     renderSubscription();
+    initUnitechPayUI();
 
     try {
       await syncProductsFromCloud();
