@@ -665,8 +665,13 @@ async function syncSalesFromCloud() {
       quantity: Number(item?.quantity || 0),
       unitPrice: Number(item?.unit_price || 0),
       unitCost: Number(item?.unit_cost || 0),
+      itemId: item?.id || null,
       total: Number(sale.total_amount || 0),
       payment: sale.payment_method || "cash",
+      status: sale.status || "completed",
+      returnedQuantity: (sale.sale_returns || []).reduce((sum, row) => sum + Number(row.quantity || 0), 0),
+      returnedAmount: (sale.sale_returns || []).reduce((sum, row) => sum + Number(row.refund_amount || 0), 0),
+      returns: sale.sale_returns || [],
       date: sale.occurred_at
     };
   });
@@ -2821,31 +2826,132 @@ ${!canManageProducts ? "" : `
 
 function renderSales(sales) {
   const target = $("salesList");
-
   if (!target) return;
 
-  const sorted = [...sales].sort(
-    (a, b) => new Date(b.date) - new Date(a.date)
-  );
-
+  const sorted = [...sales].sort((a, b) => new Date(b.date) - new Date(a.date));
   if (!sorted.length) {
-    target.innerHTML =
-      '<p class="muted">Aucune vente enregistrée.</p>';
+    target.innerHTML = '<p class="muted">Aucune vente enregistrée.</p>';
     return;
   }
 
-  target.innerHTML = sorted.slice(0, 30).map((sale) => `
-    <div class="record">
-      <strong>${escapeHTML(sale.productName || "Vente")}</strong>
-      <div>
-        ${escapeHTML(sale.quantity)} unité(s)
-        · ${formatMoney(sale.total)}
-      </div>
-      <small class="muted">
-        ${new Date(sale.date).toLocaleString("fr-FR")}
-      </small>
-    </div>
-  `).join("");
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  const canProcessReturns = ["owner", "manager", "cashier"].includes(profile?.role);
+
+  target.innerHTML = sorted.slice(0, 30).map((sale) => {
+    const returnedQty = Number(sale.returnedQuantity || 0);
+    const remainingQty = Math.max(0, Number(sale.quantity || 0) - returnedQty);
+    const returnedAmount = Number(sale.returnedAmount || 0);
+    const hasReturnableLine = Boolean(sale.itemId) && sale.status === "completed" && remainingQty > 0;
+    const paymentLabels = { cash: "Espèces", wave: "Wave", orange_money: "Orange Money", other: "Autres moyens" };
+
+    return `
+      <article class="record sale-record">
+        <div class="sale-record-heading">
+          <strong>${escapeHTML(sale.productName || "Vente")}</strong>
+          <span class="sale-record-total">${formatMoney(sale.total)}</span>
+        </div>
+        <div>${escapeHTML(sale.quantity)} unité(s) · ${escapeHTML(paymentLabels[sale.payment] || sale.payment || "Paiement")}</div>
+        <small class="muted">${new Date(sale.date).toLocaleString("fr-FR")}</small>
+        ${returnedQty > 0 ? `
+          <div class="sale-return-summary">
+            <span>Déjà retourné : ${returnedQty}/${escapeHTML(sale.quantity)} unité(s)</span>
+            <strong>Remboursé : ${formatMoney(returnedAmount)}</strong>
+          </div>
+        ` : ""}
+        ${hasReturnableLine && canProcessReturns ? `
+          <details class="sale-return-details">
+            <summary>Traiter un retour / remboursement</summary>
+            <form class="sale-return-form" data-sale-return>
+              <input type="hidden" name="sale_id" value="${escapeHTML(sale.id)}">
+              <input type="hidden" name="sale_item_id" value="${escapeHTML(sale.itemId)}">
+              <label>Quantité à retourner
+                <input name="quantity" type="number" min="1" max="${remainingQty}" step="1" value="1" required>
+              </label>
+              <label>Mode de remboursement
+                <select name="refund_method" required>
+                  <option value="cash">Espèces</option>
+                  <option value="wave">Wave</option>
+                  <option value="orange_money">Orange Money</option>
+                  <option value="other">Autres moyens</option>
+                </select>
+              </label>
+              <label class="checkbox-label">
+                <input name="restock" type="checkbox" checked>
+                Produit revendable : remettre en stock
+              </label>
+              <label>Motif du retour
+                <textarea name="reason" rows="2" minlength="5" maxlength="240" required placeholder="Ex. Produit défectueux, erreur de vente…"></textarea>
+              </label>
+              <p class="muted sale-return-hint">Le montant est calculé à partir du prix de vente d'origine. Le traitement nécessite une connexion Internet.</p>
+              <button type="submit">Confirmer le remboursement</button>
+              <p class="message" data-return-message aria-live="polite"></p>
+            </form>
+          </details>
+        ` : ""}
+        ${remainingQty === 0 && returnedQty > 0 ? '<small class="sale-return-complete">Vente entièrement retournée</small>' : ""}
+      </article>
+    `;
+  }).join("");
+
+  target.querySelectorAll("form[data-sale-return]").forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      const message = form.querySelector("[data-return-message]");
+      const data = new FormData(form);
+      const quantity = Number(data.get("quantity"));
+      const reason = String(data.get("reason") || "").trim();
+      const refundMethod = String(data.get("refund_method") || "");
+      const restock = form.elements.restock.checked;
+
+      if (!Number.isSafeInteger(quantity) || quantity <= 0 || reason.length < 5) {
+        if (message) {
+          message.textContent = "Vérifiez la quantité et indiquez un motif de 5 caractères minimum.";
+          message.style.color = "#b42318";
+        }
+        return;
+      }
+      if (!navigator.onLine || !window.SamaGateway) {
+        if (message) {
+          message.textContent = "Connexion Internet requise. Aucun remboursement n'a été enregistré.";
+          message.style.color = "#b42318";
+        }
+        return;
+      }
+
+      if (!window.confirm("Confirmer ce retour et le remboursement correspondant ? Cette opération sera inscrite dans l'historique comptable.")) {
+        return;
+      }
+
+      if (button) button.disabled = true;
+      if (message) {
+        message.textContent = "Enregistrement sécurisé du retour…";
+        message.style.color = "#1d765d";
+      }
+
+      try {
+        await window.SamaGateway.call("process_sale_return", {
+          return_id: uuid(),
+          sale_id: String(data.get("sale_id")),
+          sale_item_id: String(data.get("sale_item_id")),
+          quantity,
+          refund_method: refundMethod,
+          restock,
+          reason
+        });
+        await syncSalesFromCloud();
+        await syncProductsFromCloud();
+        await render();
+      } catch (error) {
+        console.error("Traitement du retour :", error);
+        if (message) {
+          message.textContent = error?.message || "Le retour n'a pas pu être enregistré.";
+          message.style.color = "#b42318";
+        }
+        if (button) button.disabled = false;
+      }
+    });
+  });
 }
 
 function renderExpenses(expenses) {
