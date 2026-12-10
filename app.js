@@ -2862,6 +2862,18 @@ function renderSales(sales) {
             <span>Déjà retourné : ${returnedQty}/${escapeHTML(sale.quantity)} unité(s)</span>
             <strong>Remboursé : ${formatMoney(returnedAmount)}</strong>
           </div>
+          <details class="sale-return-history">
+            <summary>Historique détaillé des retours (${(sale.returns || []).length})</summary>
+            ${(sale.returns || []).map((item) => `
+              <div class="sale-return-history-row">
+                <div><strong>${escapeHTML(item.quantity)} unité(s) · ${formatMoney(item.refund_amount)}</strong>
+                  <small class="muted">${new Date(item.created_at).toLocaleString("fr-FR")}</small></div>
+                <span>${escapeHTML(paymentLabels[item.refund_method] || item.refund_method)}</span>
+                <span>${escapeHTML(item.reason)}</span>
+                <small class="muted">${item.restock ? "Remis en stock" : "Non remis en stock"}</small>
+              </div>
+            `).join("")}
+          </details>
         ` : ""}
         ${hasReturnableLine && canProcessReturns ? `
           <details class="sale-return-details">
