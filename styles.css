@@ -1939,3 +1939,54 @@ textarea:focus-visible {
     margin: 17px 0 14px;
   }
 }
+
+
+/* SAMA BUSINESS — gamme d'abonnements premium */
+.subscription-billing-choice {
+  display: grid; grid-template-columns: minmax(0,260px) minmax(220px,1fr);
+  align-items: center; gap: 8px 16px; margin: 20px 0 22px; padding: 16px 18px;
+  border: 1px solid #e4ebe7; border-radius: 14px; background: #fbfdfc;
+}
+.subscription-billing-choice label { color:#294238; font-size:13px; font-weight:750; }
+.subscription-billing-choice select {
+  width:100%; min-height:44px; padding:0 13px; border:1px solid #cbd8d1;
+  border-radius:9px; background:#fff; color:#183c32; font:inherit;
+}
+.subscription-billing-choice p { grid-column:2; margin:0; color:#718078; font-size:11px; }
+.subscription-plan-card {
+  position:relative; overflow:hidden; border-radius:17px;
+  border:1px solid #dce4e0; box-shadow:0 8px 24px rgba(19,47,38,.045);
+}
+.subscription-plan-starter { border-color:#cbd4d9; background:linear-gradient(160deg,#f3f6f8 0%,#fff 48%); }
+.subscription-plan-business {
+  border:1.5px solid #268267; background:linear-gradient(155deg,#eaf5ef 0%,#fff 48%);
+  box-shadow:0 12px 30px rgba(29,118,93,.12);
+}
+.subscription-plan-premium { border-color:#bca36b; background:linear-gradient(155deg,#172a27 0%,#263c35 34%,#fff 35%,#fff 100%); }
+.subscription-plan-starter .subscription-plan-top h3 { color:#344652; }
+.subscription-plan-business .subscription-plan-top h3 { color:#12634d; }
+.subscription-plan-premium .subscription-plan-top h3 { color:#c3a66b; }
+.subscription-plan-premium .subscription-plan-top p { color:#e6e9e5; }
+.subscription-tier-label {
+  display:inline-block; margin-bottom:9px; padding:5px 9px; border-radius:99px;
+  font-size:9px; font-weight:850; letter-spacing:1.1px;
+}
+.subscription-plan-starter .subscription-tier-label { color:#52616b; background:#e4eaee; }
+.subscription-plan-business .subscription-tier-label { color:#12634d; background:#d6ede2; }
+.subscription-plan-premium .subscription-tier-label { color:#e7d5a7; background:rgba(224,198,139,.17); border:1px solid rgba(224,198,139,.42); }
+.subscription-plan-premium .subscription-price strong { color:#17382e; }
+.subscription-feature-list { display:grid; gap:10px; margin:5px 0 16px; padding:0; list-style:none; }
+.subscription-feature-list li { position:relative; padding-left:22px; color:#52645b; font-size:12px; line-height:1.5; }
+.subscription-feature-list li::before { content:"✓"; position:absolute; left:0; top:0; color:#1d765d; font-weight:900; }
+.subscription-plan-starter .subscription-feature-list li::before { color:#617989; }
+.subscription-plan-premium .subscription-feature-list li::before { color:#b59655; }
+.subscription-feature-list em { color:#8a7958; font-size:10px; font-style:normal; }
+.subscription-plan-premium .subscription-plan-divider { background:#e8e1d2; }
+.subscription-plan-premium .subscription-plan-button { border-color:#b99b5d; background:#1b332d; color:#f1dfb4; }
+.subscription-plan-premium .subscription-plan-button:hover { background:#294b40; }
+.subscription-plan-starter .subscription-plan-button { border-color:#aab8c1; color:#354b58; background:#f5f8fa; }
+.subscription-feature-disclaimer { margin:13px 0 0; color:#78857e; font-size:11px; line-height:1.5; }
+@media (max-width:700px) {
+  .subscription-billing-choice { grid-template-columns:1fr; }
+  .subscription-billing-choice p { grid-column:1; }
+}
