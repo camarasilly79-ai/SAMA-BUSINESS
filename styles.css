@@ -1994,3 +1994,45 @@ textarea:focus-visible {
 
 .subscription-plan-button:disabled { opacity:.48; cursor:not-allowed; transform:none; box-shadow:none; }
 .subscription-billing-choice select:disabled { opacity:.72; cursor:not-allowed; background:#f0f4f1; }
+
+
+/* CORRECTION PREMIUM — contraste renforcé, textes toujours lisibles */
+.subscription-plan-premium {
+  background: #fff !important;
+  border-color: #bca36b;
+}
+.subscription-plan-premium .subscription-plan-top {
+  margin: -23px -23px 18px;
+  padding: 20px 23px 18px;
+  border-radius: 16px 16px 0 0;
+  background: linear-gradient(135deg, #142b25 0%, #24483b 58%, #315b49 100%);
+}
+.subscription-plan-premium .subscription-plan-top h3 {
+  color: #f0dcae;
+}
+.subscription-plan-premium .subscription-plan-top p {
+  min-height: 0;
+  color: #f1f5f2;
+}
+.subscription-plan-premium .subscription-price,
+.subscription-plan-premium .subscription-price strong {
+  color: #17382e;
+}
+.subscription-plan-premium .subscription-price > span {
+  color: #52665d;
+}
+.subscription-plan-premium .subscription-price small {
+  color: #718078;
+}
+.subscription-plan-premium .subscription-feature-list li {
+  color: #43564c;
+}
+.subscription-plan-premium .subscription-feature-list li em {
+  color: #80652e;
+}
+@media (max-width: 560px) {
+  .subscription-plan-premium .subscription-plan-top {
+    margin: -19px -19px 17px;
+    padding: 18px 19px 16px;
+  }
+}
