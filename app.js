@@ -2643,23 +2643,44 @@ async function render() {
   const todaySales = dayRecords(acceptedSales);
   const todayExpenses = dayRecords(acceptedExpenses);
 
-  const revenue = todaySales.reduce(
+  const todayReturns = acceptedSales.flatMap((sale) =>
+    (Array.isArray(sale.returns) ? sale.returns : []).map((item) => ({
+      ...item,
+      saleUnitCost: Number(sale.unitCost || 0)
+    }))
+  ).filter((item) => {
+    const date = item.created_at ? new Date(item.created_at) : null;
+    return date && !Number.isNaN(date.getTime()) && getDakarDateKey(date) === getDakarDateKey();
+  });
+
+  const returnsTotal = todayReturns.reduce(
+    (sum, item) => sum + Number(item.refund_amount || 0),
+    0
+  );
+
+  const returnedCost = todayReturns
+    .filter((item) => item.restock === true)
+    .reduce((sum, item) => sum + Number(item.saleUnitCost || 0) * Number(item.quantity || 0), 0);
+
+  const grossRevenue = todaySales.reduce(
     (sum, sale) => sum + Number(sale.total || 0),
     0
   );
+  const revenue = grossRevenue - returnsTotal;
 
   const expenseTotal = todayExpenses.reduce(
     (sum, expense) => sum + Number(expense.amount || 0),
     0
   );
 
-  const costOfGoods = todaySales.reduce(
+  const grossCostOfGoods = todaySales.reduce(
     (sum, sale) =>
       sum +
       Number(sale.unitCost || 0) *
       Number(sale.quantity || 0),
     0
   );
+  const costOfGoods = grossCostOfGoods - returnedCost;
 
   const profit = revenue - costOfGoods - expenseTotal;
 
