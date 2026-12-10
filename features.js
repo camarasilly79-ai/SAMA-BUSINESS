@@ -273,9 +273,10 @@ async function getCashTotals(register) {
     to: endDate.toISOString()
   };
 
-  const [sales, expenses] = await Promise.all([
+  const [sales, expenses, returns] = await Promise.all([
     window.SamaGateway.call("get_sales", filters),
-    window.SamaGateway.call("get_expenses", filters)
+    window.SamaGateway.call("get_expenses", filters),
+    window.SamaGateway.call("get_sale_returns", filters)
   ]);
 
   const paymentTotals = {};
@@ -287,6 +288,8 @@ async function getCashTotals(register) {
   });
 
   let salesTotal = 0;
+  let returnsTotal = 0;
+  let cashRefunds = 0;
   let expensesTotal = 0;
 
   (sales || []).forEach((sale) => {
@@ -302,6 +305,14 @@ async function getCashTotals(register) {
 
     salesTotal += amount;
     paymentTotals[method] += amount;
+  });
+
+  (returns || []).forEach((item) => {
+    const amount = number(item.refund_amount);
+    const method = PAYMENT_METHODS.includes(item.refund_method) ? item.refund_method : "other";
+    returnsTotal += amount;
+    paymentTotals[method] -= amount;
+    if (method === "cash") cashRefunds += amount;
   });
 
   (expenses || []).forEach((expense) => {
@@ -322,10 +333,13 @@ async function getCashTotals(register) {
   const openingAmount = number(register.opening_amount);
 
   const expectedAmount =
-    openingAmount + cashSales - cashExpenses;
+    openingAmount + cashSales - cashExpenses - cashRefunds;
 
   return {
     salesTotal,
+    returnsTotal,
+    netSalesTotal: salesTotal - returnsTotal,
+    cashRefunds,
     expensesTotal,
     cashSales,
     cashExpenses,
@@ -424,7 +438,11 @@ async function getDailyReports() {
     const start = report.period_start || report.week_start || report.business_date || "";
     const end = report.period_end || report.week_end || report.business_date || "";
     const rows = [
-      ["Chiffre d'affaires", money(totals.sales_total)],
+      ["Chiffre d'affaires brut", money(totals.sales_total)],
+      ["Retours et remboursements", money(totals.returns_total)],
+      ["Nombre de retours", number(totals.returns_count)],
+      ["Chiffre d'affaires net", money(totals.net_sales_total ?? (number(totals.sales_total)-number(totals.returns_total)))],
+      ["Remboursements espèces", money(totals.cash_refunds_total)],
       ["Nombre de ventes", number(totals.sales_count)],
       ["Dépenses", money(totals.expenses_total)],
       ["Coût des marchandises", money(totals.cost_of_goods)],
@@ -495,6 +513,10 @@ async function getDailyReports() {
               <div class="report-record-actions"><button type="button" class="button secondary" data-export-periodic="${escapeHTML(report.id)}">Exporter PDF</button></div>
               <div class="report-detail">
                 <div class="report-line"><span>Nombre de ventes</span><strong>${number(t.sales_count)}</strong></div>
+                <div class="report-line"><span>Chiffre d'affaires brut</span><strong>${money(t.sales_total)}</strong></div>
+                <div class="report-line"><span>Retours et remboursements</span><strong>${money(t.returns_total)} · ${number(t.returns_count)} retour(s)</strong></div>
+                <div class="report-line"><span>Chiffre d'affaires net</span><strong>${money(t.net_sales_total)}</strong></div>
+                <div class="report-line"><span>Remboursements espèces</span><strong>${money(t.cash_refunds_total)}</strong></div>
                 <div class="report-line"><span>Dépenses</span><strong>${money(t.expenses_total)}</strong></div>
                 <div class="report-line"><span>Coût des marchandises</span><strong>${money(t.cost_of_goods)}</strong></div>
                 <div class="report-line"><span>Bénéfice brut</span><strong>${money(t.gross_profit)}</strong></div>
@@ -732,8 +754,20 @@ async function getDailyReports() {
           <h4>Résumé financier de la semaine</h4>
 
           <div class="report-line">
-            <span>Chiffre d'affaires</span>
+            <span>Chiffre d'affaires brut</span>
             <strong>${money(totals.sales_total)}</strong>
+          </div>
+          <div class="report-line">
+            <span>Retours et remboursements</span>
+            <strong>${money(totals.returns_total)} · ${number(totals.returns_count)} retour(s)</strong>
+          </div>
+          <div class="report-line">
+            <span>Chiffre d'affaires net</span>
+            <strong>${money(totals.net_sales_total)}</strong>
+          </div>
+          <div class="report-line">
+            <span>Remboursements espèces</span>
+            <strong>${money(totals.cash_refunds_total)}</strong>
           </div>
 
           <div class="report-line">
@@ -1381,6 +1415,18 @@ async function closeRegister(registerId, countedAmount) {
           <div class="report-line">
             <span>Total des ventes</span>
             <strong>${money(report.sales_total ?? report.total_sales ?? snapshot.sales_total)}</strong>
+          </div>
+          <div class="report-line">
+            <span>Retours et remboursements</span>
+            <strong>${money(report.returns_total ?? snapshot.returns_total)} · ${number(report.returns_count ?? snapshot.returns_count)} retour(s)</strong>
+          </div>
+          <div class="report-line">
+            <span>Chiffre d'affaires net</span>
+            <strong>${money(report.net_sales_total ?? snapshot.net_sales_total)}</strong>
+          </div>
+          <div class="report-line">
+            <span>Remboursements espèces</span>
+            <strong>${money(report.cash_refunds_total ?? snapshot.cash_refunds_total)}</strong>
           </div>
 
           <h4>Répartition des paiements</h4>
