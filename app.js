@@ -1046,6 +1046,9 @@ function renderSubscription() {
   const banner = $("subscriptionBanner");
   if (!target || !banner) return;
 
+  banner.classList.remove("hidden");
+  banner.hidden = false;
+
   if (!currentSubscription) {
     target.textContent = "Aucun abonnement trouvé.";
     banner.hidden = false;
