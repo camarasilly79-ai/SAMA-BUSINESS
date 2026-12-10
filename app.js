@@ -2752,12 +2752,71 @@ ${!canManageProducts ? "" : `
 
         <button
           type="button"
+          class="button secondary"
+          data-adjust-stock-toggle="${escapeHTML(product.id)}"
+        >Corriger le stock</button>
+
+        <button
+          type="button"
           class="button danger"
           data-delete-product="${escapeHTML(product.id)}"
         >Supprimer</button>
-      </div>`}
+      </div>
+      <form class="stock-adjust-form" data-adjust-stock-form="${escapeHTML(product.id)}" hidden>
+        <label>Nouvelle quantité</label>
+        <input type="number" min="0" step="1" value="${escapeHTML(product.stock)}" required>
+        <label>Motif obligatoire</label>
+        <input type="text" maxlength="240" minlength="5" placeholder="Ex. : inventaire physique, perte, casse..." required>
+        <button type="submit" class="button primary">Confirmer la correction</button>
+        <p class="muted" data-adjust-stock-message></p>
+      </form>`}
     </div>
   `).join("");
+
+  target.querySelectorAll("[data-adjust-stock-toggle]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const productId = button.getAttribute("data-adjust-stock-toggle");
+      const form = target.querySelector(`[data-adjust-stock-form="${productId}"]`);
+      if (form) form.hidden = !form.hidden;
+    });
+  });
+
+  target.querySelectorAll("[data-adjust-stock-form]").forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const productId = form.getAttribute("data-adjust-stock-form");
+      const fields = form.querySelectorAll("input");
+      const quantity = Number(fields[0]?.value);
+      const reason = String(fields[1]?.value || "").trim();
+      const message = form.querySelector("[data-adjust-stock-message]");
+      const submit = form.querySelector('button[type="submit"]');
+
+      if (!navigator.onLine) {
+        if (message) message.textContent = "Connexion Internet nécessaire pour enregistrer une correction traçable.";
+        return;
+      }
+      if (!Number.isSafeInteger(quantity) || quantity < 0 || reason.length < 5 || reason.length > 240) {
+        if (message) message.textContent = "Vérifie la quantité et indique un motif de 5 à 240 caractères.";
+        return;
+      }
+
+      try {
+        if (submit) submit.disabled = true;
+        if (message) message.textContent = "Enregistrement...";
+        await window.SamaGateway.call("adjust_stock", {
+          product_id: productId,
+          new_quantity: quantity,
+          reason
+        });
+        await syncProductsFromCloud();
+        await render();
+      } catch (error) {
+        console.error("Correction de stock :", error);
+        if (message) message.textContent = error.message || "Correction impossible.";
+        if (submit) submit.disabled = false;
+      }
+    });
+  });
 }
 
 function renderSales(sales) {
