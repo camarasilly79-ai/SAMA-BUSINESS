@@ -272,7 +272,29 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
     <main class="main-content">
       <section id="subscriptionBanner" class="subscription-banner hidden">
-        <div id="subscriptionInfo"></div>
+        <div id="subscriptionInfo" aria-live="polite"></div>
+        <div id="subscriptionPlans" class="panel" hidden>
+          <h2>Choisir un abonnement</h2>
+          <p class="muted">Paiement sécurisé par Wave ou Orange Money.</p>
+          <div class="dashboard-grid">
+            <article class="metric-card">
+              <span>Starter</span>
+              <strong>3 000 FCFA</strong>
+              <button type="button" data-unitech-plan="starter">Choisir Starter</button>
+            </article>
+            <article class="metric-card">
+              <span>Business</span>
+              <strong>5 000 FCFA</strong>
+              <button type="button" data-unitech-plan="business">Choisir Business</button>
+            </article>
+            <article class="metric-card">
+              <span>Premium</span>
+              <strong>10 000 FCFA</strong>
+              <button type="button" data-unitech-plan="premium">Choisir Premium</button>
+            </article>
+          </div>
+          <p id="subscriptionPaymentMessage" class="message" aria-live="polite"></p>
+        </div>
       </section>
 
       <!-- ACCUEIL -->
