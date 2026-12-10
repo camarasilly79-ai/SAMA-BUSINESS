@@ -288,6 +288,7 @@ async function getCashTotals(register) {
   });
 
   let salesTotal = 0;
+  let cashSalesGross = 0;
   let returnsTotal = 0;
   let cashRefunds = 0;
   let expensesTotal = 0;
@@ -305,6 +306,7 @@ async function getCashTotals(register) {
 
     salesTotal += amount;
     paymentTotals[method] += amount;
+    if (method === "cash") cashSalesGross += amount;
   });
 
   (returns || []).forEach((item) => {
@@ -328,7 +330,7 @@ async function getCashTotals(register) {
     expensePaymentTotals[method] += amount;
   });
 
-  const cashSales = number(paymentTotals.cash);
+  const cashSales = cashSalesGross;
   const cashExpenses = number(expensePaymentTotals.cash);
   const openingAmount = number(register.opening_amount);
 
