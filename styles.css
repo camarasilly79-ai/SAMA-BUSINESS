@@ -2051,3 +2051,5 @@ textarea:focus-visible {
 .sale-return-form .checkbox-label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .sale-return-hint { margin: 0; font-size: .82rem; }
 .sale-return-complete { color: #66756f; font-weight: 650; }
+
+.sale-return-policy { padding: 10px 12px; border-left: 3px solid #1d765d; background: rgba(29,118,93,.06); border-radius: 7px; font-size: .86rem; }
