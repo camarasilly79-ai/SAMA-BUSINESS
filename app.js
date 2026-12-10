@@ -3172,6 +3172,14 @@ function canCurrentProfileViewReports() {
 
 function updateProfileAccessUI() {
   const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  const subscriptionTab = $("subscriptionTab");
+  if (subscriptionTab) {
+    const owner = role === "owner";
+    subscriptionTab.hidden = !owner;
+    subscriptionTab.classList.toggle("hidden", !owner);
+    subscriptionTab.setAttribute("aria-hidden", owner ? "false" : "true");
+  }
+
   const isViewer = role === "viewer";
   const canManageProducts = ["owner", "manager"].includes(role);
 
