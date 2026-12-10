@@ -1111,6 +1111,8 @@ function renderSubscription() {
   }
   document.querySelectorAll("[data-unitech-plan]").forEach((button) => {
     const targetRank = rank[button.dataset.unitechPlan] || 0;
+    const defaultLabels = { starter: "Choisir Starter →", business: "Choisir Business →", premium: "Choisir Premium →" };
+    button.textContent = defaultLabels[button.dataset.unitechPlan] || "Choisir →";
     if (!active) { button.disabled = false; return; }
     button.disabled = upgradeOpen ? targetRank <= currentRank :
       renewalOpen ? targetRank !== currentRank : true;
