@@ -1044,6 +1044,7 @@ async function loadSubscription() {
 function renderSubscription() {
   const target = $("subscriptionInfo");
   const banner = $("subscriptionBanner");
+  const statusCard = $("subscriptionStatusCard");
   if (!target || !banner) return;
 
   banner.classList.remove("hidden");
@@ -1051,6 +1052,7 @@ function renderSubscription() {
 
   if (!currentSubscription) {
     target.textContent = "Aucun abonnement trouvé.";
+    if (statusCard) statusCard.dataset.state = "neutral";
   } else {
     const sub = currentSubscription;
     const planNames = {
@@ -1065,13 +1067,16 @@ function renderSubscription() {
     const effectivePlan = promoIsActive ? sub.promo_plan : sub.plan;
 
     if (sub.status === "trial" && sub.trial_ends_at && new Date(sub.trial_ends_at).getTime() > now) {
+      if (statusCard) statusCard.dataset.state = "trial";
       target.textContent = "Ton essai gratuit de 7 jours est en cours. Il se termine le " +
         new Date(sub.trial_ends_at).toLocaleDateString("fr-FR") + ".";
     } else if (promoIsActive) {
+      if (statusCard) statusCard.dataset.state = "active";
       target.textContent = "Promotion gratuite active : forfait " +
         (planNames[effectivePlan] || effectivePlan) + " jusqu'au " +
         new Date(sub.promo_ends_at).toLocaleDateString("fr-FR") + ".";
     } else if (sub.status === "active" && sub.current_period_end && new Date(sub.current_period_end).getTime() > now) {
+      if (statusCard) statusCard.dataset.state = "active";
       target.textContent = "Abonnement " + (planNames[effectivePlan] || effectivePlan) +
         " actif jusqu'au " + new Date(sub.current_period_end).toLocaleDateString("fr-FR") + ".";
       if (sub.promo_plan && sub.promo_started_at && new Date(sub.promo_started_at).getTime() > now) {
@@ -1080,6 +1085,7 @@ function renderSubscription() {
           new Date(sub.promo_started_at).toLocaleDateString("fr-FR") + ".";
       }
     } else {
+      if (statusCard) statusCard.dataset.state = "expired";
       target.textContent = "Abonnement arrivé à échéance. Choisis un forfait pour réactiver ton commerce.";
     }
   }
