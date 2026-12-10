@@ -1096,6 +1096,32 @@ function renderSubscription() {
   const profile = window.SamaStaffSession?.getActiveProfile?.();
   const plans = $("subscriptionPlans");
   if (plans) plans.hidden = profile?.role !== "owner";
+
+  const sub = currentSubscription;
+  const now = Date.now();
+  const active = Boolean(sub?.status === "active" && sub.current_period_end && new Date(sub.current_period_end).getTime() > now);
+  const upgradeOpen = Boolean(active && sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now);
+  const renewalOpen = Boolean(active && new Date(sub.current_period_end).getTime() - now <= 7 * 24 * 60 * 60 * 1000);
+  const rank = { starter: 1, business: 2, premium: 3 };
+  const currentRank = rank[sub?.plan] || 0;
+  const billingSelect = $("subscriptionBillingPeriod");
+  if (billingSelect) {
+    billingSelect.disabled = upgradeOpen;
+    if (upgradeOpen) billingSelect.value = sub.billing_period || "monthly";
+  }
+  document.querySelectorAll("[data-unitech-plan]").forEach((button) => {
+    const targetRank = rank[button.dataset.unitechPlan] || 0;
+    if (!active) { button.disabled = false; return; }
+    button.disabled = upgradeOpen ? targetRank <= currentRank :
+      renewalOpen ? targetRank !== currentRank : true;
+    if (upgradeOpen && targetRank > currentRank) button.textContent = "Passer à " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " au prorata →";
+    else if (button.dataset.unitechPlan === sub.plan && renewalOpen) button.textContent = "Renouveler " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " →";
+  });
+  if (upgradeOpen) {
+    const help = $("subscriptionBillingHelp");
+    if (help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : le passage à un forfait supérieur est calculé au prorata de la période restante.";
+  }
+  updateSubscriptionPricing();
 }
 async function startUnitechPayCheckout(plan, button) {
   const message = $("subscriptionPaymentMessage");
@@ -1212,6 +1238,20 @@ async function verifyUnitechPayPayment(orderReference, button) {
 }
 
 function updateSubscriptionPricing() {
+  const sub = currentSubscription;
+  const now = Date.now();
+  const upgradeOpen = Boolean(sub?.status === "active" && sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now && sub.current_period_end && new Date(sub.current_period_end).getTime() > now);
+  if (upgradeOpen) {
+    document.querySelectorAll(".subscription-plan-card").forEach((card) => {
+      const strong = card.querySelector(".subscription-price strong");
+      const suffix = card.querySelector(".subscription-price small");
+      const note = card.querySelector(".subscription-plan-note");
+      if (strong) strong.textContent = "Prorata";
+      if (suffix) suffix.textContent = "montant calculé";
+      if (note) note.textContent = "Upgrade disponible pendant 72 h";
+    });
+    return;
+  }
   const period = $("subscriptionBillingPeriod")?.value || "monthly";
   const config = {
     monthly: { months: 1, discount: 0, suffix: "/ mois" },
