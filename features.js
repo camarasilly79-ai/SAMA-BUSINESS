@@ -408,6 +408,62 @@ async function getDailyReports() {
     return currentPeriodicReports;
   }
 
+
+  function exportReportPdf(report, kind) {
+    const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+    if (!["owner", "manager"].includes(role)) {
+      setMessage("Export réservé au propriétaire et au gestionnaire.", true);
+      return;
+    }
+    if (!report) { setMessage("Rapport introuvable.", true); return; }
+    const snapshot = report.snapshot || {};
+    const totals = snapshot.totals || {};
+    const stock = snapshot.stock || {};
+    const labels = { monthly:"mensuel", quarterly:"trimestriel", semiannual:"semestriel", annual:"annuel" };
+    const title = kind === "periodic" ? "Rapport " + (labels[report.report_type] || "périodique") : "Rapport hebdomadaire";
+    const start = report.period_start || report.week_start || "";
+    const end = report.period_end || report.week_end || "";
+    const rows = [
+      ["Chiffre d'affaires", money(totals.sales_total)],
+      ["Nombre de ventes", number(totals.sales_count)],
+      ["Dépenses", money(totals.expenses_total)],
+      ["Coût des marchandises", money(totals.cost_of_goods)],
+      ["Bénéfice brut", money(totals.gross_profit)],
+      ["Bénéfice net", money(totals.net_profit)],
+      ["Jours clôturés", number(totals.closed_days)],
+      ["Valeur du stock au coût", money(stock.stock_value_cost)]
+    ];
+    const payments = Object.entries(snapshot.payments?.sales || {}).map(([k,v]) =>
+      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
+    const expenses = Object.entries(snapshot.payments?.expenses || {}).map(([k,v]) =>
+      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
+    const products = (snapshot.top_products || []).map(p =>
+      "<tr><td>" + escapeHTML(p.name) + "</td><td>" + number(p.quantity) + "</td><td>" + money(p.revenue) + "</td></tr>").join("");
+    const alerts = (stock.low_stock || []).map(p =>
+      "<tr><td>" + escapeHTML(p.name) + "</td><td>" + number(p.current) + "</td><td>" + (p.out_of_stock ? "Rupture" : "Stock bas") + "</td></tr>").join("");
+    const table = (heading, body, headers) => body ? "<h2>" + heading + "</h2><table><thead><tr>" +
+      headers.map(h => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table>" : "";
+    const popup = window.open("", "_blank");
+    if (!popup) { setMessage("Autorisez les fenêtres surgissantes pour exporter le PDF.", true); return; }
+    const summary = rows.map(([a,b]) => "<tr><td>" + a + "</td><td>" + b + "</td></tr>").join("");
+    const html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + escapeHTML(title) +
+      ' - SAMA BUSINESS</title><style>body{font-family:Arial,sans-serif;color:#183b32;margin:32px;font-size:12px}' +
+      'header{border-bottom:3px solid #1d765d;padding-bottom:14px;margin-bottom:22px}h1{font-size:22px;margin:0 0 6px}' +
+      'h2{font-size:14px;margin:24px 0 8px;color:#1d765d}p{color:#52645e}table{width:100%;border-collapse:collapse;margin:8px 0 18px}' +
+      'th,td{padding:8px;border-bottom:1px solid #dce5e1;text-align:left}th{background:#eef4f1}td:last-child,th:last-child{text-align:right}' +
+      '.brand{font-weight:bold;letter-spacing:1px}.foot{margin-top:30px;border-top:1px solid #ddd;padding-top:10px;color:#68756f}' +
+      '@media print{body{margin:15mm}}</style></head><body><header><div class="brand">SAMA BUSINESS</div><h1>' +
+      escapeHTML(title) + '</h1><p>' + escapeHTML(snapshot.business_name || "Votre commerce") + ' · Du ' +
+      escapeHTML(start) + ' au ' + escapeHTML(end) + '</p></header><h2>Synthèse financière</h2><table><tbody>' +
+      summary + '</tbody></table>' + table("Paiements reçus", payments, ["Moyen de paiement","Montant"]) +
+      table("Dépenses par moyen de paiement", expenses, ["Moyen de paiement","Montant"]) +
+      table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
+      table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) +
+      '<div class="foot">Généré le ' + escapeHTML(formatDate(report.generated_at)) +
+      ' · SAMA BUSINESS — Votre commerce, mieux organisé.</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
+    popup.document.open(); popup.document.write(html); popup.document.close();
+  }
+
   function renderPeriodicReports() {
     const target = $("periodicReportsList");
     if (!target) return;
@@ -428,6 +484,7 @@ async function getDailyReports() {
                 </div>
                 <div class="report-record-total"><strong>${money(t.sales_total)}</strong><small class="muted">Chiffre d'affaires</small></div>
               </div>
+              <div class="report-record-actions"><button type="button" class="button secondary" data-export-periodic="${escapeHTML(report.id)}">Exporter PDF</button></div>
               <div class="report-detail">
                 <div class="report-line"><span>Nombre de ventes</span><strong>${number(t.sales_count)}</strong></div>
                 <div class="report-line"><span>Dépenses</span><strong>${money(t.expenses_total)}</strong></div>
@@ -817,6 +874,7 @@ async function getDailyReports() {
           </div>
           <div class="report-record-actions">
             <button type="button" class="button secondary" data-toggle-weekly-report="${escapeHTML(report.id)}">${open ? "Masquer les détails" : "Voir le rapport"}</button>
+            <button type="button" class="button secondary" data-export-weekly="${escapeHTML(report.id)}">Exporter PDF</button>
           </div>
           ${open ? renderWeeklyDetails(report) : ""}
         </article>`;
@@ -1632,6 +1690,17 @@ ${cashierReadOnly ? "" : `
       const toggle = event.target.closest("[data-toggle-report]");
       const share = event.target.closest("[data-share-report]");
       const retry = event.target.closest("[data-retry-report]");
+      const exportWeekly = event.target.closest("[data-export-weekly]");
+      const exportPeriodic = event.target.closest("[data-export-periodic]");
+
+      if (exportWeekly) {
+        exportReportPdf(currentWeeklyReports.find(item => item.id === exportWeekly.dataset.exportWeekly), "weekly");
+        return;
+      }
+      if (exportPeriodic) {
+        exportReportPdf(currentPeriodicReports.find(item => item.id === exportPeriodic.dataset.exportPeriodic), "periodic");
+        return;
+      }
 
       if (toggle) {
         const id = toggle.dataset.toggleReport;
