@@ -38,6 +38,7 @@ window.SamaFeatures = window.SamaFeatures || {};
   let currentRegister = null;
   let currentReports = [];
   let currentWeeklyReports = [];
+  let currentPeriodicReports = [];
   let currentWeeklyRecipients = [];
   let reportDetailsOpen = null;
   let weeklyDetailsOpen = null;
@@ -401,6 +402,45 @@ async function getDailyReports() {
   /* ============================================================
      RAPPORTS HEBDOMADAIRES
      ============================================================ */
+
+  async function getPeriodicReports() {
+    currentPeriodicReports = await window.SamaGateway.call("get_periodic_reports") || [];
+    return currentPeriodicReports;
+  }
+
+  function renderPeriodicReports() {
+    const target = $("periodicReportsList");
+    if (!target) return;
+    const labels = { monthly: "Mensuel", quarterly: "Trimestriel", semiannual: "Semestriel", annual: "Annuel" };
+    target.innerHTML = `
+      <section class="panel periodic-reports-section">
+        <h2>Rapports périodiques</h2>
+        <p class="muted">Archives générées automatiquement selon votre abonnement.</p>
+        ${currentPeriodicReports.length ? currentPeriodicReports.map((report) => {
+          const t = report.snapshot?.totals || {};
+          const stock = report.snapshot?.stock || {};
+          return `
+            <article class="record report-record periodic-report-record">
+              <div class="report-record-header">
+                <div><strong>Rapport ${labels[report.report_type] || escapeHTML(report.report_type)}</strong>
+                  <small class="muted">Du ${escapeHTML(report.period_start)} au ${escapeHTML(report.period_end)}</small>
+                  <small class="muted">Généré automatiquement le ${formatDate(report.generated_at)}</small>
+                </div>
+                <div class="report-record-total"><strong>${money(t.sales_total)}</strong><small class="muted">Chiffre d'affaires</small></div>
+              </div>
+              <div class="report-detail">
+                <div class="report-line"><span>Nombre de ventes</span><strong>${number(t.sales_count)}</strong></div>
+                <div class="report-line"><span>Dépenses</span><strong>${money(t.expenses_total)}</strong></div>
+                <div class="report-line"><span>Coût des marchandises</span><strong>${money(t.cost_of_goods)}</strong></div>
+                <div class="report-line"><span>Bénéfice brut</span><strong>${money(t.gross_profit)}</strong></div>
+                <div class="report-line"><span>Bénéfice net</span><strong>${money(t.net_profit)}</strong></div>
+                <div class="report-line"><span>Valeur du stock (coût)</span><strong>${money(stock.stock_value_cost)}</strong></div>
+                <div class="report-line"><span>Produits en stock bas / rupture</span><strong>${number((stock.low_stock || []).length)}</strong></div>
+              </div>
+            </article>`;
+        }).join("") : '<p class="muted">Aucun rapport périodique disponible pour votre forfait pour le moment.</p>'}
+      </section>`;
+  }
 
   async function getWeeklyReports() {
     const client = getClient();
@@ -1503,7 +1543,7 @@ ${cashierReadOnly ? "" : `
 
     if (!cashierReadOnly) {
       await checkBusinessOwner();
-      const tasks = [getWeeklyReports()];
+      const tasks = [getWeeklyReports(), getPeriodicReports()];
       if (isBusinessOwner) tasks.push(loadWeeklyRecipients());
       await Promise.all(tasks);
     } else {
@@ -1513,6 +1553,7 @@ ${cashierReadOnly ? "" : `
 
     currentReports = reports || [];
     renderReports(currentReports);
+    if (!cashierReadOnly) renderPeriodicReports();
 
     return currentReports;
 
@@ -1712,6 +1753,8 @@ ${cashierReadOnly ? "" : `
 
   app.shareWhatsApp = shareWhatsApp;
 
+  app.getPeriodicReports = getPeriodicReports;
+  app.renderPeriodicReports = renderPeriodicReports;
   app.getWeeklyReports = getWeeklyReports;
   app.loadWeeklyReports = loadWeeklyReports;
   app.loadWeeklyRecipientsSettings = async function () {
