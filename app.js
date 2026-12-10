@@ -3305,6 +3305,17 @@ function setupNavigation() {
         refreshCashInterface();
       }
 
+      if (viewName === "subscription") {
+        loadSubscription()
+          .then(() => renderSubscription())
+          .catch((error) => {
+            const message = $("subscriptionPaymentMessage");
+            if (message) message.textContent =
+              "Impossible d'actualiser l'abonnement. Vérifie ta connexion puis réessaie.";
+            console.error("Actualisation abonnement :", error);
+          });
+      }
+
       if (viewName === "settings") {
         loadBusinessSettings();
         loadStaffSettings();
