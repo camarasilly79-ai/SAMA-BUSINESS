@@ -2053,3 +2053,8 @@ textarea:focus-visible {
 .sale-return-complete { color: #66756f; font-weight: 650; }
 
 .sale-return-policy { padding: 10px 12px; border-left: 3px solid #1d765d; background: rgba(29,118,93,.06); border-radius: 7px; font-size: .86rem; }
+
+.sale-return-history { padding: 9px 0 2px; border-top: 1px solid rgba(18,60,50,.10); }
+.sale-return-history summary { color: #52645e; cursor: pointer; font-size: .88rem; font-weight: 600; }
+.sale-return-history-row { display: grid; gap: 4px; padding: 9px 0; border-bottom: 1px solid rgba(18,60,50,.08); font-size: .86rem; }
+.sale-return-history-row > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
