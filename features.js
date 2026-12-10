@@ -517,7 +517,7 @@ async function getDailyReports() {
                 <div class="report-line"><span>Nombre de ventes</span><strong>${number(t.sales_count)}</strong></div>
                 <div class="report-line"><span>Chiffre d'affaires brut</span><strong>${money(t.sales_total)}</strong></div>
                 <div class="report-line"><span>Retours et remboursements</span><strong>${money(t.returns_total)} · ${number(t.returns_count)} retour(s)</strong></div>
-                <div class="report-line"><span>Chiffre d'affaires net</span><strong>${money(t.net_sales_total)}</strong></div>
+                <div class="report-line"><span>Chiffre d'affaires net</span><strong>${money(t.net_sales_total ?? (number(t.sales_total) - number(t.returns_total)))}</strong></div>
                 <div class="report-line"><span>Remboursements espèces</span><strong>${money(t.cash_refunds_total)}</strong></div>
                 <div class="report-line"><span>Dépenses</span><strong>${money(t.expenses_total)}</strong></div>
                 <div class="report-line"><span>Coût des marchandises</span><strong>${money(t.cost_of_goods)}</strong></div>
@@ -765,7 +765,7 @@ async function getDailyReports() {
           </div>
           <div class="report-line">
             <span>Chiffre d'affaires net</span>
-            <strong>${money(totals.net_sales_total)}</strong>
+            <strong>${money(totals.net_sales_total ?? (number(totals.sales_total) - number(totals.returns_total)))}</strong>
           </div>
           <div class="report-line">
             <span>Remboursements espèces</span>
@@ -1424,7 +1424,7 @@ async function closeRegister(registerId, countedAmount) {
           </div>
           <div class="report-line">
             <span>Chiffre d'affaires net</span>
-            <strong>${money(report.net_sales_total ?? snapshot.net_sales_total)}</strong>
+            <strong>${money(report.net_sales_total || (number(report.sales_total ?? report.total_sales ?? snapshot.sales_total) - number(report.returns_total ?? snapshot.returns_total)))}</strong>
           </div>
           <div class="report-line">
             <span>Remboursements espèces</span>
