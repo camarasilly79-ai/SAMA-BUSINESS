@@ -433,10 +433,17 @@ async function getDailyReports() {
       ["Jours clôturés", number(totals.closed_days)],
       ["Valeur du stock au coût", money(stock.stock_value_cost)]
     ];
-    const payments = Object.entries(snapshot.payments?.sales || report.payment_totals || snapshot.payment_totals || {}).map(([k,v]) =>
+    const paymentSnapshot = snapshot.payments || {};
+    const salesPaymentTotals = paymentSnapshot.sales || paymentSnapshot || report.payment_totals || snapshot.payment_totals || {};
+    const expensePaymentTotals = snapshot.expense_payments || paymentSnapshot.expenses || report.expense_payment_totals || snapshot.expense_payment_totals || {};
+    const payments = Object.entries(salesPaymentTotals).map(([k,v]) =>
       "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
-    const expenses = Object.entries(snapshot.payments?.expenses || report.expense_payment_totals || snapshot.expense_payment_totals || {}).map(([k,v]) =>
+    const expenses = Object.entries(expensePaymentTotals).map(([k,v]) =>
       "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
+    const cashClosures = snapshot.cash_closures?.closures || snapshot.cash_closures || [];
+    const closures = Array.isArray(cashClosures) ? cashClosures.map((item) =>
+      "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + money(item.cash_expected) +
+      "</td><td>" + money(item.cash_counted) + "</td><td>" + money(item.difference) + "</td></tr>").join("") : "";
     const products = (snapshot.top_products || []).map(p =>
       "<tr><td>" + escapeHTML(p.name) + "</td><td>" + number(p.quantity) + "</td><td>" + money(p.revenue) + "</td></tr>").join("");
     const alerts = (stock.low_stock || []).map(p =>
@@ -458,6 +465,7 @@ async function getDailyReports() {
       summary + '</tbody></table>' + table("Paiements reçus", payments, ["Moyen de paiement","Montant"]) +
       table("Dépenses par moyen de paiement", expenses, ["Moyen de paiement","Montant"]) +
       table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
+      table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"]) +
       table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) +
       '<div class="foot">Généré le ' + escapeHTML(formatDate(report.generated_at)) +
       ' · SAMA BUSINESS — Votre commerce, mieux organisé.</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
