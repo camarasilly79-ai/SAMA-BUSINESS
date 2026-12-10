@@ -1119,10 +1119,9 @@ function renderSubscription() {
     if (upgradeOpen && targetRank > currentRank) button.textContent = "Passer à " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " au prorata →";
     else if (button.dataset.unitechPlan === sub.plan && renewalOpen) button.textContent = "Renouveler " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " →";
   });
-  if (upgradeOpen) {
-    const help = $("subscriptionBillingHelp");
-    if (help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : le passage à un forfait supérieur est calculé au prorata de la période restante.";
-  }
+  const help = $("subscriptionBillingHelp");
+  if (help) help.textContent = "Les remises sont appliquées automatiquement au montant total.";
+  if (upgradeOpen && help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : le passage à un forfait supérieur est calculé au prorata de la période restante.";
   updateSubscriptionPricing();
 }
 async function startUnitechPayCheckout(plan, button) {
