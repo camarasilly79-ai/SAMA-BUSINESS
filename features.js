@@ -510,7 +510,7 @@ async function getDailyReports() {
                   <small class="muted">Du ${escapeHTML(report.period_start)} au ${escapeHTML(report.period_end)}</small>
                   <small class="muted">Généré automatiquement le ${formatDate(report.generated_at)}</small>
                 </div>
-                <div class="report-record-total"><strong>${money(t.sales_total)}</strong><small class="muted">Chiffre d'affaires</small></div>
+                <div class="report-record-total"><strong>${money(t.net_sales_total ?? (number(t.sales_total)-number(t.returns_total)))}</strong><small class="muted">Chiffre d'affaires net</small></div>
               </div>
               <div class="report-record-actions"><button type="button" class="button secondary" data-export-periodic="${escapeHTML(report.id)}">Exporter PDF</button></div>
               <div class="report-detail">
@@ -914,7 +914,7 @@ async function getDailyReports() {
               <small class="muted"><span>Du</span> ${escapeHTML(report.week_start)} <span>au</span> ${escapeHTML(report.week_end)}</small>
               <small class="muted">${report.status === "complete" ? "Semaine complète" : "Rapport incomplet"}</small>
             </div>
-            <div class="report-record-total"><strong>${money(totals.sales_total)}</strong><small class="muted">${escapeHTML(emailLabel)}</small></div>
+            <div class="report-record-total"><strong>${money(totals.net_sales_total ?? (number(totals.sales_total)-number(totals.returns_total)))}</strong><small class="muted">CA net · ${escapeHTML(emailLabel)}</small></div>
           </div>
           <div class="report-record-actions">
             <button type="button" class="button secondary" data-toggle-weekly-report="${escapeHTML(report.id)}">${open ? "Masquer les détails" : "Voir le rapport"}</button>
@@ -1597,7 +1597,7 @@ async function closeRegister(registerId, countedAmount) {
 
             <div class="report-record-total">
               <strong>
-                ${money(report.sales_total ?? report.total_sales)}
+                ${money(report.net_sales_total || (number(report.sales_total ?? report.total_sales)-number(report.returns_total)))}
               </strong>
 
               <small class="${statusClass}">
