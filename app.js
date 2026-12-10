@@ -1032,7 +1032,7 @@ async function loadUserBusiness() {
 async function loadSubscription() {
   const { data, error } = await supabaseClient
     .from("subscriptions")
-    .select("plan,status,current_period_end")
+    .select("plan,status,current_period_end,trial_ends_at,base_plan,promo_plan,promo_started_at,promo_ends_at")
     .eq("business_id", currentBusinessId)
     .maybeSingle();
 
@@ -1051,7 +1051,6 @@ function renderSubscription() {
 
   if (!currentSubscription) {
     target.textContent = "Aucun abonnement trouvé.";
-    banner.hidden = false;
   } else {
     const sub = currentSubscription;
     const planNames = {
@@ -1059,25 +1058,36 @@ function renderSubscription() {
       business: "Business",
       premium: "Premium"
     };
+    const now = Date.now();
+    const promoStart = sub.promo_started_at ? new Date(sub.promo_started_at).getTime() : 0;
+    const promoEnd = sub.promo_ends_at ? new Date(sub.promo_ends_at).getTime() : 0;
+    const promoIsActive = Boolean(sub.promo_plan && promoStart && promoEnd && now >= promoStart && now < promoEnd);
+    const effectivePlan = promoIsActive ? sub.promo_plan : sub.plan;
 
-    if (sub.status === "trial") {
-      target.textContent = "Ton essai gratuit est en cours.";
-    } else if (sub.status === "active" && sub.current_period_end) {
-      target.textContent =
-        `Abonnement ${planNames[sub.plan] || sub.plan} actif jusqu'au ` +
-        new Date(sub.current_period_end).toLocaleDateString("fr-FR") + ".";
+    if (sub.status === "trial" && sub.trial_ends_at && new Date(sub.trial_ends_at).getTime() > now) {
+      target.textContent = "Ton essai gratuit de 7 jours est en cours. Il se termine le " +
+        new Date(sub.trial_ends_at).toLocaleDateString("fr-FR") + ".";
+    } else if (promoIsActive) {
+      target.textContent = "Promotion gratuite active : forfait " +
+        (planNames[effectivePlan] || effectivePlan) + " jusqu'au " +
+        new Date(sub.promo_ends_at).toLocaleDateString("fr-FR") + ".";
+    } else if (sub.status === "active" && sub.current_period_end && new Date(sub.current_period_end).getTime() > now) {
+      target.textContent = "Abonnement " + (planNames[effectivePlan] || effectivePlan) +
+        " actif jusqu'au " + new Date(sub.current_period_end).toLocaleDateString("fr-FR") + ".";
+      if (sub.promo_plan && sub.promo_started_at && new Date(sub.promo_started_at).getTime() > now) {
+        target.textContent += " Ensuite : 7 jours gratuits " +
+          (planNames[sub.promo_plan] || sub.promo_plan) + " à partir du " +
+          new Date(sub.promo_started_at).toLocaleDateString("fr-FR") + ".";
+      }
     } else {
-      target.textContent =
-        `Abonnement : ${planNames[sub.plan] || sub.plan} — statut : ${sub.status}.`;
+      target.textContent = "Abonnement arrivé à échéance. Choisis un forfait pour réactiver ton commerce.";
     }
-    banner.hidden = false;
   }
 
   const profile = window.SamaStaffSession?.getActiveProfile?.();
   const plans = $("subscriptionPlans");
   if (plans) plans.hidden = profile?.role !== "owner";
 }
-
 async function startUnitechPayCheckout(plan, button) {
   const message = $("subscriptionPaymentMessage");
   if (!supabaseClient || !currentBusinessId) {
@@ -1137,6 +1147,60 @@ async function startUnitechPayCheckout(plan, button) {
   }
 }
 
+async function verifyUnitechPayPayment(orderReference, button) {
+  const message = $("subscriptionPaymentMessage");
+  if (!orderReference || !currentBusinessId) {
+    if (message) message.textContent = "Référence de paiement introuvable.";
+    return;
+  }
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Vérification en cours…";
+  }
+  if (message) message.textContent = "Vérification sécurisée auprès d'UnitechPay…";
+
+  try {
+    const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+    if (sessionError) throw sessionError;
+    const accessToken = sessionData?.session?.access_token;
+    if (!accessToken) throw new Error("Ta session a expiré. Reconnecte-toi.");
+
+    const response = await fetch(SUPABASE_URL + "/functions/v1/unitechpay-verify-payment", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY,
+        "Authorization": "Bearer " + accessToken
+      },
+      body: JSON.stringify({
+        business_id: currentBusinessId,
+        order_reference: orderReference
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || result.message || "Vérification du paiement impossible.");
+    }
+
+    if (result.status === "completed") {
+      if (message) message.textContent = "Paiement confirmé par UnitechPay. Ton abonnement est activé.";
+      await loadSubscription();
+      renderSubscription();
+    } else {
+      if (message) message.textContent = result.message || "Paiement pas encore confirmé. Réessaie dans quelques instants.";
+    }
+  } catch (error) {
+    console.error("Vérification UnitechPay :", error);
+    if (message) message.textContent = error.message || "Erreur pendant la vérification du paiement.";
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Vérifier mon paiement";
+    }
+  }
+}
+
 function initUnitechPayUI() {
   const plans = $("subscriptionPlans");
   if (plans && !plans.dataset.listenerReady) {
@@ -1149,18 +1213,35 @@ function initUnitechPayUI() {
   }
 
   const params = new URLSearchParams(window.location.search);
+  const message = $("subscriptionPaymentMessage");
+  const orderReference = params.get("order_reference");
+
   if (params.get("payment_return") === "1") {
-    const message = $("subscriptionPaymentMessage");
     if (message) {
-      message.textContent =
-        "Retour du paiement reçu. L'abonnement sera activé après confirmation sécurisée d'UnitechPay.";
+      message.textContent = orderReference
+        ? "Retour du paiement reçu. Vérification sécurisée en cours…"
+        : "Retour du paiement reçu. L'abonnement sera activé uniquement après confirmation sécurisée d'UnitechPay.";
+    }
+
+    if (orderReference && message && !message.parentElement.querySelector("[data-verify-unitechpay]")) {
+      const verifyButton = document.createElement("button");
+      verifyButton.type = "button";
+      verifyButton.textContent = "Vérifier mon paiement";
+      verifyButton.dataset.verifyUnitechpay = "true";
+      verifyButton.style.marginTop = "10px";
+      verifyButton.style.padding = "10px 14px";
+      verifyButton.style.borderRadius = "8px";
+      verifyButton.style.border = "1px solid #1d765d";
+      verifyButton.style.background = "#123c32";
+      verifyButton.style.color = "#ffffff";
+      verifyButton.addEventListener("click", () => verifyUnitechPayPayment(orderReference, verifyButton));
+      message.insertAdjacentElement("afterend", verifyButton);
+      verifyUnitechPayPayment(orderReference, verifyButton);
     }
   } else if (params.get("payment_cancel") === "1") {
-    const message = $("subscriptionPaymentMessage");
     if (message) message.textContent = "Paiement annulé. Aucun abonnement n'a été modifié.";
   }
 }
-
 /* ============================================================
    PARAMÈTRES DE TRANSMISSION DES RAPPORTS
    SEUL LE PROPRIÉTAIRE PEUT LES MODIFIER
