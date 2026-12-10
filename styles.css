@@ -2036,3 +2036,18 @@ textarea:focus-visible {
     padding: 18px 19px 16px;
   }
 }
+
+
+/* SAMA BUSINESS — retours et remboursements */
+.sale-record { display: grid; gap: 8px; }
+.sale-record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sale-record-total { color: #123c32; font-weight: 750; white-space: nowrap; }
+.sale-return-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; padding: 9px 11px; border-left: 3px solid #1d765d; background: rgba(29,118,93,.07); border-radius: 7px; font-size: .9rem; }
+.sale-return-details { margin-top: 3px; border-top: 1px solid rgba(18,60,50,.14); padding-top: 8px; }
+.sale-return-details summary { color: #1d765d; font-weight: 650; cursor: pointer; }
+.sale-return-form { display: grid; gap: 10px; margin-top: 12px; padding: 13px; background: rgba(18,60,50,.035); border: 1px solid rgba(18,60,50,.12); border-radius: 10px; }
+.sale-return-form label { display: grid; gap: 5px; font-size: .92rem; font-weight: 600; }
+.sale-return-form input:not([type="checkbox"]), .sale-return-form select, .sale-return-form textarea { width: 100%; }
+.sale-return-form .checkbox-label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.sale-return-hint { margin: 0; font-size: .82rem; }
+.sale-return-complete { color: #66756f; font-weight: 650; }
