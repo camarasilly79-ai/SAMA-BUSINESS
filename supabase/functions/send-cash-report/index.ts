@@ -216,7 +216,10 @@ Deno.serve(async (req: Request) => {
         </div>
         <div style="padding:20px">
           <h3 style="color:#123c32">Résumé financier</h3>
-          <p>Chiffre d'affaires : <strong>${money(report.sales_total)}</strong></p>
+          <p>Chiffre d'affaires brut : <strong>${money(report.sales_total)}</strong></p>
+          <p>Retours et remboursements : <strong>${money(report.returns_total)} · ${Number(report.returns_count || 0)} retour(s)</strong></p>
+          <p>Chiffre d'affaires net : <strong>${money(report.net_sales_total ?? (Number(report.sales_total || 0) - Number(report.returns_total || 0)))}</strong></p>
+          <p>Remboursements en espèces : <strong>${money(report.cash_refunds_total)}</strong></p>
           <p>Dépenses totales : <strong>${money(report.expenses_total)}</strong></p>
           <p style="background:#123c32;color:#fff;padding:14px;border-radius:8px">Bénéfice net : <strong>${money(report.net_profit)}</strong></p>
           <h3 style="color:#123c32">Détail des ventes</h3>
