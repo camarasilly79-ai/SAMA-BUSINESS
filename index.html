@@ -273,36 +273,90 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
     <main class="main-content">
       <section id="view-subscription" class="view hidden">
-        <div class="page-heading">
+        <div class="page-heading subscription-page-heading">
           <div>
-            <h1>Abonnements</h1>
-            <p>Consultez votre formule et gérez le renouvellement de votre commerce.</p>
+            <span class="subscription-eyebrow">ESPACE CLIENT</span>
+            <h1>Abonnement</h1>
+            <p>Gérez votre formule et assurez la continuité de votre commerce.</p>
           </div>
         </div>
+
         <section id="subscriptionBanner" class="subscription-banner">
-          <div id="subscriptionInfo" aria-live="polite"></div>
-          <div id="subscriptionPlans" class="panel" hidden>
-            <h2>Choisir un abonnement</h2>
-            <p class="muted">Paiement sécurisé par Wave ou Orange Money.</p>
-            <div class="dashboard-grid">
-              <article class="metric-card">
-                <span>Starter</span>
-                <strong>3 000 FCFA / mois</strong>
-                <button type="button" data-unitech-plan="starter">Choisir Starter</button>
+          <div class="subscription-current-card" id="subscriptionStatusCard" data-state="neutral">
+            <div class="subscription-current-icon" aria-hidden="true">SB</div>
+            <div class="subscription-current-content">
+              <span class="subscription-label">VOTRE SITUATION</span>
+              <div id="subscriptionInfo" class="subscription-current-message" aria-live="polite">
+                Chargement de votre abonnement…
+              </div>
+            </div>
+          </div>
+
+          <section id="subscriptionPlans" class="subscription-plans-panel" hidden>
+            <div class="subscription-section-heading">
+              <div>
+                <span class="subscription-eyebrow">NOS FORMULES</span>
+                <h2>Choisissez votre abonnement</h2>
+                <p>Une tarification simple, adaptée à votre activité.</p>
+              </div>
+            </div>
+
+            <div class="subscription-plan-grid">
+              <article class="subscription-plan-card">
+                <div class="subscription-plan-top">
+                  <h3>Starter</h3>
+                  <p>Pour démarrer et organiser votre commerce.</p>
+                </div>
+                <div class="subscription-price">
+                  <strong>3 000</strong><span>FCFA <small>/ mois</small></span>
+                </div>
+                <div class="subscription-plan-divider"></div>
+                <p class="subscription-plan-note">Facturation mensuelle</p>
+                <button type="button" class="subscription-plan-button" data-unitech-plan="starter">
+                  Choisir Starter <span aria-hidden="true">→</span>
+                </button>
               </article>
-              <article class="metric-card">
-                <span>Business</span>
-                <strong>5 000 FCFA / mois</strong>
-                <button type="button" data-unitech-plan="business">Choisir Business</button>
+
+              <article class="subscription-plan-card subscription-plan-business">
+                <div class="subscription-plan-top">
+                  <h3>Business</h3>
+                  <p>Pour piloter votre commerce au quotidien.</p>
+                </div>
+                <div class="subscription-price">
+                  <strong>5 000</strong><span>FCFA <small>/ mois</small></span>
+                </div>
+                <div class="subscription-plan-divider"></div>
+                <p class="subscription-plan-note">Facturation mensuelle</p>
+                <button type="button" class="subscription-plan-button" data-unitech-plan="business">
+                  Choisir Business <span aria-hidden="true">→</span>
+                </button>
               </article>
-              <article class="metric-card">
-                <span>Premium</span>
-                <strong>10 000 FCFA / mois</strong>
-                <button type="button" data-unitech-plan="premium">Choisir Premium</button>
+
+              <article class="subscription-plan-card subscription-plan-premium">
+                <div class="subscription-plan-top">
+                  <h3>Premium</h3>
+                  <p>Pour accompagner la croissance de votre activité.</p>
+                </div>
+                <div class="subscription-price">
+                  <strong>10 000</strong><span>FCFA <small>/ mois</small></span>
+                </div>
+                <div class="subscription-plan-divider"></div>
+                <p class="subscription-plan-note">Facturation mensuelle</p>
+                <button type="button" class="subscription-plan-button" data-unitech-plan="premium">
+                  Choisir Premium <span aria-hidden="true">→</span>
+                </button>
               </article>
             </div>
-            <p id="subscriptionPaymentMessage" class="message" aria-live="polite"></p>
-          </div>
+
+            <div class="subscription-payment-note">
+              <span class="subscription-payment-lock" aria-hidden="true">⌑</span>
+              <div>
+                <strong>Paiement sécurisé</strong>
+                <p>Réglez votre abonnement avec Wave ou Orange Money.</p>
+              </div>
+            </div>
+            <p id="subscriptionPaymentMessage" class="message subscription-payment-message" aria-live="polite"></p>
+          </section>
         </section>
       </section>
 
