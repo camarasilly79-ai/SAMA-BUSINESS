@@ -105,7 +105,7 @@ Deno.serve(async (req: Request) => {
       return reply({ success:true, already_exists:true, report_id:existing.id, message:"Le rapport de cette semaine est déjà archivé et envoyé." });
 
     const [dailyQ, movementsQ, productsQ, businessQ, recipientsQ, ownersQ] = await Promise.all([
-      admin.from("daily_reports").select("business_date,sales_count,sales_total,expenses_total,cost_of_goods,gross_profit,net_profit,payment_totals,expense_payment_totals,top_products,cash_expected,cash_counted,cash_difference")
+      admin.from("daily_reports").select("business_date,sales_count,sales_total,expenses_total,cost_of_goods,gross_profit,net_profit,payment_totals,expense_payment_totals,top_products,cash_expected,cash_counted,cash_difference,returns_count,returns_total,net_sales_total,cash_refunds_total")
         .eq("business_id",businessId).gte("business_date",weekStart).lte("business_date",weekEnd).order("business_date"),
       admin.from("stock_movements").select("product_id,movement_type,quantity_delta,occurred_at")
         .eq("business_id",businessId).gte("occurred_at",weekStart+"T00:00:00Z").lt("occurred_at",rangeEnd+"T00:00:00Z"),
@@ -155,6 +155,8 @@ Deno.serve(async (req: Request) => {
       period:{ start:weekStart, end:weekEnd, timezone:"Africa/Dakar" },
       totals:{
         sales_count:sum(daily,"sales_count"), sales_total:sum(daily,"sales_total"),
+        returns_count:sum(daily,"returns_count"), returns_total:sum(daily,"returns_total"),
+        net_sales_total:sum(daily,"sales_total")-sum(daily,"returns_total"), cash_refunds_total:sum(daily,"cash_refunds_total"),
         expenses_total:sum(daily,"expenses_total"), cost_of_goods:sum(daily,"cost_of_goods"),
         gross_profit:sum(daily,"gross_profit"), net_profit:sum(daily,"net_profit"),
         cash_expected:sum(daily,"cash_expected"), cash_counted:sum(daily,"cash_counted"),
@@ -193,7 +195,7 @@ Deno.serve(async (req: Request) => {
     const html = `<div style="font-family:Arial,sans-serif;max-width:720px;margin:auto;color:#24332e;border:1px solid #e1e9e5;border-radius:14px;overflow:hidden">
       <header style="background:#123c32;color:white;padding:24px"><b style="font-size:23px">SAMA BUSINESS</b><p>RAPPORT HEBDOMADAIRE</p><b>${esc(snapshot.business_name)}</b><p>Du ${weekStart} au ${weekEnd}</p></header>
       <main style="padding:22px"><h3>Résumé financier</h3>
-      <p>Chiffre d'affaires : <b>${fmt(totals.sales_total)}</b></p><p>Dépenses : <b>${fmt(totals.expenses_total)}</b></p>
+      <p>Chiffre d'affaires brut : <b>${fmt(totals.sales_total)}</b></p><p>Retours et remboursements : <b>${fmt(totals.returns_total)}</b> (${totals.returns_count} retour(s))</p><p>Chiffre d'affaires net : <b>${fmt(totals.net_sales_total)}</b></p><p>Remboursements espèces : <b>${fmt(totals.cash_refunds_total)}</b></p><p>Dépenses : <b>${fmt(totals.expenses_total)}</b></p>
       <p>Coût des marchandises : <b>${fmt(totals.cost_of_goods)}</b></p><p>Bénéfice net : <b>${fmt(totals.net_profit)}</b></p>
       <p>Transactions : <b>${totals.sales_count}</b> · Jours clôturés : <b>${totals.closed_days}/7</b></p>
       <h3>Ventes par moyen de paiement</h3><table width="100%">${Object.entries(paymentNames).map(([k,n])=>`<tr><td>${n}</td><td style="text-align:right">${fmt(paymentSales[k]||0)}</td></tr>`).join("")}</table>
