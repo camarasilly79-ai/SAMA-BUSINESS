@@ -296,57 +296,80 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <div class="subscription-section-heading">
               <div>
                 <span class="subscription-eyebrow">NOS FORMULES</span>
-                <h2>Choisissez votre abonnement</h2>
-                <p>Une tarification simple, adaptée à votre activité.</p>
+                <h2>Une formule pour chaque ambition</h2>
+                <p>Choisissez le niveau d’accompagnement adapté à votre commerce.</p>
               </div>
             </div>
 
+            <div class="subscription-billing-choice">
+              <label for="subscriptionBillingPeriod">Durée de l’abonnement</label>
+              <select id="subscriptionBillingPeriod">
+                <option value="monthly">Mensuel — sans engagement</option>
+                <option value="quarterly">3 mois — économisez 5 %</option>
+                <option value="yearly">12 mois — économisez 10 %</option>
+              </select>
+              <p>Les remises sont appliquées automatiquement au montant total.</p>
+            </div>
+
             <div class="subscription-plan-grid">
-              <article class="subscription-plan-card">
+              <article class="subscription-plan-card subscription-plan-starter" data-monthly-price="3000">
                 <div class="subscription-plan-top">
+                  <span class="subscription-tier-label">ESSENTIEL</span>
                   <h3>Starter</h3>
-                  <p>Pour démarrer et organiser votre commerce.</p>
+                  <p>Les outils indispensables pour structurer votre commerce.</p>
                 </div>
-                <div class="subscription-price">
-                  <strong>3 000</strong><span>FCFA <small>/ mois</small></span>
-                </div>
+                <div class="subscription-price"><strong>3 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
+                <ul class="subscription-feature-list">
+                  <li>Gestion des produits et du stock</li>
+                  <li>Enregistrement des ventes</li>
+                  <li>Suivi des dépenses et bénéfices</li>
+                  <li>Ouverture et clôture de caisse</li>
+                  <li>Rapports journaliers</li>
+                </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
-                <button type="button" class="subscription-plan-button" data-unitech-plan="starter">
-                  Choisir Starter <span aria-hidden="true">→</span>
-                </button>
+                <button type="button" class="subscription-plan-button" data-unitech-plan="starter">Choisir Starter <span aria-hidden="true">→</span></button>
               </article>
 
-              <article class="subscription-plan-card subscription-plan-business">
+              <article class="subscription-plan-card subscription-plan-business" data-monthly-price="5000">
                 <div class="subscription-plan-top">
+                  <span class="subscription-tier-label">LE PLUS CHOISI</span>
                   <h3>Business</h3>
-                  <p>Pour piloter votre commerce au quotidien.</p>
+                  <p>Pour coordonner votre équipe et mieux suivre votre activité.</p>
                 </div>
-                <div class="subscription-price">
-                  <strong>5 000</strong><span>FCFA <small>/ mois</small></span>
-                </div>
+                <div class="subscription-price"><strong>5 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
+                <ul class="subscription-feature-list">
+                  <li>Tout ce qui est inclus dans Starter</li>
+                  <li>Gestion des employés et des rôles</li>
+                  <li>Rapports hebdomadaires</li>
+                  <li>Paramètres de transmission des rapports</li>
+                  <li>Suivi centralisé de l’activité</li>
+                </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
-                <button type="button" class="subscription-plan-button" data-unitech-plan="business">
-                  Choisir Business <span aria-hidden="true">→</span>
-                </button>
+                <button type="button" class="subscription-plan-button" data-unitech-plan="business">Choisir Business <span aria-hidden="true">→</span></button>
               </article>
 
-              <article class="subscription-plan-card subscription-plan-premium">
+              <article class="subscription-plan-card subscription-plan-premium" data-monthly-price="10000">
                 <div class="subscription-plan-top">
+                  <span class="subscription-tier-label">EXPÉRIENCE EXCLUSIVE</span>
                   <h3>Premium</h3>
-                  <p>Pour accompagner la croissance de votre activité.</p>
+                  <p>Le niveau supérieur pour accompagner votre croissance.</p>
                 </div>
-                <div class="subscription-price">
-                  <strong>10 000</strong><span>FCFA <small>/ mois</small></span>
-                </div>
+                <div class="subscription-price"><strong>10 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
+                <ul class="subscription-feature-list">
+                  <li>Tout ce qui est inclus dans Business</li>
+                  <li>Indicateurs de performance avancés</li>
+                  <li>Analyses approfondies de l’activité</li>
+                  <li>Prévisions et recommandations par IA <em>(V2 — en préparation)</em></li>
+                  <li>Alertes intelligentes <em>(V2 — en préparation)</em></li>
+                </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
-                <button type="button" class="subscription-plan-button" data-unitech-plan="premium">
-                  Choisir Premium <span aria-hidden="true">→</span>
-                </button>
+                <button type="button" class="subscription-plan-button" data-unitech-plan="premium">Choisir Premium <span aria-hidden="true">→</span></button>
               </article>
             </div>
+            <p class="subscription-feature-disclaimer">Les fonctions marquées V2 sont en préparation et ne sont pas encore disponibles. Les droits d’accès par formule seront activés progressivement.</p>
 
             <div class="subscription-payment-note">
               <span class="subscription-payment-lock" aria-hidden="true">⌑</span>
