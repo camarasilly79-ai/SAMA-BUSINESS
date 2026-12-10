@@ -10,16 +10,16 @@ const json = (body: unknown, status = 200) =>
 const enc = new TextEncoder();
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const allowedActions = new Set([
-  "get_products", "get_categories", "get_sales", "get_expenses",
-  "get_cash_registers", "get_daily_reports", "create_sale", "create_expense",
-  "create_sale_idempotent", "create_expense_idempotent",
+  "get_products", "get_categories", "get_sales", "get_sale_returns", "get_expenses",
+  "get_cash_registers", "get_daily_reports", "get_periodic_reports", "create_sale", "create_expense",
+  "create_sale_idempotent", "create_expense_idempotent", "process_sale_return",
   "open_register", "close_register", "get_report_settings", "save_report_settings",
-  "create_product", "update_product", "deactivate_product",
+  "create_product", "update_product", "deactivate_product", "adjust_stock",
   "get_weekly_reports", "get_weekly_recipients",
   "add_weekly_recipient", "remove_weekly_recipient",
   "get_customers", "create_customer", "update_customer", "delete_customer",
   "get_suppliers", "create_supplier", "update_supplier", "delete_supplier",
-  "get_stock_movements",
+  "get_stock_movements", "adjust_stock",
   "create_category", "update_category", "delete_category"
 ]);
 
@@ -69,6 +69,29 @@ Deno.serve(async (req: Request) => {
     if (!allowedActions.has(action)) return json({ error: "Action non autorisée ou non disponible." }, 403);
 
     const role = session.role;
+    const businessId = session.business_id;
+
+    // Le plan effectif est déterminé côté serveur (y compris les promotions).
+    const { data: planEntitlement, error: planEntitlementError } = await admin.rpc(
+      "get_subscription_entitlement",
+      { p_business_id: businessId }
+    );
+    if (planEntitlementError || !planEntitlement) {
+      console.error("Subscription plan lookup failed:", planEntitlementError);
+      return json({ error: "Vérification du forfait indisponible. Réessaie dans un instant." }, 503);
+    }
+    const effectivePlan = String(planEntitlement.plan || "starter").toLowerCase();
+
+    // Starter ne donne accès qu'aux espaces propriétaire et gestionnaire.
+    if (effectivePlan === "starter" && (role === "cashier" || role === "viewer")) {
+      await admin.from("business_staff_sessions")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("id", session.id);
+      return json({
+        error: "Le forfait Starter comprend uniquement les espaces propriétaire et gestionnaire. Passe à Business pour utiliser un profil caissier ou consultation.",
+        code: "PLAN_ROLE_RESTRICTED"
+      }, 403);
+    }
 
     // Autorisation par liste blanche : tout rôle inconnu est refusé.
     // Les viewers sont strictement en lecture seule.
@@ -76,6 +99,7 @@ Deno.serve(async (req: Request) => {
       "get_products",
       "get_categories",
       "get_sales",
+      "get_sale_returns",
       "get_expenses",
       "get_cash_registers",
       "get_daily_reports",
@@ -86,9 +110,13 @@ Deno.serve(async (req: Request) => {
       "get_products",
       "get_categories",
       "get_sales",
+      "get_sale_returns",
       "get_cash_registers",
+      "get_daily_reports",
+      "get_expenses", // Lecture limitée aux montants nécessaires au calcul de caisse
       "create_sale",
       "create_sale_idempotent",
+      "process_sale_return",
       "open_register",
       "close_register"
     ]);
@@ -96,7 +124,7 @@ Deno.serve(async (req: Request) => {
     const ownerManagerOnlyActions = new Set([
       "get_customers", "create_customer", "update_customer", "delete_customer",
       "get_suppliers", "create_supplier", "update_supplier", "delete_supplier",
-      "get_stock_movements",
+      "get_stock_movements", "get_periodic_reports",
       "create_category", "update_category", "delete_category"
     ]);
 
@@ -134,10 +162,74 @@ Deno.serve(async (req: Request) => {
 
     await admin.from("business_staff_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", session.id);
 
-    const businessId = session.business_id;
+    // Contrôle serveur de l'abonnement : les consultations restent accessibles
+    // après échéance afin que le commerçant conserve l'accès à son historique.
+    // Toute nouvelle écriture métier est refusée tant que l'abonnement est expiré.
+    const writeActions = new Set([
+      "create_sale", "create_sale_idempotent",
+      "create_expense", "create_expense_idempotent",
+      "open_register", "close_register",
+      "create_product", "update_product", "deactivate_product",
+      "save_report_settings",
+      "add_weekly_recipient", "remove_weekly_recipient",
+      "create_customer", "update_customer", "delete_customer",
+      "create_supplier", "update_supplier", "delete_supplier",
+      "create_category", "update_category", "delete_category"
+    ]);
+    if (writeActions.has(action) && !planEntitlement.allowed) {
+      // Autoriser la clôture d'une caisse déjà ouverte : elle archive le rapport
+      // journalier et ne permet ni vente, ni dépense, ni nouvelle ouverture.
+      const isClosingExistingRegister = action === "close_register";
+
+      // Une opération hors connexion réellement effectuée pendant la période
+      // payée peut être synchronisée après échéance. Toute opération postérieure
+      // à l'échéance reste refusée. Les écritures directes restent bloquées.
+      const occurredAt = typeof body.occurred_at === "string" ? Date.parse(body.occurred_at) : NaN;
+      const entitlementEnd = planEntitlement.promo_ends_at ||
+        planEntitlement.current_period_end ||
+        planEntitlement.trial_ends_at;
+      const periodEnd = typeof entitlementEnd === "string"
+        ? Date.parse(entitlementEnd)
+        : NaN;
+      const isPreExpiryOfflineSync =
+        (action === "create_sale_idempotent" || action === "create_expense_idempotent") &&
+        Number.isFinite(occurredAt) &&
+        Number.isFinite(periodEnd) &&
+        occurredAt <= periodEnd;
+
+      if (!isClosingExistingRegister && !isPreExpiryOfflineSync) {
+        return json({
+          error: "L'abonnement de ce commerce est arrivé à échéance. Les nouvelles opérations sont bloquées. Renouvelle ton forfait pour reprendre l'activité.",
+          code: "SUBSCRIPTION_EXPIRED",
+          subscription: planEntitlement
+        }, 402);
+      }
+    }
+
     let result: any;
 
-    if (action === "open_register") {
+    if (action === "process_sale_return") {
+      const returnId = typeof body.return_id === "string" ? body.return_id : "";
+      const saleId = typeof body.sale_id === "string" ? body.sale_id : "";
+      const saleItemId = typeof body.sale_item_id === "string" ? body.sale_item_id : "";
+      const quantity = Number(body.quantity);
+      const refundMethod = body.refund_method;
+      const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(returnId) || !uuidPattern.test(saleId) || !uuidPattern.test(saleItemId) ||
+          !Number.isSafeInteger(quantity) || quantity <= 0 ||
+          !["cash", "wave", "orange_money", "other"].includes(refundMethod) ||
+          typeof body.restock !== "boolean" || reason.length < 5 || reason.length > 240) {
+        return json({ error: "Informations du retour invalides." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_process_sale_return", {
+        p_token_hash: tokenHash, p_return_id: returnId, p_sale_id: saleId,
+        p_sale_item_id: saleItemId, p_quantity: quantity, p_refund_method: refundMethod,
+        p_restock: body.restock, p_reason: reason
+      });
+      if (error) throw error;
+      result = data;
+    } else if (action === "open_register") {
       const openingAmount = Number(body.opening_amount);
       if (!Number.isSafeInteger(openingAmount) || openingAmount < 0) {
         return json({ error: "Montant initial invalide." }, 400);
@@ -276,77 +368,32 @@ Deno.serve(async (req: Request) => {
       const cost = Number(body.purchase_cost ?? 0);
       const stock = Number(body.stock_quantity);
       const threshold = Number(body.low_stock_threshold ?? 5);
-      if (!name || name.length > 120 || !Number.isSafeInteger(price) || price <= 0 ||
-          !Number.isSafeInteger(cost) || cost < 0 || !Number.isFinite(stock) || stock < 0 ||
-          !Number.isFinite(threshold) || threshold < 0) {
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      const categoryId = typeof body.category_id === "string" && uuidPattern.test(body.category_id)
+        ? body.category_id : null;
+      if (!uuidPattern.test(productId) || !name || name.length > 120 ||
+          !Number.isSafeInteger(price) || price <= 0 ||
+          !Number.isSafeInteger(cost) || cost < 0 ||
+          !Number.isFinite(stock) || stock < 0 ||
+          !Number.isFinite(threshold) || threshold < 0 ||
+          (body.category_id && !categoryId)) {
         return json({ error: "Informations produit invalides." }, 400);
       }
-      const values: Record<string, unknown> = {
-        name, sale_price: price, purchase_cost: cost,
-        stock_quantity: stock, low_stock_threshold: threshold,
-        updated_at: new Date().toISOString()
-      };
-      if (typeof body.category_id === "string" && body.category_id) values.category_id = body.category_id;
-      if (action === "create_product") {
-        // Un identifiant stable est obligatoire pour rendre les reprises idempotentes.
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
-          return json({ error: "Identifiant produit invalide." }, 400);
-        }
-
-        const productRow = {
-          id: productId,
-          business_id: businessId,
-          ...values,
-          is_active: true
-        };
-
-        // ignoreDuplicates évite de réécrire un produit déjà créé lors d'une
-        // première tentative dont la réponse aurait été perdue.
-        const { data: inserted, error: insertError } = await admin
-          .from("products")
-          .upsert(productRow, {
-            onConflict: "id",
-            ignoreDuplicates: true
-          })
-          .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at")
-          .maybeSingle();
-
-        if (insertError) throw insertError;
-
-        if (inserted) {
-          result = { product: inserted };
-        } else {
-          // Le conflit peut uniquement être considéré comme un succès si
-          // l'identifiant existe déjà dans CE commerce.
-          const { data: existing, error: existingError } = await admin
-            .from("products")
-            .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at")
-            .eq("id", productId)
-            .maybeSingle();
-
-          if (existingError) throw existingError;
-
-          if (!existing) {
-            return json({ error: "Création du produit non confirmée. Réessaie." }, 409);
-          }
-
-          if (existing.business_id !== businessId) {
-            return json({ error: "Identifiant produit déjà utilisé par un autre commerce." }, 409);
-          }
-
-          result = { product: existing };
-        }
-      } else {
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
-          return json({ error: "Identifiant produit invalide." }, 400);
-        }
-        const { data, error } = await admin.from("products").update(values)
-          .eq("id", productId).eq("business_id", businessId)
-          .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at").maybeSingle();
-        if (error) throw error;
-        if (!data) return json({ error: "Produit introuvable dans ce commerce." }, 404);
-        result = { product: data };
-      }
+      const { data, error } = await admin.rpc("gateway_save_product_with_stock", {
+        p_product_id: productId,
+        p_business_id: businessId,
+        p_name: name,
+        p_sale_price: price,
+        p_purchase_cost: cost,
+        p_stock_quantity: stock,
+        p_low_stock_threshold: threshold,
+        p_category_id: categoryId,
+        p_staff_id: session.staff_id || null,
+        p_is_create: action === "create_product"
+      });
+      if (error) throw error;
+      if (!data?.id) return json({ error: "Le produit n'a pas été confirmé." }, 500);
+      result = { product: data };
     } else if (action === "deactivate_product") {
       const productId = typeof body.product_id === "string" ? body.product_id : "";
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
@@ -451,6 +498,26 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       if (!data) return json({ error: "Enregistrement introuvable dans ce commerce." }, 404);
       result = data;
+    } else if (action === "adjust_stock") {
+      if (role !== "owner" && role !== "manager") {
+        return json({ error: "Seul le propriétaire ou le gestionnaire peut corriger le stock." }, 403);
+      }
+      const productId = typeof body.product_id === "string" ? body.product_id : "";
+      const quantity = Number(body.new_quantity);
+      const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(productId) || !Number.isSafeInteger(quantity) || quantity < 0 ||
+          reason.length < 5 || reason.length > 240) {
+        return json({ error: "Produit, quantité ou motif invalide." }, 400);
+      }
+      const { data, error } = await admin.rpc("gateway_adjust_stock", {
+        p_token_hash: tokenHash,
+        p_product_id: productId,
+        p_new_quantity: quantity,
+        p_reason: reason
+      });
+      if (error) throw error;
+      result = data;
     } else if (action === "get_stock_movements") {
       const { data, error } = await admin.from("stock_movements")
         .select("id,business_id,product_id,movement_type,quantity_delta,reference_id,occurred_at,created_at,performed_by_staff_id")
@@ -499,28 +566,49 @@ Deno.serve(async (req: Request) => {
       if (error) throw error; result = data || [];
     } else if (action === "get_sales") {
       let q = admin.from("sales")
-        .select("id,business_id,sale_number,payment_method,total_amount,status,device_id,occurred_at,created_at,performed_by_staff_id,sale_items(id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total)")
+        .select("id,business_id,sale_number,payment_method,total_amount,status,device_id,occurred_at,created_at,performed_by_staff_id,sale_items(id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total),sale_returns(id,quantity,refund_amount,refund_method,restock,reason,created_at)")
         .eq("business_id", businessId).order("occurred_at", { ascending: false }).limit(300);
       if (typeof body.from === "string") q = q.gte("occurred_at", body.from);
       if (typeof body.to === "string") q = q.lt("occurred_at", body.to);
       const { data, error } = await q; if (error) throw error; result = data || [];
+    } else if (action === "get_sale_returns") {
+      let q = admin.from("sale_returns")
+        .select("id,business_id,sale_id,sale_item_id,product_id,quantity,refund_amount,refund_method,original_payment_method,restock,reason,processed_by_staff_id,created_at")
+        .eq("business_id", businessId).order("created_at", { ascending: false }).limit(500);
+      if (typeof body.from === "string") q = q.gte("created_at", body.from);
+      if (typeof body.to === "string") q = q.lt("created_at", body.to);
+      const { data, error } = await q; if (error) throw error; result = data || [];
     } else if (action === "get_expenses") {
+      // Le caissier ne reçoit que les montants/paiements nécessaires au calcul
+      // du solde de caisse, et uniquement pour une période explicitement bornée.
+      const cashierRead = role === "cashier";
+      if (cashierRead && (typeof body.from !== "string" || typeof body.to !== "string")) {
+        return json({ error: "Période requise pour consulter les totaux de caisse." }, 400);
+      }
       let q = admin.from("expenses")
-        .select("id,business_id,name,amount,category,occurred_at,created_at,payment_method,performed_by_staff_id")
+        .select(cashierRead
+          ? "business_id,amount,occurred_at,payment_method"
+          : "id,business_id,name,amount,category,occurred_at,created_at,payment_method,performed_by_staff_id")
         .eq("business_id", businessId).order("occurred_at", { ascending: false }).limit(300);
       if (typeof body.from === "string") q = q.gte("occurred_at", body.from);
       if (typeof body.to === "string") q = q.lt("occurred_at", body.to);
       const { data, error } = await q; if (error) throw error; result = data || [];
     } else if (action === "get_cash_registers") {
       const { data, error } = await admin.from("cash_registers")
-        .select("id,business_id,business_date,opening_amount,opened_at,opened_by,closing_amount,expected_amount,difference,sales_cash_total,expenses_cash_total,status,closed_at,closed_by,opened_by_staff_id,closed_by_staff_id")
+        .select("id,business_id,business_date,opening_amount,opened_at,opened_by,closing_amount,expected_amount,difference,sales_cash_total,expenses_cash_total,cash_refunds_total,status,closed_at,closed_by,opened_by_staff_id,closed_by_staff_id")
         .eq("business_id", businessId).order("business_date", { ascending: false }).limit(90);
       if (error) throw error; result = data || [];
     } else if (action === "get_daily_reports") {
       const { data, error } = await admin.from("daily_reports")
-        .select("id,business_id,business_date,register_id,sales_count,sales_total,expenses_total,cost_of_goods,gross_profit,net_profit,payment_totals,expense_payment_totals,top_products,cash_expected,cash_counted,cash_difference,snapshot,created_at,email_status,email_error,email_sent_at,generated_by_staff_id")
+        .select("id,business_id,business_date,register_id,sales_count,sales_total,returns_count,returns_total,net_sales_total,cash_refunds_total,expenses_total,cost_of_goods,gross_profit,net_profit,payment_totals,expense_payment_totals,top_products,cash_expected,cash_counted,cash_difference,snapshot,created_at,email_status,email_error,email_sent_at,generated_by_staff_id")
         .eq("business_id", businessId).order("business_date", { ascending: false }).limit(90);
       if (error) throw error; result = data || [];
+    } else if (action === "get_periodic_reports") {
+      const { data, error } = await admin.from("business_periodic_reports")
+        .select("id,business_id,report_type,period_start,period_end,status,snapshot,generated_at,email_status,email_error,email_sent_at")
+        .eq("business_id", businessId).order("period_start", { ascending: false }).limit(100);
+      if (error) throw error;
+      result = data || [];
     }
 
     return json({
