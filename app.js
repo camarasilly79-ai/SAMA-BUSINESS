@@ -2920,7 +2920,7 @@ function renderSales(sales) {
               <label>Motif du retour
                 <textarea name="reason" rows="2" minlength="5" maxlength="240" required placeholder="Ex. Produit défectueux, erreur de vente…"></textarea>
               </label>
-              <p class="muted sale-return-hint">Le montant est calculé à partir du prix de vente d'origine. Caisse du jour ouverte et connexion Internet requises.</p>
+              <p class="muted sale-return-hint">Le montant est calculé à partir du prix de vente d'origine. Caisse du jour ouverte et connexion Internet requises. SAMA BUSINESS enregistre l'opération ; tout transfert Wave ou Orange Money doit être exécuté séparément auprès du prestataire.</p>
               <button type="submit">Confirmer le remboursement</button>
               <p class="message" data-return-message aria-live="polite"></p>
             </form>
