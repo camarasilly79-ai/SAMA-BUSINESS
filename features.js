@@ -417,12 +417,12 @@ async function getDailyReports() {
     }
     if (!report) { setMessage("Rapport introuvable.", true); return; }
     const snapshot = report.snapshot || {};
-    const totals = snapshot.totals || {};
+    const totals = snapshot.totals || snapshot || {};
     const stock = snapshot.stock || {};
     const labels = { monthly:"mensuel", quarterly:"trimestriel", semiannual:"semestriel", annual:"annuel" };
-    const title = kind === "periodic" ? "Rapport " + (labels[report.report_type] || "périodique") : "Rapport hebdomadaire";
-    const start = report.period_start || report.week_start || "";
-    const end = report.period_end || report.week_end || "";
+    const title = kind === "periodic" ? "Rapport " + (labels[report.report_type] || "périodique") : kind === "daily" ? "Rapport journalier" : "Rapport hebdomadaire";
+    const start = report.period_start || report.week_start || report.business_date || "";
+    const end = report.period_end || report.week_end || report.business_date || "";
     const rows = [
       ["Chiffre d'affaires", money(totals.sales_total)],
       ["Nombre de ventes", number(totals.sales_count)],
@@ -433,9 +433,9 @@ async function getDailyReports() {
       ["Jours clôturés", number(totals.closed_days)],
       ["Valeur du stock au coût", money(stock.stock_value_cost)]
     ];
-    const payments = Object.entries(snapshot.payments?.sales || {}).map(([k,v]) =>
+    const payments = Object.entries(snapshot.payments?.sales || report.payment_totals || snapshot.payment_totals || {}).map(([k,v]) =>
       "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
-    const expenses = Object.entries(snapshot.payments?.expenses || {}).map(([k,v]) =>
+    const expenses = Object.entries(snapshot.payments?.expenses || report.expense_payment_totals || snapshot.expense_payment_totals || {}).map(([k,v]) =>
       "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
     const products = (snapshot.top_products || []).map(p =>
       "<tr><td>" + escapeHTML(p.name) + "</td><td>" + number(p.quantity) + "</td><td>" + money(p.revenue) + "</td></tr>").join("");
@@ -1561,6 +1561,7 @@ async function closeRegister(registerId, countedAmount) {
             </button>
 
 ${cashierReadOnly ? "" : `
+            <button type="button" class="button secondary" data-export-daily="${escapeHTML(report.id)}">Exporter PDF</button>
             <button
               type="button"
               class="button secondary"
@@ -1686,13 +1687,18 @@ ${cashierReadOnly ? "" : `
 
     target.dataset.featuresReady = "true";
 
-    target.addEventListener("click", async (event) => {
+    document.addEventListener("click", async (event) => {
       const toggle = event.target.closest("[data-toggle-report]");
       const share = event.target.closest("[data-share-report]");
       const retry = event.target.closest("[data-retry-report]");
       const exportWeekly = event.target.closest("[data-export-weekly]");
       const exportPeriodic = event.target.closest("[data-export-periodic]");
+      const exportDaily = event.target.closest("[data-export-daily]");
 
+      if (exportDaily) {
+        exportReportPdf(currentReports.find(item => item.id === exportDaily.dataset.exportDaily), "daily");
+        return;
+      }
       if (exportWeekly) {
         exportReportPdf(currentWeeklyReports.find(item => item.id === exportWeekly.dataset.exportWeekly), "weekly");
         return;
