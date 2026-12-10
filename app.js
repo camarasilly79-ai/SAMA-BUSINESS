@@ -2837,7 +2837,12 @@ function renderSales(sales) {
   const profile = window.SamaStaffSession?.getActiveProfile?.();
   const canProcessReturns = ["owner", "manager", "cashier"].includes(profile?.role);
 
-  target.innerHTML = sorted.slice(0, 30).map((sale) => {
+  target.innerHTML = (canProcessReturns ? `
+    <p class="muted sale-return-policy">
+      Accès retours : Starter — propriétaire et gestionnaire. Business et Premium — propriétaire, gestionnaire et caissier.
+      La caisse du jour doit être ouverte pour enregistrer un retour.
+    </p>
+  ` : "") + sorted.slice(0, 30).map((sale) => {
     const returnedQty = Number(sale.returnedQuantity || 0);
     const remainingQty = Math.max(0, Number(sale.quantity || 0) - returnedQty);
     const returnedAmount = Number(sale.returnedAmount || 0);
@@ -2882,7 +2887,7 @@ function renderSales(sales) {
               <label>Motif du retour
                 <textarea name="reason" rows="2" minlength="5" maxlength="240" required placeholder="Ex. Produit défectueux, erreur de vente…"></textarea>
               </label>
-              <p class="muted sale-return-hint">Le montant est calculé à partir du prix de vente d'origine. Le traitement nécessite une connexion Internet.</p>
+              <p class="muted sale-return-hint">Le montant est calculé à partir du prix de vente d'origine. Caisse du jour ouverte et connexion Internet requises.</p>
               <button type="submit">Confirmer le remboursement</button>
               <p class="message" data-return-message aria-live="polite"></p>
             </form>
