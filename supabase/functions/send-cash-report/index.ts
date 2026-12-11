@@ -107,7 +107,8 @@ Deno.serve(async (req: Request) => {
         new Date(staffSession.expires_at).getTime() <= Date.now()) {
       return json({ error: "Session métier invalide, expirée ou révoquée." }, 401);
     }
-    if (staffSession.owner_user_id !== userData.user.id) {
+    if ((staffSession.role === "owner" && staffSession.owner_user_id !== userData.user.id) ||
+        (staffSession.role !== "owner" && staffSession.owner_user_id !== null)) {
       return json({ error: "La session métier ne correspond pas à l'utilisateur connecté." }, 403);
     }
 
