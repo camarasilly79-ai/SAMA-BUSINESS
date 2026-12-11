@@ -5703,7 +5703,8 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
     }
 
     if (supabaseClient) {
-      const { error } = await supabaseClient.auth.signOut();
+      // Déconnexion locale : fonctionne hors réseau et ne déconnecte pas les autres appareils.
+      const { error } = await supabaseClient.auth.signOut({ scope: "local" });
       if (error) throw error;
     }
 
