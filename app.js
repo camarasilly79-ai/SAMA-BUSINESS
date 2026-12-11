@@ -654,24 +654,46 @@ async function syncSalesFromCloud() {
   );
 
   const cloudSales = (data || []).map((sale) => {
-    const item = sale.sale_items?.[0];
+    const saleItems = Array.isArray(sale.sale_items) ? sale.sale_items : [];
+    const saleReturns = Array.isArray(sale.sale_returns) ? sale.sale_returns : [];
+    const items = saleItems.map((item) => {
+      const itemReturns = saleReturns.filter((row) => row.sale_item_id === item.id);
+      return {
+        id: item.id,
+        productId: item.product_id || null,
+        productName: item.product_name_snapshot || "Produit",
+        quantity: Number(item.quantity || 0),
+        unitPrice: Number(item.unit_price || 0),
+        unitCost: Number(item.unit_cost || 0),
+        lineTotal: Number(item.line_total || 0),
+        returnedQuantity: itemReturns.reduce((sum, row) => sum + Number(row.quantity || 0), 0),
+        returnedAmount: itemReturns.reduce((sum, row) => sum + Number(row.refund_amount || 0), 0),
+        returns: itemReturns
+      };
+    });
+    const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+    const returnedQuantity = items.reduce((sum, item) => sum + item.returnedQuantity, 0);
+    const returnedAmount = saleReturns.reduce((sum, row) => sum + Number(row.refund_amount || 0), 0);
+    const firstItem = items[0] || null;
 
     return {
       id: sale.id,
       business_id: sale.business_id || currentBusinessId,
-      productId: item?.product_id || null,
-      productName:
-        item?.product_name_snapshot || "Vente",
-      quantity: Number(item?.quantity || 0),
-      unitPrice: Number(item?.unit_price || 0),
-      unitCost: Number(item?.unit_cost || 0),
-      itemId: item?.id || null,
+      productId: firstItem?.productId || null,
+      productName: items.length > 1
+        ? items.map((item) => item.productName).join(" + ")
+        : (firstItem?.productName || "Vente"),
+      quantity: totalQuantity,
+      unitPrice: firstItem?.unitPrice || 0,
+      unitCost: firstItem?.unitCost || 0,
+      itemId: firstItem?.id || null,
+      items,
       total: Number(sale.total_amount || 0),
       payment: sale.payment_method || "cash",
       status: sale.status || "completed",
-      returnedQuantity: (sale.sale_returns || []).reduce((sum, row) => sum + Number(row.quantity || 0), 0),
-      returnedAmount: (sale.sale_returns || []).reduce((sum, row) => sum + Number(row.refund_amount || 0), 0),
-      returns: sale.sale_returns || [],
+      returnedQuantity,
+      returnedAmount,
+      returns: saleReturns,
       date: sale.occurred_at
     };
   });
@@ -2857,6 +2879,12 @@ function renderSales(sales) {
 
   const profile = window.SamaStaffSession?.getActiveProfile?.();
   const canProcessReturns = ["owner", "manager", "cashier"].includes(profile?.role);
+  const paymentLabels = {
+    cash: "Espèces",
+    wave: "Wave",
+    orange_money: "Orange Money",
+    other: "Autres moyens"
+  };
 
   target.innerHTML = (canProcessReturns ? `
     <p class="muted sale-return-policy">
@@ -2864,69 +2892,99 @@ function renderSales(sales) {
       La caisse du jour doit être ouverte pour enregistrer un retour.
     </p>
   ` : "") + sorted.slice(0, 30).map((sale) => {
-    const returnedQty = Number(sale.returnedQuantity || 0);
-    const remainingQty = Math.max(0, Number(sale.quantity || 0) - returnedQty);
-    const returnedAmount = Number(sale.returnedAmount || 0);
-    const hasReturnableLine = Boolean(sale.itemId) && sale.status === "completed" && remainingQty > 0;
-    const paymentLabels = { cash: "Espèces", wave: "Wave", orange_money: "Orange Money", other: "Autres moyens" };
+    const items = Array.isArray(sale.items) && sale.items.length
+      ? sale.items
+      : (sale.itemId ? [{
+          id: sale.itemId,
+          productName: sale.productName || "Produit",
+          quantity: Number(sale.quantity || 0),
+          returnedQuantity: Number(sale.returnedQuantity || 0),
+          returnedAmount: Number(sale.returnedAmount || 0),
+          returns: sale.returns || []
+        }] : []);
+    const saleReturnedQty = items.reduce((sum, item) => sum + Number(item.returnedQuantity || 0), 0);
+    const saleReturnedAmount = Number(sale.returnedAmount || 0);
+    const lineMarkup = items.map((item) => {
+      const soldQty = Number(item.quantity || 0);
+      const returnedQty = Number(item.returnedQuantity || 0);
+      const remainingQty = Math.max(0, soldQty - returnedQty);
+      const itemReturns = Array.isArray(item.returns) ? item.returns : [];
+      const canReturnLine = Boolean(item.id) && sale.status === "completed" && remainingQty > 0;
+
+      return `
+        <div class="sale-return-line">
+          <div class="sale-record-heading">
+            <strong>${escapeHTML(item.productName || "Produit")}</strong>
+            <span>${soldQty} unité(s)</span>
+          </div>
+          ${returnedQty > 0 ? `
+            <div class="sale-return-summary">
+              <span>Retourné : ${returnedQty}/${soldQty}</span>
+              <strong>Remboursé : ${formatMoney(item.returnedAmount || 0)}</strong>
+            </div>
+            <details class="sale-return-history">
+              <summary>Historique de cette ligne (${itemReturns.length})</summary>
+              ${itemReturns.map((row) => `
+                <div class="sale-return-history-row">
+                  <div><strong>${escapeHTML(row.quantity)} unité(s) · ${formatMoney(row.refund_amount)}</strong>
+                    <small class="muted">${new Date(row.created_at).toLocaleString("fr-FR")}</small></div>
+                  <span>${escapeHTML(paymentLabels[row.refund_method] || row.refund_method)}</span>
+                  <span>${escapeHTML(row.reason)}</span>
+                  <small class="muted">${row.restock ? "Remis en stock" : "Non remis en stock"}</small>
+                </div>
+              `).join("")}
+            </details>
+          ` : ""}
+          ${canReturnLine && canProcessReturns ? `
+            <details class="sale-return-details">
+              <summary>Retourner cette ligne</summary>
+              <form class="sale-return-form" data-sale-return>
+                <input type="hidden" name="sale_id" value="${escapeHTML(sale.id)}">
+                <input type="hidden" name="sale_item_id" value="${escapeHTML(item.id)}">
+                <label>Quantité à retourner
+                  <input name="quantity" type="number" min="1" max="${remainingQty}" step="1" value="1" required>
+                </label>
+                <label>Mode de remboursement
+                  <select name="refund_method" required>
+                    <option value="cash">Espèces</option>
+                    <option value="wave">Wave</option>
+                    <option value="orange_money">Orange Money</option>
+                    <option value="other">Autres moyens</option>
+                  </select>
+                </label>
+                <label class="checkbox-label">
+                  <input name="restock" type="checkbox" checked>
+                  Produit revendable : remettre en stock
+                </label>
+                <label>Motif du retour
+                  <textarea name="reason" rows="2" minlength="5" maxlength="240" required placeholder="Ex. Produit défectueux, erreur de vente…"></textarea>
+                </label>
+                <p class="muted sale-return-hint">Le montant est calculé à partir du prix unitaire d'origine. Caisse ouverte et connexion Internet requises. Un transfert Wave ou Orange Money doit être exécuté séparément auprès du prestataire.</p>
+                <button type="submit">Confirmer le remboursement</button>
+                <p class="message" data-return-message aria-live="polite"></p>
+              </form>
+            </details>
+          ` : ""}
+          ${remainingQty === 0 && returnedQty > 0 ? '<small class="sale-return-complete">Ligne entièrement retournée</small>' : ""}
+        </div>
+      `;
+    }).join("");
 
     return `
       <article class="record sale-record">
         <div class="sale-record-heading">
-          <strong>${escapeHTML(sale.productName || "Vente")}</strong>
+          <strong>${escapeHTML(items.length > 1 ? "Vente · " + items.length + " articles" : (sale.productName || "Vente"))}</strong>
           <span class="sale-record-total">${formatMoney(sale.total)}</span>
         </div>
         <div>${escapeHTML(sale.quantity)} unité(s) · ${escapeHTML(paymentLabels[sale.payment] || sale.payment || "Paiement")}</div>
         <small class="muted">${new Date(sale.date).toLocaleString("fr-FR")}</small>
-        ${returnedQty > 0 ? `
+        ${saleReturnedQty > 0 ? `
           <div class="sale-return-summary">
-            <span>Déjà retourné : ${returnedQty}/${escapeHTML(sale.quantity)} unité(s)</span>
-            <strong>Remboursé : ${formatMoney(returnedAmount)}</strong>
+            <span>Total retourné : ${saleReturnedQty} unité(s)</span>
+            <strong>Total remboursé : ${formatMoney(saleReturnedAmount)}</strong>
           </div>
-          <details class="sale-return-history">
-            <summary>Historique détaillé des retours (${(sale.returns || []).length})</summary>
-            ${(sale.returns || []).map((item) => `
-              <div class="sale-return-history-row">
-                <div><strong>${escapeHTML(item.quantity)} unité(s) · ${formatMoney(item.refund_amount)}</strong>
-                  <small class="muted">${new Date(item.created_at).toLocaleString("fr-FR")}</small></div>
-                <span>${escapeHTML(paymentLabels[item.refund_method] || item.refund_method)}</span>
-                <span>${escapeHTML(item.reason)}</span>
-                <small class="muted">${item.restock ? "Remis en stock" : "Non remis en stock"}</small>
-              </div>
-            `).join("")}
-          </details>
         ` : ""}
-        ${hasReturnableLine && canProcessReturns ? `
-          <details class="sale-return-details">
-            <summary>Traiter un retour / remboursement</summary>
-            <form class="sale-return-form" data-sale-return>
-              <input type="hidden" name="sale_id" value="${escapeHTML(sale.id)}">
-              <input type="hidden" name="sale_item_id" value="${escapeHTML(sale.itemId)}">
-              <label>Quantité à retourner
-                <input name="quantity" type="number" min="1" max="${remainingQty}" step="1" value="1" required>
-              </label>
-              <label>Mode de remboursement
-                <select name="refund_method" required>
-                  <option value="cash">Espèces</option>
-                  <option value="wave">Wave</option>
-                  <option value="orange_money">Orange Money</option>
-                  <option value="other">Autres moyens</option>
-                </select>
-              </label>
-              <label class="checkbox-label">
-                <input name="restock" type="checkbox" checked>
-                Produit revendable : remettre en stock
-              </label>
-              <label>Motif du retour
-                <textarea name="reason" rows="2" minlength="5" maxlength="240" required placeholder="Ex. Produit défectueux, erreur de vente…"></textarea>
-              </label>
-              <p class="muted sale-return-hint">Le montant est calculé à partir du prix de vente d'origine. Caisse du jour ouverte et connexion Internet requises. SAMA BUSINESS enregistre l'opération ; tout transfert Wave ou Orange Money doit être exécuté séparément auprès du prestataire.</p>
-              <button type="submit">Confirmer le remboursement</button>
-              <p class="message" data-return-message aria-live="polite"></p>
-            </form>
-          </details>
-        ` : ""}
-        ${remainingQty === 0 && returnedQty > 0 ? '<small class="sale-return-complete">Vente entièrement retournée</small>' : ""}
+        ${lineMarkup || '<p class="muted">Détail des articles indisponible pour cette vente.</p>'}
       </article>
     `;
   }).join("");
