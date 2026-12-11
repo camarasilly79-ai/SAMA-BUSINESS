@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-v45";
+const CACHE = "sama-business-shell-v46";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -37,8 +37,17 @@ self.addEventListener("install", (event) => {
         credentials: "omit",
         cache: "reload"
       }));
+
+      const cachedSdk = await cache.match(SUPABASE_SDK_URL);
+      if (!cachedSdk) {
+        throw new Error("Le SDK Supabase n'est pas présent dans le cache.");
+      }
     } catch (error) {
-      console.warn("SDK Supabase non mis en cache :", error);
+      console.error("Installation annulée : SDK Supabase non disponible hors connexion.", error);
+      // Ne pas activer une version qui ne peut pas démarrer sans réseau.
+      // Le navigateur conservera le service worker précédent et réessaiera
+      // l'installation lors d'une prochaine visite en ligne.
+      throw error;
     }
 
     await self.skipWaiting();
