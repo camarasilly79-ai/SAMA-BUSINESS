@@ -5378,10 +5378,12 @@ async function showProfileSelection() {
 
   const renderProfiles = profiles => {
     if (!list) return;
+    const starterPlan = isStarterSubscription();
     const activeProfiles = profiles.filter(profile =>
       profile.is_active !== false &&
       profile.business_id === currentBusinessId &&
-      ["manager", "cashier", "viewer"].includes(profile.role)
+      ["manager", "cashier", "viewer"].includes(profile.role) &&
+      (!starterPlan || profile.role === "manager")
     );
 
     if (activeProfiles.length === 0) {
