@@ -1,17 +1,18 @@
 
-const CACHE = "sama-business-shell-v43";
+const CACHE = "sama-business-shell-v44";
 
 const BASE = self.registration.scope;
 
 const CORE_FILES = [
   "./",
   "./index.html",
-  "./styles.css?v=20261209devices1",
-  "./features.js?v=20261209consultreadonly3",
-  "./app.js?v=20261209devices1",
+  "./styles.css?v=20261211brand1",
+  "./features.js?v=20261211pdfwolof1",
+  "./app.js?v=20261211englishsettings1",
   "./manifest.webmanifest",
   "./assets/icon.svg",
-  "./assets/sama-business-logo.svg"
+  "./assets/sama-business-logo.svg",
+  "./assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png"
 ];
 
 self.addEventListener("install", (event) => {
