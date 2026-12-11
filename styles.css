@@ -1252,7 +1252,7 @@ textarea:focus-visible {
 }
 
 /* IDENTITÉ VISUELLE OFFICIELLE — SAMA BUSINESS */
-.brand-logo-image{display:block;width:min(100%,270px);height:auto;margin:0 auto 18px;object-fit:contain}
+.brand-logo-image{display:block;width:min(100%,230px);height:auto;margin:0 auto 18px;object-fit:contain}
 .topbar-logo-image{flex:0 0 48px;width:48px;height:48px;margin:0;border-radius:13px;box-shadow:0 2px 9px rgba(0,0,0,.14)}
 .footer-brand-logo{display:block;width:min(230px,70vw);height:auto;margin:0 auto 8px}
 .topbar-brand{gap:13px}
@@ -1263,8 +1263,8 @@ textarea:focus-visible {
 .topbar-logo-image {
   display: block;
   flex: 0 0 auto;
-  width: 168px;
-  height: 44px;
+  width: 54px;
+  height: 54px;
   margin: 0;
   padding: 3px 7px;
   border: 1px solid rgba(255,255,255,.55);
@@ -1279,8 +1279,8 @@ textarea:focus-visible {
 }
 @media (max-width: 720px) {
   .topbar-logo-image {
-    width: 132px;
-    height: 38px;
+    width: 48px;
+    height: 48px;
     padding: 3px 5px;
   }
   .topbar-brand {
@@ -1289,8 +1289,8 @@ textarea:focus-visible {
 }
 @media (max-width: 390px) {
   .topbar-logo-image {
-    width: 112px;
-    height: 34px;
+    width: 42px;
+    height: 42px;
   }
 }
 
