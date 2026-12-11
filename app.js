@@ -3861,7 +3861,7 @@ const translations = {
     "Choisir un produit": "Choose a product",
     "Aucune vente.": "No sales.",
     "Aucun produit.": "No products.",
-    "Aucune dépense.": "No expenses."
+    "Aucune dépense.": "No expenses.",
     "Connexion": "Connection",
     "Mot de passe oublié ?": "Forgot password?",
     "Vous n'avez pas de compte ?": "Don't have an account?",
