@@ -4558,6 +4558,23 @@ const translations = {
     "Créer les espaces de travail de vos collaborateurs.": "Sos barab yi sa liggéeykat yi di jëfandikoo.",
     "Seul le propriétaire peut gérer ces paramètres.": "Boroom jaay bi rekk moo man a saytu tëralin yii.",
     "Accès retours : Starter — propriétaire et gestionnaire. Business et Premium — propriétaire, gestionnaire et caissier. La caisse du jour doit être ouverte pour enregistrer un retour.": "Yoonu delloo: Starter — boroom jaay bi ak ki koy saytu rekk. Business ak Premium — boroom jaay bi, ki koy saytu ak caissier. War nañu ubbi kaas bi tey ngir denc delloo.",
+    "Abonnement Starter actif jusqu'au": "Abonmaa Starter mi ngi dox ba ci",
+    "Abonnement Business actif jusqu'au": "Abonmaa Business mi ngi dox ba ci",
+    "Abonnement Premium actif jusqu'au": "Abonmaa Premium mi ngi dox ba ci",
+    "Abonnement arrivé à échéance. Choisis un forfait pour réactiver ton commerce.": "Sa abonmaa jeex na. Tànnal abonmaa ngir delloo sa jaay ci dox.",
+    "Promotion gratuite active : forfait ": "Abonmaa bu amul fay mi ngi dox: ",
+    " actif jusqu'au ": " mi ngi dox ba ci ",
+    " Ensuite : 7 jours gratuits ": " Ginnaaw loolu: 7 fan yu amul fay ",
+    "Passage à un forfait supérieur possible jusqu’au ": "Mën nga dem ci abonmaa bu gën a kaw ba ",
+    " avec calcul au prorata.": " ak xayma xaalis bi ci diiru abonmaa bi des.",
+    "Choisir Starter →": "Tànn Starter →",
+    "Choisir Business →": "Tànn Business →",
+    "Choisir Premium →": "Tànn Premium →",
+    "Continuer": "Kontine",
+    "Préparation du paiement…": "Mi ngi waajal fay bi…",
+    "Paiement annulé. Aucun abonnement n'a été modifié.": "Fay bi taxaw na. Abonmaa bi soppeekuwul.",
+    "Vérification sécurisée auprès d'UnitechPay…": "Mi ngi seet bu wóor ci UnitechPay…",
+    "Paiement confirmé par UnitechPay. Ton abonnement est activé.": "UnitechPay dëggal na fay bi. Sa abonmaa tàmbali na.",
   }
 };
 
