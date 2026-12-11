@@ -432,9 +432,23 @@ async function getDailyReports() {
       return;
     }
     if (!report) { setMessage("Rapport introuvable.", true); return; }
-    const snapshot = report.snapshot || {};
-    const totals = snapshot.totals || snapshot || {};
-    const stock = snapshot.stock || {};
+    // Daily reports store totals in SQL columns; periodic reports use snapshot.totals.
+    const rawSnapshot = report.snapshot || {};
+    const snapshot = rawSnapshot.snapshot || rawSnapshot;
+    const totals = rawSnapshot.totals || snapshot.totals || {
+      sales_total: report.sales_total ?? snapshot.sales_total,
+      sales_count: report.sales_count ?? snapshot.sales_count,
+      returns_total: report.returns_total ?? snapshot.returns_total,
+      returns_count: report.returns_count ?? snapshot.returns_count,
+      net_sales_total: report.net_sales_total ?? snapshot.net_sales_total,
+      cash_refunds_total: report.cash_refunds_total ?? snapshot.cash_refunds_total,
+      expenses_total: report.expenses_total ?? snapshot.expenses_total,
+      cost_of_goods: report.cost_of_goods ?? snapshot.cost_of_goods,
+      gross_profit: report.gross_profit ?? snapshot.gross_profit,
+      net_profit: report.net_profit ?? snapshot.net_profit,
+      closed_days: report.closed_days ?? snapshot.closed_days
+    };
+    const stock = rawSnapshot.stock || snapshot.stock || {};
     const labels = { monthly:"mensuel", quarterly:"trimestriel", semiannual:"semestriel", annual:"annuel" };
     const title = kind === "periodic" ? "Rapport " + (labels[report.report_type] || "périodique") : kind === "daily" ? "Rapport journalier" : "Rapport hebdomadaire";
     const start = report.period_start || report.week_start || report.business_date || "";
@@ -450,12 +464,12 @@ async function getDailyReports() {
       ["Coût des marchandises", money(totals.cost_of_goods)],
       ["Bénéfice brut", money(totals.gross_profit)],
       ["Bénéfice net", money(totals.net_profit)],
-      ["Jours clôturés", number(totals.closed_days)],
-      ["Valeur du stock au coût", money(stock.stock_value_cost)]
+      ...(totals.closed_days != null ? [["Jours clôturés", number(totals.closed_days)]] : []),
+      ...(stock.stock_value_cost != null ? [["Valeur du stock au coût", money(stock.stock_value_cost)]] : [])
     ];
     const paymentSnapshot = snapshot.payments || {};
-    const salesPaymentTotals = paymentSnapshot.sales || paymentSnapshot || report.payment_totals || snapshot.payment_totals || {};
-    const expensePaymentTotals = snapshot.expense_payments || paymentSnapshot.expenses || report.expense_payment_totals || snapshot.expense_payment_totals || {};
+    const salesPaymentTotals = paymentSnapshot.sales || report.payment_totals || snapshot.payment_totals || paymentSnapshot || {};
+    const expensePaymentTotals = snapshot.expense_payment_totals || report.expense_payment_totals || paymentSnapshot.expenses || {};
     const payments = Object.entries(salesPaymentTotals).map(([k,v]) =>
       "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
     const expenses = Object.entries(expensePaymentTotals).map(([k,v]) =>
@@ -464,8 +478,8 @@ async function getDailyReports() {
     const closures = Array.isArray(cashClosures) ? cashClosures.map((item) =>
       "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + money(item.cash_expected) +
       "</td><td>" + money(item.cash_counted) + "</td><td>" + money(item.difference) + "</td></tr>").join("") : "";
-    const products = (snapshot.top_products || []).map(p =>
-      "<tr><td>" + escapeHTML(p.name) + "</td><td>" + number(p.quantity) + "</td><td>" + money(p.revenue) + "</td></tr>").join("");
+    const products = (report.top_products || snapshot.top_products || rawSnapshot.top_products || []).map(p =>
+      "<tr><td>" + escapeHTML(p.product_name || p.name || "Produit") + "</td><td>" + number(p.quantity) + "</td><td>" + money(p.total ?? p.revenue ?? p.line_total) + "</td></tr>").join("");
     const alerts = (stock.low_stock || []).map(p =>
       "<tr><td>" + escapeHTML(p.name) + "</td><td>" + number(p.current) + "</td><td>" + (p.out_of_stock ? "Rupture" : "Stock bas") + "</td></tr>").join("");
     const table = (heading, body, headers) => body ? "<h2>" + heading + "</h2><table><thead><tr>" +
@@ -487,7 +501,7 @@ async function getDailyReports() {
       table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
       table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"]) +
       table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) +
-      '<div class="foot">Généré le ' + escapeHTML(formatDate(report.generated_at)) +
+      '<div class="foot">Généré le ' + escapeHTML(formatDate(report.generated_at || report.created_at || report.updated_at)) +
       ' · SAMA BUSINESS — Votre commerce, mieux organisé.</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
     popup.document.open(); popup.document.write(html); popup.document.close();
   }
