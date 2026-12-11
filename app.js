@@ -271,7 +271,14 @@ async function saveCachedStaffProfiles(profiles) {
   await new Promise((resolve, reject) => {
     const transaction = db.transaction("staff_profiles", "readwrite");
     const store = transaction.objectStore("staff_profiles");
-    normalized.forEach(profile => store.put(profile));
+    const request = store.getAll();
+    request.onsuccess = () => {
+      (request.result || [])
+        .filter(profile => profile.business_id === currentBusinessId)
+        .forEach(profile => store.delete(profile.id));
+      normalized.forEach(profile => store.put(profile));
+    };
+    request.onerror = () => reject(request.error);
     transaction.oncomplete = resolve;
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error);
