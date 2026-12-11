@@ -62,7 +62,9 @@ Deno.serve(async (req: Request) => {
         new Date(staffSession.expires_at).getTime() <= Date.now()) {
       return reply({ error: "Session métier invalide, expirée ou révoquée." }, 401);
     }
-    if (staffSession.owner_user_id !== ud.user.id || staffSession.business_id !== businessId) {
+    if (staffSession.business_id !== businessId ||
+        (staffSession.role === "owner" && staffSession.owner_user_id !== ud.user.id) ||
+        (staffSession.role !== "owner" && staffSession.owner_user_id !== null)) {
       return reply({ error: "La session active ne correspond pas à ce commerce." }, 403);
     }
 
