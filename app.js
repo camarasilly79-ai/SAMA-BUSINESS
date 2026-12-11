@@ -17,7 +17,7 @@ const SUPABASE_KEY = "sb_publishable_P2l8NGP6cJPBoWvburtXCg_mz7HI1kL";
 let supabaseClient = null;
 
 const DB_NAME = "sama_business_v1";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let db = null;
 let currentUser = null;
@@ -149,6 +149,15 @@ function openDB() {
     keyPath: "id"
   });
 }
+
+      // Cache local du compte et des profils déjà récupérés en ligne.
+      // Il ne remplace jamais la vérification PIN côté serveur.
+      if (!database.objectStoreNames.contains("app_context")) {
+        database.createObjectStore("app_context", { keyPath: "id" });
+      }
+      if (!database.objectStoreNames.contains("staff_profiles")) {
+        database.createObjectStore("staff_profiles", { keyPath: "id" });
+      }
     };
 
     request.onsuccess = () => {
@@ -214,6 +223,68 @@ function put(storeName, value) {
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error);
   });
+}
+
+function getLocalRecord(storeName, id) {
+  return new Promise((resolve, reject) => {
+    if (!db) {
+      reject(new Error("La base locale n'est pas ouverte."));
+      return;
+    }
+    const transaction = db.transaction(storeName, "readonly");
+    const request = transaction.objectStore(storeName).get(id);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function saveCachedAccountContext() {
+  if (!currentUser?.id || !currentBusinessId) return;
+  await put("app_context", {
+    id: "account:" + currentUser.id,
+    user_id: currentUser.id,
+    business_id: currentBusinessId,
+    business_name: currentBusinessName || "",
+    subscription: currentSubscription || null,
+    cached_at: new Date().toISOString()
+  });
+}
+
+async function getCachedAccountContext(userId) {
+  if (!userId) return null;
+  const cached = await getLocalRecord("app_context", "account:" + userId);
+  return cached?.business_id ? cached : null;
+}
+
+async function saveCachedStaffProfiles(profiles) {
+  if (!currentBusinessId || !Array.isArray(profiles)) return;
+  const normalized = profiles
+    .filter(profile => profile?.id && profile.business_id === currentBusinessId)
+    .map(profile => ({
+      id: profile.id,
+      business_id: currentBusinessId,
+      full_name: String(profile.full_name || ""),
+      role: profile.role,
+      is_active: profile.is_active !== false,
+      cached_at: new Date().toISOString()
+    }));
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction("staff_profiles", "readwrite");
+    const store = transaction.objectStore("staff_profiles");
+    normalized.forEach(profile => store.put(profile));
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+async function getCachedStaffProfiles() {
+  const records = await all("staff_profiles");
+  return records.filter(profile =>
+    profile.business_id === currentBusinessId &&
+    profile.is_active !== false &&
+    ["manager", "cashier", "viewer"].includes(profile.role)
+  );
 }
 
 function deleteLocal(storeName, id) {
@@ -967,13 +1038,11 @@ async function finishOnboarding(businessName, fullName) {
 
 
 async function loadUserBusiness() {
-  // Revalider la session avant toute lecture liée à l'utilisateur.
-  // Évite currentUser.id lorsque la session est absente ou vient d'expirer.
+  // Supabase conserve la session sur cet appareil. En cas de coupure réseau,
+  // le contexte local restaure l'écran des profils sans redemander l'email.
   if (!currentUser?.id) {
     const { data, error: authError } = await supabaseClient.auth.getUser();
-
     if (authError) throw authError;
-
     currentUser = data?.user || null;
   }
 
@@ -990,67 +1059,70 @@ async function loadUserBusiness() {
     return;
   }
 
-  const { data: memberships, error } = await supabaseClient
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", currentUser.id)
-    .limit(1);
+  try {
+    const { data: memberships, error } = await supabaseClient
+      .from("business_members")
+      .select("business_id")
+      .eq("user_id", currentUser.id)
+      .limit(1);
 
-  if (error) throw error;
+    if (error) throw error;
 
-  if (memberships && memberships.length > 0) {
-    currentBusinessId = memberships[0].business_id;
-
-    const { data: business, error: businessError } =
-      await supabaseClient
+    if (memberships && memberships.length > 0) {
+      currentBusinessId = memberships[0].business_id;
+      const { data: business, error: businessError } = await supabaseClient
         .from("businesses")
         .select("name")
         .eq("id", currentBusinessId)
         .single();
 
-    if (businessError) throw businessError;
+      if (businessError) throw businessError;
+      currentBusinessName = business.name;
+    } else {
+      const pendingName = localStorage.getItem("sama_pending_business");
+      const fullName =
+        localStorage.getItem("sama_pending_name") ||
+        currentUser.user_metadata?.full_name ||
+        "";
 
-    currentBusinessName = business.name;
-
-  } else {
-    const pendingName = localStorage.getItem(
-      "sama_pending_business"
-    );
-
-    const fullName =
-      localStorage.getItem("sama_pending_name") ||
-      currentUser.user_metadata?.full_name ||
-      "";
-
-    if (!pendingName) {
-      const name = window.prompt(
-        "Quel est le nom de ton entreprise ?"
-      );
-
-      if (!name || !name.trim()) {
-        setMessage(
-          "loginMessage",
-          "Entre le nom de ton entreprise pour continuer.",
-          true
-        );
+      if (!pendingName) {
+        const name = window.prompt("Quel est le nom de ton entreprise ?");
+        if (!name || !name.trim()) {
+          setMessage(
+            "loginMessage",
+            "Entre le nom de ton entreprise pour continuer.",
+            true
+          );
+          return;
+        }
+        await finishOnboarding(name.trim(), fullName);
         return;
       }
 
-      await finishOnboarding(name.trim(), fullName);
+      await finishOnboarding(pendingName, fullName);
       return;
     }
 
-    await finishOnboarding(pendingName, fullName);
-    return;
+    await loadSubscription();
+    await saveCachedAccountContext();
+    await showProfileSelection();
+  } catch (onlineError) {
+    console.warn("Restauration du commerce sans réseau :", onlineError);
+    const cached = await getCachedAccountContext(currentUser.id);
+    if (!cached) throw onlineError;
+
+    currentBusinessId = cached.business_id;
+    currentBusinessName = cached.business_name || "";
+    currentSubscription = cached.subscription || null;
+
+    await showProfileSelection();
+    setMessage(
+      "profileSelectionMessage",
+      "Mode hors connexion : compte et profils restaurés depuis cet appareil. La vérification du PIN nécessite encore une connexion.",
+      true
+    );
   }
-
-  await loadSubscription();
-
-  // Afficher le choix du profil.
-  // La session PIN sera ouverte après la sélection.
-  showProfileSelection();
 }
-
 
 /* ============================================================
    ABONNEMENTS
@@ -5256,11 +5328,7 @@ async function showProfileSelection() {
     "resetPasswordForm",
     "profilePinSection"
   ];
-
-  sections.forEach(id => {
-    $(id)?.classList.add("hidden");
-  });
-
+  sections.forEach(id => $(id)?.classList.add("hidden"));
   $("profileSelectionSection")?.classList.remove("hidden");
 
   const authScreen = $("authScreen");
@@ -5279,13 +5347,9 @@ async function showProfileSelection() {
   }
 
   const list = $("staffProfilesList");
-
-  if (list) {
-    list.innerHTML = "";
-  }
+  if (list) list.innerHTML = "";
 
   const ownerButton = $("ownerProfileButton");
-
   if (ownerButton) {
     ownerButton.onclick = () => {
       if (!currentUser?.id) {
@@ -5297,7 +5361,6 @@ async function showProfileSelection() {
         );
         return;
       }
-
       openSelectedProfile({
         id: currentUser.id,
         full_name: "Propriétaire",
@@ -5306,23 +5369,13 @@ async function showProfileSelection() {
     };
   }
 
-  try {
-    if (!window.SamaStaff?.listStaff) {
-      throw new Error("Module des profils indisponible.");
-    }
-
-    const response = await window.SamaStaff.listStaff();
-
-    const profiles = Array.isArray(response)
-      ? response
-      : response?.staff || response?.data?.staff || [];
-
+  const renderProfiles = profiles => {
+    if (!list) return;
     const activeProfiles = profiles.filter(profile =>
       profile.is_active !== false &&
+      profile.business_id === currentBusinessId &&
       ["manager", "cashier", "viewer"].includes(profile.role)
     );
-
-    if (!list) return;
 
     if (activeProfiles.length === 0) {
       list.textContent = "Aucun autre profil enregistré.";
@@ -5331,7 +5384,6 @@ async function showProfileSelection() {
 
     activeProfiles.forEach(profile => {
       const button = document.createElement("button");
-
       button.type = "button";
       button.className = "profile-choice";
       button.dataset.profileId = profile.id;
@@ -5341,13 +5393,13 @@ async function showProfileSelection() {
         cashier: "Caissier",
         viewer: "Consultation"
       };
-
       const descriptions = {
         manager: "Supervision et gestion des opérations",
         cashier: "Ventes et gestion de la caisse",
         viewer: "Consultation des informations et rapports"
       };
       const icons = { manager: "▦", cashier: "▤", viewer: "◉" };
+
       const icon = document.createElement("span");
       icon.className = "profile-choice-icon";
       icon.setAttribute("aria-hidden", "true");
@@ -5356,7 +5408,7 @@ async function showProfileSelection() {
       const copy = document.createElement("span");
       copy.className = "profile-choice-copy";
       const name = document.createElement("strong");
-      name.textContent = (profile.full_name || labels[profile.role]);
+      name.textContent = profile.full_name || labels[profile.role];
       const description = document.createElement("small");
       description.textContent = labels[profile.role] + " · " + descriptions[profile.role];
       copy.append(name, description);
@@ -5368,20 +5420,35 @@ async function showProfileSelection() {
 
       button.append(icon, copy, arrow);
       button.setAttribute("aria-label", labels[profile.role] + " : " + (profile.full_name || ""));
-      button.onclick = () => {
-        openSelectedProfile(profile);
-      };
-
+      button.onclick = () => openSelectedProfile(profile);
       list.appendChild(button);
     });
+  };
 
+  try {
+    if (!navigator.onLine) throw new Error("Hors connexion");
+    if (!window.SamaStaff?.listStaff) {
+      throw new Error("Module des profils indisponible.");
+    }
+
+    const response = await window.SamaStaff.listStaff();
+    const profiles = Array.isArray(response)
+      ? response
+      : response?.staff || response?.data?.staff || [];
+
+    await saveCachedStaffProfiles(profiles);
+    renderProfiles(profiles);
+    setMessage("profileSelectionMessage", "");
   } catch (error) {
-    console.error("Chargement des profils :", error);
-
+    console.warn("Profils distants indisponibles, lecture du cache local :", error);
+    const cachedProfiles = await getCachedStaffProfiles();
+    renderProfiles(cachedProfiles);
     setMessage(
       "profileSelectionMessage",
-      error.message || "Impossible de charger les profils.",
-      true
+      cachedProfiles.length
+        ? "Profils mémorisés sur cet appareil. Connecte-toi à Internet pour vérifier le PIN et ouvrir un espace."
+        : "Aucun profil collaborateur mémorisé sur cet appareil. Connecte-toi à Internet pour actualiser la liste.",
+      !cachedProfiles.length
     );
   }
 }
@@ -5525,11 +5592,10 @@ async function authenticateSelectedProfile(event) {
   } catch (error) {
     console.error("Authentification du profil :", error);
 
-    setMessage(
-      "profilePinMessage",
-      error.message || "Authentification impossible.",
-      true
-    );
+    const offlineMessage = !navigator.onLine
+      ? "Connexion Internet requise pour vérifier ce PIN. Le profil est mémorisé, mais l'ouverture hors connexion nécessite encore une autorisation locale sécurisée."
+      : (error.message || "Authentification impossible.");
+    setMessage("profilePinMessage", offlineMessage, true);
 
   } finally {
     if (button) button.disabled = false;
