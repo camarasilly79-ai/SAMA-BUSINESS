@@ -4748,6 +4748,95 @@ const translations = {
   }
 };
 
+// Additional Starter settings and subscription translations.
+Object.assign(translations.en, {
+  "Abonnements": "Subscriptions",
+  "Codes PIN et accès": "PIN codes and access",
+  "Rubriques des paramètres": "Settings sections",
+  "Créez les profils, modifiez les informations, les rôles et les autorisations de vos collaborateurs.": "Create profiles and edit staff information, roles and permissions.",
+  "Nom du collaborateur": "Staff member name",
+  "Sécurité du compte et des accès": "Account and access security",
+  "Codes PIN des collaborateurs": "Staff PIN codes",
+  "Définissez ou réinitialisez le code personnel à 4 chiffres de chaque collaborateur.": "Set or reset each staff member’s personal 4-digit PIN.",
+  "Chargement des collaborateurs…": "Loading staff…",
+  "Chargement des appareils…": "Loading devices…",
+  "Consulte les appareils ayant ouvert une session sur ce commerce. Tu peux révoquer à distance un appareil pour invalider ses sessions actives.": "View devices signed in to this business. You can remotely revoke a device to invalidate its active sessions.",
+  "Accès révoqué": "Access revoked",
+  "Déconnecter cet appareil": "Sign out this device",
+  "Révoquer": "Revoke",
+  "Révocation impossible.": "Unable to revoke access.",
+  "Impossible de charger les appareils.": "Unable to load devices.",
+  "Impossible de charger les collaborateurs.": "Unable to load staff.",
+  "Seul le propriétaire peut gérer les PIN des collaborateurs.": "Only the owner can manage staff PINs.",
+  "Seul le propriétaire peut gérer l'abonnement.": "Only the owner can manage the subscription.",
+  "Aucun abonnement trouvé.": "No subscription found.",
+  "Vous êtes dans les 72 heures suivant l’achat : le passage à un forfait supérieur est calculé au prorata de la période restante.": "You are within 72 hours of purchase: upgrades are prorated for the remaining period.",
+  "Vérification en cours…": "Verifying…",
+  "Vérifier mon paiement": "Verify my payment",
+  "Référence de paiement introuvable.": "Payment reference not found.",
+  "Non renseigné": "Not available",
+  "Aucune donnée disponible": "No data available",
+  "Contrôle de caisse": "Cash register reconciliation",
+  "Indicateur": "Indicator",
+  "Valeur": "Value",
+  "Fond de caisse initial": "Opening cash balance",
+  "Passer à Starter au prorata →": "Upgrade to Starter (prorated) →",
+  "Renouveler Starter →": "Renew Starter →",
+  "Passer à Business au prorata →": "Upgrade to Business (prorated) →",
+  "Renouveler Business →": "Renew Business →",
+  "Passer à Premium au prorata →": "Upgrade to Premium (prorated) →",
+  "Renouveler Premium →": "Renew Premium →"
+});
+Object.assign(translations.wo, {
+  "Abonnements": "Abonmaa yi",
+  "Codes PIN et accès": "Kode PIN ak sañ-sañu dugg",
+  "Rubriques des paramètres": "Xaaji tëralin yi",
+  "Créez les profils, modifiez les informations, les rôles et les autorisations de vos collaborateurs.": "Sosal profil yi, soppi xibaar, sas ak sañ-sañu liggéeykat yi.",
+  "Nom du collaborateur": "Turu liggéeykat bi",
+  "Sécurité du compte et des accès": "Kaarange kont bi ak yoonu dugg",
+  "Codes PIN des collaborateurs": "Kode PIN yu liggéeykat yi",
+  "Définissez ou réinitialisez le code personnel à 4 chiffres de chaque collaborateur.": "Teral walla yeesal kode PIN bu 4 sifar bu liggéeykat bu nekk.",
+  "Chargement des collaborateurs…": "Mi ngi yeb liggéeykat yi…",
+  "Chargement des appareils…": "Mi ngi yeb aparey yi…",
+  "Consulte les appareils ayant ouvert une session sur ce commerce. Tu peux révoquer à distance un appareil pour invalider ses sessions actives.": "Xool aparey yi dugg ci sa jaay. Mën nga leen tere dugg fu nga nekk.",
+  "Accès révoqué": "Tere nañu dugg",
+  "Déconnecter cet appareil": "Génne aparey bii",
+  "Révoquer": "Tere dugg",
+  "Révocation impossible.": "Mëneesul tere dugg.",
+  "Impossible de charger les appareils.": "Mëneesul yeb aparey yi.",
+  "Impossible de charger les collaborateurs.": "Mëneesul yeb liggéeykat yi.",
+  "Seul le propriétaire peut gérer les PIN des collaborateurs.": "Boroom jaay bi rekk moo man a saytu PIN yu liggéeykat yi.",
+  "Seul le propriétaire peut gérer l'abonnement.": "Boroom jaay bi rekk moo man a saytu abonmaa bi.",
+  "Aucun abonnement trouvé.": "Gisuñu abonmaa.",
+  "Vous êtes dans les 72 heures suivant l’achat : le passage à un forfait supérieur est calculé au prorata de la période restante.": "Jënd bi amul 72 waxtu: bu nga dem ci abonmaa bu gën a kaw, diir bi des lañuy xayma.",
+  "Vérification en cours…": "Mi ngi seet…",
+  "Vérifier mon paiement": "Seetal sama fay",
+  "Référence de paiement introuvable.": "Gisuñu màndargay fay bi.",
+  "Non renseigné": "Amul xibaar",
+  "Aucune donnée disponible": "Amul xibaar",
+  "Contrôle de caisse": "Seetu kaas bi",
+  "Indicateur": "Màndarga",
+  "Valeur": "Limu",
+  "Fond de caisse initial": "Xaalisu kaas bi ci ndoorte",
+  "Passer à Starter au prorata →": "Dem ci Starter ak xaymab diir bi des →",
+  "Renouveler Starter →": "Yeesal Starter →",
+  "Passer à Business au prorata →": "Dem ci Business ak xaymab diir bi des →",
+  "Renouveler Business →": "Yeesal Business →",
+  "Passer à Premium au prorata →": "Dem ci Premium ak xaymab diir bi des →",
+  "Renouveler Premium →": "Yeesal Premium →"
+});
+
+function translateSubscriptionStatus(source, code) {
+  if (code !== "en" && code !== "wo") return source;
+  const en = code === "en";
+  return source
+    .replace(/^Ton essai gratuit de 7 jours est en cours\. Il se termine le (.+)\.$/, (_, date) => en ? "Your 7-day free trial is active until " + date + "." : "Sa 7 fan yu amul fay yi ñu ngi dox ba " + date + ".")
+    .replace(/^Promotion gratuite active : forfait (Starter|Business|Premium) jusqu'au ([^.]+)\./, (_, plan, date) => en ? "Free promotion: " + plan + " until " + date + "." : "Abonmaa bu amul fay: " + plan + " ba " + date + ".")
+    .replace(/^Abonnement (Starter|Business|Premium) actif jusqu'au ([^.]+)\./, (_, plan, date) => en ? plan + " subscription active until " + date + "." : "Abonmaa " + plan + " mi ngi dox ba " + date + ".")
+    .replace(/ Passage à un forfait supérieur possible jusqu’au (.+?) avec calcul au prorata\./, (_, date) => en ? " Prorated upgrade available until " + date + "." : " Mën nga dem ci abonmaa bu gën a kaw ba " + date + " ak xaymab diir bi des.")
+    .replace(/ Ensuite : 7 jours gratuits (Starter|Business|Premium) à partir du ([^.]+)\./, (_, plan, date) => en ? " Then: 7 free days of " + plan + " starting " + date + "." : " Ginnaaw loolu: 7 fan yu amul fay ci " + plan + " dale ko " + date + ".");
+}
+
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
@@ -4777,7 +4866,7 @@ function applyLanguage(code) {
         originalText.set(node, record);
       }
 
-      const translated = dict[record.source] || record.source;
+      const translated = dict[record.source] || (node.parentElement?.closest("#subscriptionInfo") ? translateSubscriptionStatus(record.source, code) : record.source);
 
       if (translated !== trimmed) {
         const leading = raw.match(/^\s*/)?.[0] || "";
