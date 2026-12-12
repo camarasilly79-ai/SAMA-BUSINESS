@@ -610,10 +610,24 @@ async function syncPendingOperations() {
         // et on poursuit avec les opérations indépendantes suivantes.
         continue;
       }
-      if (operation.nextAttemptAt && new Date(operation.nextAttemptAt).getTime() > Date.now()) break;
+      if (operation.nextAttemptAt && new Date(operation.nextAttemptAt).getTime() > Date.now()) {
+        if(["weekly_report","report_delivery"].includes(operation.entity)) continue;
+        break;
+      }
 
+      if(operation.entity==="weekly_report") {
+        try {
+          const {data,error}=await supabaseClient.functions.invoke("generate-weekly-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload});
+          if(error || !data?.success) throw error||new Error(data?.error||"Rapport hebdomadaire différé");
+          await deleteLocal("sync_queue",operation.id);
+        } catch(error) {
+          const attempts=Number(operation.attempts||0)+1;
+          await put("sync_queue",{...operation,attempts,lastError:String(error?.message||error).slice(0,500),nextAttemptAt:new Date(Date.now()+Math.min(900000,30000*2**Math.min(attempts,5))).toISOString()});
+        }
+        continue;
+      }
       if(operation.entity==="report_delivery") {
-        try { const {data,error}=await supabaseClient.functions.invoke("send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload});if(error || data?.success===false)throw error||new Error(data.error||"Envoi différé");await deleteLocal("sync_queue",operation.id); } catch(error){console.warn("Rapport en attente",error);}
+        try { const {data,error}=await supabaseClient.functions.invoke("send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload});if(error || data?.success===false)throw error||new Error(data.error||"Envoi différé");await deleteLocal("sync_queue",operation.id); } catch(error){console.warn("Rapport en attente",error);const attempts=Number(operation.attempts||0)+1;await put("sync_queue",{...operation,attempts,lastError:String(error?.message||error).slice(0,500),nextAttemptAt:new Date(Date.now()+Math.min(900000,30000*2**Math.min(attempts,5))).toISOString()});}
         continue;
       }
       const supported =
@@ -635,6 +649,7 @@ async function syncPendingOperations() {
           const local=await getLocalRecord("app_context",key);
           if(operation.action==="close_register_offline") {
             if(result?.id) await put("sync_queue",{id:"report-send:"+result.id,business_id:currentBusinessId,entity:"report_delivery",action:"send_cash_report",payload:{report_id:result.id},status:"pending",attempts:0,createdAt:new Date().toISOString()});
+            if(new Date(day+"T12:00:00Z").getUTCDay()===0) await put("sync_queue",{id:"weekly-generate:"+currentBusinessId+":"+day,business_id:currentBusinessId,entity:"weekly_report",action:"generate_weekly_report",payload:{business_id:currentBusinessId,week_end:day},status:"pending",attempts:0,createdAt:new Date().toISOString()});
             await deleteLocal("app_context",key);
           } else if(local?.register?.status==="open") {
             await deleteLocal("app_context",key);
@@ -1181,9 +1196,23 @@ async function loadSubscription() {
   if (error) throw error;
 
   currentSubscription = data;
+  if(db && currentUser?.id && currentBusinessId) await saveCachedAccountContext();
 }
 
 /* Free trial reminders: informational only, never start a payment. */
+function subscriptionAllowsNewWrites(sub, now=Date.now()) {
+  if (!sub || !["trial","active"].includes(sub.status)) return false;
+  const promoStart=Date.parse(sub.promo_started_at), promoEnd=Date.parse(sub.promo_ends_at);
+  if(sub.promo_plan && Number.isFinite(promoStart) && Number.isFinite(promoEnd) && now>=promoStart && now<promoEnd) return true;
+  const end=Date.parse(sub.status==="trial"?sub.trial_ends_at:sub.current_period_end);
+  return Number.isFinite(end) && now<end;
+}
+function requireCurrentSubscriptionWrite(messageId) {
+  if(subscriptionAllowsNewWrites(currentSubscription)) return true;
+  setMessage(messageId,"Abonnement expiré ou non vérifié. Les nouvelles opérations sont bloquées.",true);
+  return false;
+}
+
 function trialCountdownState(subscription, now = Date.now()) {
   if (subscription?.status !== "trial") return null;
   const end = Date.parse(subscription.trial_ends_at);
@@ -3385,6 +3414,7 @@ function renderRecent(sales, expenses) {
 
 async function addProduct(event) {
   event.preventDefault();
+  if(!requireCurrentSubscriptionWrite("productMessage")) return;
 
   const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
   if (!["owner", "manager"].includes(productRole)) {
@@ -3567,6 +3597,7 @@ async function editProduct(productId) {
    ============================================================ */
 
 async function deleteProduct(productId) {
+  if(!requireCurrentSubscriptionWrite("productMessage")) return;
   const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
   if (!["owner", "manager"].includes(productRole)) return;
 
@@ -3653,6 +3684,7 @@ async function deleteProduct(productId) {
 
 async function addSale(event) {
   event.preventDefault();
+  if(!requireCurrentSubscriptionWrite("saleMessage")) return;
 
   const productId = $("saleProduct")?.value;
   const quantity = Number($("saleQty")?.value);
@@ -3768,6 +3800,7 @@ async function addSale(event) {
 
 async function addExpense(event) {
   event.preventDefault();
+  if(!requireCurrentSubscriptionWrite("expenseMessage")) return;
 
   const name = $("expenseName")?.value.trim();
   const amount = Number($("expenseAmount")?.value);
