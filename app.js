@@ -530,7 +530,7 @@ async function refreshConnectionStatus() {
   if(db && currentBusinessId) {
     try { const queue=(await all("sync_queue")).filter(o=>o.business_id===currentBusinessId);
       const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
-      needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && ["cash","expense","product"].includes(o.entity))));
+      needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
       pending=queue.filter(o=>o.status!=="blocked").length;blocked=queue.length-pending; } catch(_){}
   }
   el.dataset.state=!navigator.onLine?"offline":blocked?"error":window.__samaSyncRunning?"syncing":pending?"pending":"online";
@@ -639,7 +639,7 @@ async function syncPendingOperations() {
         // et on poursuit avec les opérations indépendantes suivantes.
         continue;
       }
-      if (syncProfile.role === "cashier" && operation.entity !== "sale") {
+      if (syncProfile.role === "cashier" && operation.entity !== "sale" && !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) {
         if (["weekly_report","report_delivery"].includes(operation.entity)) continue;
         break; // Attendre le gestionnaire sans rejeter ses opérations.
       }
@@ -684,7 +684,7 @@ async function syncPendingOperations() {
           if(operation.action==="close_register_offline") {
             const response = Array.isArray(result) ? result[0] : result;
             const report = response?.report || response?.data || response;
-            const reportId = report?.report_id || report?.daily_report_id || report?.id;
+            const reportId = typeof report==="string" ? report : report?.report_id || report?.daily_report_id || report?.id;
             if(reportId) await put("sync_queue",{id:"report-send:"+reportId,business_id:syncBusiness,entity:"report_delivery",action:"send_cash_report",payload:{report_id:reportId},status:"pending",attempts:0,createdAt:new Date().toISOString()});
             if(new Date(day+"T12:00:00Z").getUTCDay()===0) await put("sync_queue",{id:"weekly-generate:"+syncBusiness+":"+day,business_id:syncBusiness,entity:"weekly_report",action:"generate_weekly_report",payload:{business_id:syncBusiness,week_end:day},status:"pending",attempts:0,createdAt:new Date().toISOString()});
             await deleteLocal("app_context",key);
@@ -7351,7 +7351,9 @@ async function authenticate(payload) {
   }
 
   function getActiveProfile() {
-    if(!navigator.onLine && activeProfile?.role==="manager") {
+    if(!navigator.onLine && activeProfile && ["owner","manager","cashier"].includes(activeProfile.role)) {
+      if(sessionToken && Date.parse(sessionExpiresAt)>Date.now()) return activeProfile;
+      if(activeProfile.role!=="manager") return null;
       const now=Date.now();
       if(!localAuthorizationExpires || now>=localAuthorizationExpires || now<localAuthorizationIssued || now<lastOfflineClock) return null;
       lastOfflineClock=now;
