@@ -641,35 +641,41 @@ Deno.serve(async (req: Request) => {
       const { data, error } = await admin.from("categories")
         .select("id,business_id,name,created_at").eq("business_id", businessId).order("name").limit(300);
       if (error) throw error; result = data || [];
-    } else if (action === "get_sales") {
-      let q = admin.from("sales")
-        .select("id,business_id,sale_number,payment_method,total_amount,status,device_id,occurred_at,created_at,performed_by_staff_id,sale_items(id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total),sale_returns(id,quantity,refund_amount,refund_method,restock,reason,created_at)")
-        .eq("business_id", businessId).order("occurred_at", { ascending: false }).limit(300);
-      if (typeof body.from === "string") q = q.gte("occurred_at", body.from);
-      if (typeof body.to === "string") q = q.lt("occurred_at", body.to);
-      const { data, error } = await q; if (error) throw error; result = data || [];
-    } else if (action === "get_sale_returns") {
-      let q = admin.from("sale_returns")
-        .select("id,business_id,sale_id,sale_item_id,product_id,quantity,refund_amount,refund_method,original_payment_method,restock,reason,processed_by_staff_id,created_at")
-        .eq("business_id", businessId).order("created_at", { ascending: false }).limit(500);
-      if (typeof body.from === "string") q = q.gte("created_at", body.from);
-      if (typeof body.to === "string") q = q.lt("created_at", body.to);
-      const { data, error } = await q; if (error) throw error; result = data || [];
-    } else if (action === "get_expenses") {
-      // Le caissier ne reçoit que les montants/paiements nécessaires au calcul
-      // du solde de caisse, et uniquement pour une période explicitement bornée.
-      const cashierRead = role === "cashier";
+    } else if (["get_sales","get_sale_returns","get_expenses"].includes(action)) {
+      const cashierRead = action === "get_expenses" && role === "cashier";
       if (cashierRead && (typeof body.from !== "string" || typeof body.to !== "string")) {
         return json({ error: "Période requise pour consulter les totaux de caisse." }, 400);
       }
-      let q = admin.from("expenses")
-        .select(cashierRead
-          ? "business_id,amount,occurred_at,payment_method"
-          : "id,business_id,name,amount,category,occurred_at,created_at,payment_method,performed_by_staff_id")
-        .eq("business_id", businessId).order("occurred_at", { ascending: false }).limit(300);
-      if (typeof body.from === "string") q = q.gte("occurred_at", body.from);
-      if (typeof body.to === "string") q = q.lt("occurred_at", body.to);
-      const { data, error } = await q; if (error) throw error; result = data || [];
+      const sales = action === "get_sales", returns = action === "get_sale_returns";
+      const table = sales ? "sales" : returns ? "sale_returns" : "expenses";
+      const stamp = returns ? "created_at" : "occurred_at";
+      const columns = sales
+        ? "id,business_id,sale_number,payment_method,total_amount,status,device_id,occurred_at,created_at,performed_by_staff_id,sale_items(id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total),sale_returns(id,sale_item_id,quantity,refund_amount,refund_method,restock,reason,created_at)"
+        : returns
+          ? "id,business_id,sale_id,sale_item_id,product_id,quantity,refund_amount,refund_method,original_payment_method,restock,reason,processed_by_staff_id,created_at"
+          : cashierRead ? "business_id,amount,occurred_at,payment_method"
+          : "id,business_id,name,amount,category,occurred_at,created_at,payment_method,performed_by_staff_id";
+      const paged = body.page_offset !== undefined;
+      const offset = paged ? body.page_offset : 0;
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2147483000) {
+        return json({error:"Position de lecture invalide."},400);
+      }
+      // Contrat historique conservé pour les versions précédentes.
+      const size = paged ? 250 : returns ? 500 : 300;
+      let q = admin.from(table).select(columns, paged ? {count:"exact"} : {})
+        .eq("business_id",businessId).order(stamp,{ascending:false}).order("id",{ascending:false});
+      if (typeof body.from === "string") q = q.gte(stamp,body.from);
+      if (typeof body.to === "string") q = q.lt(stamp,body.to);
+      const {data,error,count} = await q.range(offset,offset+size-1);
+      if (error) throw error;
+      result = data || [];
+      if (paged) {
+        if (count === null || !Number.isSafeInteger(count) || offset + result.length > count) {
+          return json({error:"Lecture incomplète. Actualisez les données."},503);
+        }
+        return json({success:true, data:result, page:{offset,total:count},
+          profile:{id:role==="owner"?session.owner_user_id:session.staff_id,role}});
+      }
     } else if (action === "get_cash_registers") {
       const { data, error } = await admin.from("cash_registers")
         .select("id,business_id,business_date,opening_amount,opened_at,opened_by,closing_amount,expected_amount,difference,sales_cash_total,expenses_cash_total,cash_refunds_total,status,closed_at,closed_by,opened_by_staff_id,closed_by_staff_id")
