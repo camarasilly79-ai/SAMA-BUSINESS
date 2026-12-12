@@ -110,13 +110,107 @@ test("a sale reuses one generated ID for the local record and queued server payl
   assert.match(saleSource, /action: "create_sale_idempotent"/);
 });
 
-test("permanent sale rejection restores stock only before marking the sale rejected", () => {
-  const rollbackStart = source.indexOf("async function recordPermanentSyncFailure");
-  const rollbackEnd = source.indexOf("function getHttpStatus", rollbackStart);
-  const rollbackSource = source.slice(rollbackStart, rollbackEnd);
-  assert.match(rollbackSource, /sale\.sync_status !== "rejected" && sale\.sync_status !== "synced"/);
-  assert.match(rollbackSource, /stock: Number\(product\.stock \|\| 0\) \+ Number\(operation\.payload\.quantity \|\| sale\.quantity \|\| 0\)/);
-  assert.match(rollbackSource, /sync_status: "rejected"/);
+// Simulate request ordering and atomic commits without touching browser data.
+function sandbox78(role="manager") {
+  const data={products:{},sales:{},expenses:{},sync_queue:{},app_context:{}};
+  const profile={role}, calls=[];
+  const context={window:null,navigator:{onLine:true},setInterval(){},addEventListener(){},
+    document:{getElementById:()=>null,addEventListener(){},querySelectorAll:()=>[]},
+    console:{warn(){},error(){},log(){}},queueMicrotask,Date,Intl};
+  context.window=context;
+  vm.createContext(context);
+  vm.runInContext(source.split("/* DÉMARRAGE APRÈS CHARGEMENT DU HTML")[0],context);
+  context.SamaStaffSession={getActiveProfile:()=>profile,getSessionToken:()=>"test"};
+  context.SamaGateway={call:async action=>{calls.push(action);return []}};
+  context.database={transaction(names){
+    const copy=structuredClone(data);
+    let pending=0;
+    function schedule(result){
+      const request={result};pending++;
+      queueMicrotask(()=>{
+        request.onsuccess?.();
+        if(--pending===0){Object.assign(data,copy);tx.oncomplete?.()}
+      });
+      return request;
+    }
+    const tx={objectStore(name){
+      assert.ok(names.includes(name));
+      const rows=copy[name];
+      return {get:id=>schedule(rows[id]),getAll:()=>schedule(Object.values(rows)),
+        put:row=>{rows[row.id]=row;return schedule(row.id)},
+        delete:id=>{delete rows[id];return schedule()}};
+    }};
+    return tx;
+  }};
+  context.all=async name=>Object.values(data[name]);
+  context.put=async (name,row)=>{data[name][row.id]=row};
+  context.getLocalRecord=async (name,id)=>data[name][id];
+  context.deleteLocal=async (name,id)=>{delete data[name][id]};
+  vm.runInContext('currentBusinessId="A";db=database;',context);
+  return {data,profile,calls,context};
+}
+
+test("permanent sale rejection restores each item only once for single and cart sales", async()=>{
+  for(const cart of [false,true]){
+    const {context:c,data:d}=sandbox78();
+    const lines=[{product_id:"p",quantity:2},{product_id:"q",quantity:3}];
+    d.products.p={business_id:"A",id:"p",stock:5};
+    d.products.q={business_id:"A",id:"q",stock:1};
+    const op=d.sync_queue.a={id:"a",business_id:"A",entity:"sale",payload:{sale_id:"s",...(cart?{lines}:lines[0])}};
+    d.sales.s={id:"s",business_id:"A",sync_status:"pending"};
+    await c.recordPermanentSyncFailure(op,1,new Error("conflict"));
+    await c.recordPermanentSyncFailure(op,2,new Error("conflict"));
+    assert.equal(d.products.p.stock,7);assert.equal(d.products.q.stock,cart?4:1);
+    assert.equal(d.sales.s.sync_status,"rejected");assert.equal(d.sync_queue.a.status,"blocked");
+  }
+});
+
+test("viewer and cashier leave manager expense pending",async()=>{
+  for(const role of ["viewer","cashier"]){
+    const {context:c,data:d,calls}=sandbox78(role);
+    d.sync_queue.e={id:"e",entity:"expense",action:"create_expense_idempotent",business_id:"A",payload:{expense_id:"e"},status:"pending"};
+    await c.syncPendingOperations();
+    assert.equal(calls.length,0);assert.equal(d.sync_queue.e.status,"pending");
+  }
+});
+
+test("403 on queued sale preserves quantity and pending state",async()=>{
+  const {context:c,data:d}=sandbox78();
+  d.sync_queue.a={id:"a",entity:"sale",action:"create_cart_sale",business_id:"A",payload:{sale_id:"s"}};
+  d.sales.s={id:"s",business_id:"A",sync_status:"pending"};
+  c.SamaGateway.call=async()=>{throw Object.assign(new Error("permission"),{status:403})};
+  await c.syncPendingOperations();
+  assert.equal(d.sync_queue.a.attempts,1);assert.equal(d.sync_queue.a.status,"pending");
+  assert.equal(d.sales.s.sync_status,"pending");
+});
+
+test("cloud refresh preserves pending cart, unrelated records and other shops",async()=>{
+  const {context:c,data:d,profile}=sandbox78();
+  d.products.p={business_id:"A",id:"p",stock:5};
+  d.products.q={business_id:"B",id:"q",stock:3};
+  d.sync_queue.a={business_id:"A",entity:"sale",payload:{lines:[{product_id:"p"}]}};
+  const rows=["p","q","r"].map(id=>({business_id:"A",id,stock:8}));
+  await c.mergeLocalRecords("products",rows,"A",profile);
+  assert.equal(d.products.p.stock,5);assert.equal(d.products.q.stock,3);assert.equal(d.products.r.stock,8);
+  await c.mergeLocalRecords("products",[{business_id:"A",id:"r",stock:2}],"A",{role:"manager"});
+  assert.equal(d.products.r.stock,8);
+});
+
+test("cart return belongs to the right sale and line",async()=>{
+  const {context:c,data:d}=sandbox78();
+  c.SamaGateway.call=async name=>name==="get_sales"?[{business_id:"A",id:"s",sale_items:[{id:"a"},{id:"b"}],sale_returns:[{id:"r",quantity:1,refund_amount:800}]}]:[{id:"r",business_id:"A",sale_id:"s",sale_item_id:"b"}];
+  await c.syncSalesFromCloud();
+  assert.equal(d.sales.s.items[0].returnedQuantity,0);
+  assert.equal(d.sales.s.items[1].returnedAmount,800);
+});
+
+test("late closure response stays with original shop",async()=>{
+  const {context:c,data:d}=sandbox78();
+  d.sync_queue.k={id:"k",business_id:"A",entity:"cash",action:"close_register_offline",payload:{register_id:"reg",occurred_at:"2026-12-13T19:00:00Z"}};
+  c.SamaGateway.call=async()=>{vm.runInContext('currentBusinessId="B"',c);return [{report_id:"rep"}]};
+  await c.syncPendingOperations();
+  assert.equal(d.sync_queue["report-send:rep"].business_id,"A");
+  assert.equal(d.sync_queue["weekly-generate:A:2026-12-13"].business_id,"A");
 });
 
 test("sync queue skips operations owned by another business before calling the Gateway", () => {
@@ -318,4 +412,16 @@ test("offline signed grant rejects tampering, wrong identity, and expiry", async
  assert.equal(await context.verify(ticket,identity,claims.expires,publicKey),null);
  assert.equal(await context.verify({...ticket,payload:Buffer.from(JSON.stringify({...claims,expires:claims.expires+86400000})).toString("base64url")},identity,now,publicKey),null);
  assert.equal(await context.verify(ticket,identity,now),null);
+});
+
+test("unavailable return details do not interrupt sales sync or allow a second refund",async()=>{
+  const {context:c,data:d}=sandbox78();
+  c.SamaGateway.call=async name=>{
+    if(name==="get_sale_returns")throw Error("offline");
+    return [{business_id:"A",id:"s",sale_items:[{id:"a"}],sale_returns:[{id:"r",quantity:1,refund_amount:800}]}];
+  };
+  await c.syncSalesFromCloud();
+  assert.equal(d.sales.s.returnsIncomplete,true);
+  assert.equal(d.sales.s.returnedAmount,800);
+  assert.match(source,/const canReturnLine = !sale.returnsIncomplete/);
 });
