@@ -1,0 +1,59 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Contrôle mobile · SAMA BUSINESS</title>
+<style>body{font:16px system-ui;color:#143a31;margin:20px}h1{font-size:22px}iframe{display:block;border:0;height:810px}#host{overflow:auto;max-width:100%}p{overflow-wrap:anywhere}select{padding:9px;max-width:100%}</style></head>
+<body><h1>Vérification des gabarits mobiles</h1><p>Écrans sans compte, sans soumission et sans données réelles. Les mesures portent sur les gabarits et le guide. Les menus défilants sont exclus du contrôle de débordement interne.</p>
+<p id="result" role="status">Calcul en cours…</p><div id="details"></div>
+<label>Aperçu <select id="screen"></select></label><div id="host"></div>
+<script>
+const widths=[320,375,390,430],screens=["loginSection","signupSection","forgotPasswordForm","resetPasswordForm","profileSelectionSection","profilePinSection","dashboard","products","cash","sales","expenses","reports","settings","subscription","guide"];
+async function test(){
+ const html=await (await fetch("../index.html",{cache:"no-store"})).text();
+ const guideText=await (await fetch("../guide.html",{cache:"no-store"})).text();
+ const strings=JSON.parse(guideText.split("const copy=")[1].split(";\nif(self")[0]).fr;
+ const frame=document.createElement("iframe");frame.title="Exemple mobile";frame.sandbox="allow-same-origin";
+ const select=document.getElementById("screen"),issues=[];
+ document.getElementById("host").append(frame);
+ const ready=()=>new Promise(resolve=>frame.onload=resolve);
+ async function load(guide){
+   const loaded=ready();
+   frame.srcdoc=(guide?guideText:html).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace("<head>",'<head><base href="../">');
+   await loaded;
+   if(guide)frame.contentDocument.querySelectorAll("[data-i]").forEach(e=>e.textContent=strings[Number(e.dataset.i)]);
+ }
+ function show(name,width){
+   frame.width=width;const doc=frame.contentDocument;
+   if(name==="guide")return;
+   const id=k=>doc.getElementById(k),auth=name.endsWith("Section")||name.endsWith("Form");
+   id("authScreen").classList.toggle("hidden",!auth);id("appShell").classList.toggle("hidden",auth);
+   for(const e of doc.querySelectorAll(".auth-card>section"))e.classList.toggle("hidden",e.id!==name);
+   for(const e of doc.querySelectorAll(".view")){const on=e.id==="view-"+name;e.classList.toggle("active",on);e.classList.toggle("hidden",!on);e.hidden=!on}
+   for(const k of ["subscriptionTab","reportSettingsTab","subscriptionPlans","sbPilot","pilotBody","trialReminder","openCashForm"]){const e=id(k);if(e){e.hidden=false;e.classList.remove("hidden")}}
+   id("pilotTitle").textContent="Enregistrer la première vente";id("pilotTip").textContent="Choisis le produit, la quantité et le paiement reçu. Vérifie le total avant de valider.";
+   id("pilotNext").textContent="Aller aux ventes";
+   id("businessLabel").textContent="Boutique du quartier de la Médina";
+   doc.body.inert=true;
+ }
+ for(const guide of [false,true]){
+  await load(guide);
+  const doc=frame.contentDocument;
+  for(const name of screens.filter(n=>(n==="guide")===guide)){
+   for(const w of widths){
+    show(name,w);
+    const viewport=doc.documentElement.clientWidth;
+    const bad=[...doc.querySelectorAll('button,input:not([type=hidden]),select,summary,.sb-start-link,h1,h2')].filter(e=>{
+      const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&!e.closest(".main-navigation")&&(r.right>viewport+1||r.left< -1);
+    }).map(e=>e.id||e.tagName);
+    const visible=doc.querySelector(name==="guide"?"main":"#"+(name.endsWith("Section")||name.endsWith("Form")?name:"view-"+name));
+    if(!visible?.getBoundingClientRect().height)bad.push("invisible");
+    const overflow=doc.documentElement.scrollWidth-viewport;
+    if(overflow>1||bad.length||Math.abs(viewport-w)>18)issues.push(name+" "+w+" px · débordement "+overflow+" · "+bad.join(","));
+    select.add(new Option(name+" · "+w+" px",name+" "+w));
+   }
+  }
+ }
+ document.getElementById("result").textContent=select.length+" gabarits mesurés · "+issues.length+" à vérifier";
+ for(const issue of issues){const p=document.createElement("p");p.textContent=issue;document.getElementById("details").append(p)}
+ select.onchange=async()=>{const [name,width]=select.value.split(" ");if(name==="guide"){await load(true)}else{frame.sandbox="allow-same-origin";await load(false)}show(name,width)};
+ select.value="dashboard 375";await select.onchange();
+}
+test().catch(e=>document.getElementById("result").textContent="Mesure interrompue · "+e.message);
+</script></body></html>
