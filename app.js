@@ -1228,6 +1228,7 @@ function renderSubscription() {
   const help = $("subscriptionBillingHelp");
   if (help) help.textContent = "Les remises sont appliquées automatiquement au montant total.";
   if (upgradeOpen && help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : le passage à un forfait supérieur est calculé au prorata de la période restante.";
+  else if (active && help) help.textContent = renewalOpen ? "Le renouvellement du forfait actuel est disponible. Le délai de passage à un forfait supérieur est terminé." : "Le passage à un forfait supérieur est réservé aux 72 premières heures après l’achat. Le renouvellement est disponible 7 jours avant l’échéance.";
   updateSubscriptionPricing();
 }
 async function startUnitechPayCheckout(plan, button) {
@@ -1248,9 +1249,13 @@ async function startUnitechPayCheckout(plan, button) {
     button.disabled = true;
     button.textContent = "Préparation du paiement…";
   }
-  if (message) message.textContent = "";
+  if (message) {
+    message.textContent = "Préparation du paiement sécurisé…";
+    message.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
 
   try {
+    if (!navigator.onLine) throw new Error("Connexion Internet requise pour le paiement.");
     const { data: sessionData, error: sessionError } =
       await supabaseClient.auth.getSession();
     if (sessionError) throw sessionError;
@@ -1270,7 +1275,8 @@ async function startUnitechPayCheckout(plan, button) {
           plan: plan,
           business_id: currentBusinessId,
           billing_period: $("subscriptionBillingPeriod")?.value || "monthly"
-        })
+        }),
+        signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
       }
     );
 
@@ -1282,7 +1288,7 @@ async function startUnitechPayCheckout(plan, button) {
     window.location.assign(result.checkout_url);
   } catch (error) {
     console.error("Paiement UnitechPay :", error);
-    if (message) message.textContent = error.message || "Erreur lors de la création du paiement.";
+    if (message) message.textContent = error.name === "TimeoutError" ? "Le serveur de paiement ne répond pas. Réessaie." : (error.message || "Erreur lors de la création du paiement.");
     if (button) {
       button.disabled = false;
       button.textContent = originalText;
@@ -3840,6 +3846,7 @@ function setupNavigation() {
       }
 
       if (viewName === "subscription") {
+        initUnitechPayUI();
         loadSubscription()
           .then(() => renderSubscription())
           .catch((error) => {
