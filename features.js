@@ -1150,6 +1150,7 @@ async function getDailyReports() {
 /* OUVERTURE DE CAISSE */
 
 async function openRegister(openingAmount) {
+  if(!subscriptionAllowsNewWrites(currentSubscription)) throw new Error("Abonnement expiré ou non vérifié. Les nouvelles opérations sont bloquées.");
   const businessId = getBusinessId();
   const amount = Number(openingAmount);
 
