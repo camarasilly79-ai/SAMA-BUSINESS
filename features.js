@@ -46,6 +46,27 @@ window.SamaFeatures = window.SamaFeatures || {};
   let weeklyBusy = false;
   let isBusinessOwner = false;
   let weeklyRecipientEventsReady = false;
+  let reportEpoch = 0;
+  function reportContext() {
+    const epoch = reportEpoch, business = getBusinessId();
+    const profile = window.SamaStaffSession?.getActiveProfile?.();
+    return () => epoch === reportEpoch && business === getBusinessId() &&
+      !!profile && profile === window.SamaStaffSession?.getActiveProfile?.();
+  }
+  function periodicAllowed(type) {
+    const plan = typeof getEffectiveSubscriptionPlan === "function" ? getEffectiveSubscriptionPlan() : "starter";
+    return plan === "premium" || (plan === "business" && (!type || ["monthly","quarterly"].includes(type)));
+  }
+  function resetReportFilters() {
+    for (const id of ["reportDateFilter","reportStatusFilter"]) if ($(id)) $(id).value="";
+  }
+  window.addEventListener("sama:profile-changed",()=>{
+    reportEpoch++;
+    currentReports=[]; currentWeeklyReports=[]; currentPeriodicReports=[]; currentWeeklyRecipients=[];
+    reportDetailsOpen=null; weeklyDetailsOpen=null; isBusinessOwner=false;
+    resetReportFilters();
+    for(const id of ["reportsList","weeklyReportsList","periodicReportsList","weeklyRecipientsSettings","reportsLatestActions","reportsLatestDescription","reportsMessage"]) $(id)?.replaceChildren();
+  });
 
   /* ============================================================
      OUTILS GÉNÉRAUX
@@ -217,7 +238,7 @@ window.SamaFeatures = window.SamaFeatures || {};
 
 /* CAISSE DU JOUR */
 
-async function readCachedBusinessData(action, filters) {
+async function readCachedBusinessData(action, filters, cacheState) {
   const businessId = getBusinessId();
   const profile = window.SamaStaffSession?.getActiveProfile?.();
   if (!businessId || !["owner", "manager"].includes(profile?.role)) {
@@ -226,7 +247,10 @@ async function readCachedBusinessData(action, filters) {
   const key = "offline-read:" + businessId + ":" + profile.role + ":" + action + ":" + JSON.stringify(filters || {});
   if (navigator.onLine) {
     const data = await window.SamaGateway.call(action, filters);
-    try { await put("app_context", { id: key, data, cached_at: new Date().toISOString() }); }
+    try {
+      await put("app_context", { id: key, data, cached_at: new Date().toISOString() });
+      if (cacheState) cacheState.saved = true;
+    }
     catch (error) { console.warn("Cache local indisponible :", error); }
     return data;
   }
@@ -439,7 +463,8 @@ async function getDailyReports() {
   if(!role) return [];
   const localRecords=["owner","manager"].includes(role)?(await all("app_context")).filter(r=>r.business_id===businessId&&r.id.startsWith("daily-local:"+businessId+":")&&r.report?.business_id===businessId):[];
   let reports=[];
-  try { reports=await readCachedBusinessData("get_daily_reports") || []; }
+  const cacheState = {saved:false};
+  try { reports=await readCachedBusinessData("get_daily_reports",undefined,cacheState) || []; }
   catch(error){if(!localRecords.length)throw error;console.warn("Rapports serveur indisponibles",error);}
   if(!Array.isArray(reports)) reports=[];
   let registers = [];
@@ -464,7 +489,14 @@ async function getDailyReports() {
   });
   const confirmedIds=new Set(confirmed.map(r=>r.register_id));
   // Only discard local summaries once the definitive report is available in the cache.
-  if(navigator.onLine) for(const record of localRecords) if(confirmedIds.has(record.report.register_id)) await deleteLocal("app_context",record.id);
+  if (cacheState.saved && role === "manager") {
+    for (const record of localRecords) {
+      if (confirmedIds.has(record.report.register_id)) {
+        try { await deleteLocal("app_context",record.id); }
+        catch (error) { console.warn("Résumé provisoire conservé",error); }
+      }
+    }
+  }
   return [...confirmed,...localRecords.filter(r=>!confirmedIds.has(r.report.register_id)).map(r=>r.report)].sort((a,b)=>String(b.business_date).localeCompare(String(a.business_date)));
 }
 
@@ -494,7 +526,15 @@ async function getDailyReports() {
      ============================================================ */
 
   async function getPeriodicReports() {
-    currentPeriodicReports = await readCachedBusinessData("get_periodic_reports") || [];
+    const valid = reportContext();
+    if (!periodicAllowed() || !["owner","manager"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)) {
+      currentPeriodicReports = [];
+      $("periodicReportsList")?.replaceChildren();
+      return [];
+    }
+    const rows = await readCachedBusinessData("get_periodic_reports") || [];
+    if (!valid()) return [];
+    currentPeriodicReports = rows.filter(row => periodicAllowed(row.report_type));
     return currentPeriodicReports;
   }
 
@@ -506,6 +546,8 @@ async function getDailyReports() {
       return;
     }
     if (!report) { setMessage("Rapport introuvable.", true); return; }
+    if (kind === "periodic" && !periodicAllowed(report.report_type)) return;
+    if (report.business_id && report.business_id !== getBusinessId()) return;
     if(report.local_pending){setMessage("Rapport provisoire : export disponible après synchronisation.",true);return;}
     const language=document.getElementById("language")?.value||"fr";
     const tr=s=>window.samaTranslateLabel?.(s,language)||s;
@@ -545,6 +587,7 @@ async function getDailyReports() {
       ["Coût des marchandises", pdfMoney(totals.cost_of_goods)],
       ["Bénéfice brut", pdfMoney(totals.gross_profit)],
       ["Bénéfice net", pdfMoney(totals.net_profit)],
+      ...(kind === "weekly" ? [["Écart de caisse",pdfMoney(totals.cash_difference)]] : []),
       ...(totals.closed_days != null ? [["Jours clôturés", pdfNumber(totals.closed_days)]] : []),
       ...(stock.stock_value_cost != null ? [["Valeur du stock au coût", pdfMoney(stock.stock_value_cost)]] : [])
     ];
@@ -566,8 +609,8 @@ async function getDailyReports() {
       "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
     const cashClosures = snapshot.cash_closures?.closures || snapshot.cash_closures || [];
     const closures = Array.isArray(cashClosures) ? cashClosures.map((item) =>
-      "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + pdfMoney(item.cash_expected) +
-      "</td><td>" + pdfMoney(item.cash_counted) + "</td><td>" + pdfMoney(item.difference) + "</td></tr>").join("") : "";
+      "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + pdfMoney(item.cash_expected ?? item.expected) +
+      "</td><td>" + pdfMoney(item.cash_counted ?? item.counted) + "</td><td>" + pdfMoney(item.difference ?? item.cash_difference) + "</td></tr>").join("") : "";
     const products = (report.top_products || snapshot.top_products || rawSnapshot.top_products || []).map(p =>
       "<tr><td>" + escapeHTML(p.product_name || p.name || "Produit") + "</td><td>" + pdfNumber(p.quantity) + "</td><td>" + pdfMoney(p.total ?? p.revenue ?? p.line_total) + "</td></tr>").join("");
     const alerts = (stock.low_stock || []).map(p =>
@@ -584,13 +627,13 @@ async function getDailyReports() {
       'th,td{padding:8px;border-bottom:1px solid #dce5e1;text-align:left}th{background:#eef4f1}td:last-child,th:last-child{text-align:right}' +
       '.brand{font-weight:bold;letter-spacing:1px}.foot{margin-top:30px;border-top:1px solid #ddd;padding-top:10px;color:#68756f}' +
       '@page{size:A4;margin:15mm}@media print{body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}</style></head><body><header><div class="brand">SAMA BUSINESS</div><h1>' +
-      escapeHTML(tr(title)) + '</h1><p>' + escapeHTML(snapshot.business_name || tr("Votre commerce")) + ' · ' + escapeHTML(tr('Du')) + ' ' +
+      escapeHTML(tr(title)) + '</h1><p>' + escapeHTML(snapshot.business_name || report.business_name || (typeof currentBusinessName !== "undefined" && currentBusinessName) || tr("Votre commerce")) + ' · ' + escapeHTML(tr('Du')) + ' ' +
       escapeHTML(start) + ' ' + escapeHTML(tr('au')) + ' ' + escapeHTML(end) + '</p></header><h2>' + escapeHTML(tr('Synthèse financière')) + '</h2><table><tbody>' +
       summary + '</tbody></table>' + (kind === "daily" ? table("Contrôle de caisse", dailyCash, ["Indicateur","Valeur"]) : "") + table("Paiements reçus", payments, ["Moyen de paiement","Montant"]) +
       table("Dépenses par moyen de paiement", expenses, ["Moyen de paiement","Montant"]) +
       table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
       (kind === "daily" ? "" : table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"])) +
-      table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) +
+      (Array.isArray(stock.low_stock) ? table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) : "") +
       '<div class="foot">' + escapeHTML(tr('Généré le')) + ' ' + escapeHTML(formatDate(report.generated_at || report.created_at || report.updated_at)) +
       ' · SAMA BUSINESS — ' + escapeHTML(tr('Votre commerce, mieux organisé.')) + '</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
     popup.document.open(); popup.document.write(html); popup.document.close();
@@ -654,7 +697,10 @@ async function getDailyReports() {
       throw new Error("Entreprise introuvable.");
     }
 
+    const valid = reportContext();
+    if (!["owner","manager"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)) return [];
     const data = await readCachedBusinessData("get_weekly_reports");
+    if (!valid()) return [];
 
     currentWeeklyReports = data || [];
 
@@ -671,7 +717,10 @@ async function getDailyReports() {
       return [];
     }
 
+    const valid = reportContext();
+    if (!navigator.onLine) return [];
     const data = await window.SamaGateway.call("get_weekly_recipients");
+    if (!valid() || !window.SamaStaffSession.hasRole("owner")) return [];
 
     currentWeeklyRecipients = data || [];
 
@@ -1300,6 +1349,7 @@ async function closeRegister(registerId, countedAmount) {
     currentRegister=closed;
     return {local_pending:true,cash_expected:closed.expected_amount,cash_difference:closed.difference,cash_counted:amount};
   }
+  const stillCurrent = reportContext();
   const result = await window.SamaGateway.closeRegister(
     registerId,
     amount
@@ -1322,7 +1372,8 @@ async function closeRegister(registerId, countedAmount) {
     report.report_id ||
     report.daily_report_id;
 
-  currentRegister = await getTodayRegister();
+  if (!stillCurrent()) throw new Error("Clôture enregistrée. Rouvrez le profil pour consulter le rapport.");
+  currentRegister = {...register,status:"closed",closing_amount:amount};
 
   /*
    * La clôture est enregistrée côté serveur.
@@ -1332,8 +1383,7 @@ async function closeRegister(registerId, countedAmount) {
   await tryGenerateWeeklyAfterClosing(register);
 
   try {
-    await loadReports();
-    await loadWeeklyReports();
+    if (stillCurrent()) await loadReports();
   } catch (refreshError) {
     console.error(
       "Actualisation des rapports :",
@@ -1567,7 +1617,7 @@ async function closeRegister(registerId, countedAmount) {
           </div>
           <div class="report-line">
             <span>Chiffre d'affaires net</span>
-            <strong>${money(report.net_sales_total || (number(report.sales_total ?? report.total_sales ?? snapshot.sales_total) - number(report.returns_total ?? snapshot.returns_total)))}</strong>
+            <strong>${money(report.net_sales_total ?? (number(report.sales_total ?? report.total_sales ?? snapshot.sales_total) - number(report.returns_total ?? snapshot.returns_total)))}</strong>
           </div>
           <div class="report-line">
             <span>Remboursements espèces</span>
@@ -1687,7 +1737,7 @@ async function closeRegister(registerId, countedAmount) {
 
     if (!target) return;
 
-    currentReports = reports || [];
+    const visible = filteredReports(reports || []);
     renderLatestDailyReport(currentReports);
 
     const weeklySection = target.querySelector(
@@ -1700,10 +1750,10 @@ async function closeRegister(registerId, countedAmount) {
 
     const cashierReadOnly = ["cashier", "viewer"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role);
 
-    if (!currentReports.length) {
+    if (!visible.length) {
       target.innerHTML = `
         <div class="record">
-          <p class="muted">Aucun rapport de clôture enregistré.</p>
+          <p class="muted">${currentReports.length ? "Aucun rapport pour ces filtres." : "Aucun rapport de clôture enregistré."}</p>
         </div>
       `;
 
@@ -1711,7 +1761,7 @@ async function closeRegister(registerId, countedAmount) {
       return;
     }
 
-    target.innerHTML = currentReports.map((report) => {
+    target.innerHTML = visible.map((report) => {
       const opened = formatDate(report.opened_at);
       const closed = formatDate(report.closed_at);
 
@@ -1753,7 +1803,7 @@ async function closeRegister(registerId, countedAmount) {
 
             <div class="report-record-total">
               <strong>
-                ${money(report.net_sales_total || (number(report.sales_total ?? report.total_sales)-number(report.returns_total)))}
+                ${money(report.net_sales_total ?? (number(report.sales_total ?? report.total_sales)-number(report.returns_total)))}
               </strong>
 
               <small class="${statusClass}">
@@ -1810,7 +1860,10 @@ ${cashierReadOnly || report.local_pending ? "" : `
   const cashierReadOnly = role === "cashier" || role === "viewer";
 
   try {
+    const valid = reportContext();
+    if (typeof isStarterSubscription === "function" && isStarterSubscription() && !["manager","owner"].includes(role)) return [];
     const reports = await getDailyReports();
+    if (!valid()) return [];
 
     if (!cashierReadOnly) {
       await checkBusinessOwner();
@@ -1826,8 +1879,9 @@ ${cashierReadOnly || report.local_pending ? "" : `
       $("periodicReportsList")?.replaceChildren();
     }
 
+    if (!valid()) return [];
     currentReports = reports || [];
-    renderReports(currentReports);
+    renderReports();
     if (!cashierReadOnly) renderPeriodicReports();
 
     return currentReports;
@@ -1905,7 +1959,7 @@ ${cashierReadOnly || report.local_pending ? "" : `
 
     document.addEventListener("click", async (event) => {
       const latest = event.target.closest("[data-report-latest-open]");
-      if(latest){reportDetailsOpen=latest.dataset.reportLatestOpen;renderReports();window.samaOpenReportArchive?.("daily");return;}
+      if(latest){resetReportFilters();reportDetailsOpen=latest.dataset.reportLatestOpen;renderReports();window.samaOpenReportArchive?.("daily");return;}
       const toggle = event.target.closest("[data-toggle-report]");
       const share = event.target.closest("[data-share-report]");
       const retry = event.target.closest("[data-retry-report]");
@@ -1964,6 +2018,7 @@ ${cashierReadOnly || report.local_pending ? "" : `
      ============================================================ */
 
   function setupReportFilters() {
+    $("clearReportFilters")?.addEventListener("click",()=>{resetReportFilters();renderReports();});
     if ($("reportSearch")) {
       $("reportSearch").addEventListener("input", filterReports);
     }
@@ -1977,7 +2032,8 @@ ${cashierReadOnly || report.local_pending ? "" : `
     }
   }
 
-  function filterReports() {
+  function filterReports() { renderReports(); }
+  function filteredReports(reports) {
     const search = ($("reportSearch")?.value || "")
       .trim()
       .toLowerCase();
@@ -1985,9 +2041,9 @@ ${cashierReadOnly || report.local_pending ? "" : `
     const status = $("reportStatusFilter")?.value || "";
     const date = $("reportDateFilter")?.value || "";
 
-    const filtered = currentReports.filter((report) => {
+    return reports.filter((report) => {
       const reportDate = report.business_date || "";
-      const reportStatus = report.email_status || "pending";
+      const reportStatus = report.local_pending ? "local" : report.email_status || "pending";
 
       const matchesSearch =
         !search || reportDate.toLowerCase().includes(search);
@@ -2001,7 +2057,7 @@ ${cashierReadOnly || report.local_pending ? "" : `
       return matchesSearch && matchesStatus && matchesDate;
     });
 
-    renderReports(filtered);
+
   }
 
   /* ============================================================
