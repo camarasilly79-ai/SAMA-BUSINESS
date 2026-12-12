@@ -447,10 +447,13 @@ async function getDailyReports() {
     }
     if (!report) { setMessage("Rapport introuvable.", true); return; }
     // Daily reports store totals in SQL columns; periodic reports use snapshot.totals.
+    const available = v => v !== null && v !== undefined && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
+    const pdfMoney = v => available(v) ? money(v) : "Non renseigné";
+    const pdfNumber = v => available(v) ? number(v) : "Non renseigné";
     const rawSnapshot = report.snapshot || {};
     const snapshot = rawSnapshot.snapshot || rawSnapshot;
     const totals = rawSnapshot.totals || snapshot.totals || {
-      sales_total: report.sales_total ?? snapshot.sales_total,
+      sales_total: report.sales_total ?? report.total_sales ?? snapshot.sales_total,
       sales_count: report.sales_count ?? snapshot.sales_count,
       returns_total: report.returns_total ?? snapshot.returns_total,
       returns_count: report.returns_count ?? snapshot.returns_count,
@@ -468,36 +471,44 @@ async function getDailyReports() {
     const start = report.period_start || report.week_start || report.business_date || "";
     const end = report.period_end || report.week_end || report.business_date || "";
     const rows = [
-      ["Chiffre d'affaires brut", money(totals.sales_total)],
-      ["Retours et remboursements", money(totals.returns_total)],
-      ["Nombre de retours", number(totals.returns_count)],
-      ["Chiffre d'affaires net", money(totals.net_sales_total ?? (number(totals.sales_total)-number(totals.returns_total)))],
-      ["Remboursements espèces", money(totals.cash_refunds_total)],
-      ["Nombre de ventes", number(totals.sales_count)],
-      ["Dépenses", money(totals.expenses_total)],
-      ["Coût des marchandises", money(totals.cost_of_goods)],
-      ["Bénéfice brut", money(totals.gross_profit)],
-      ["Bénéfice net", money(totals.net_profit)],
-      ...(totals.closed_days != null ? [["Jours clôturés", number(totals.closed_days)]] : []),
-      ...(stock.stock_value_cost != null ? [["Valeur du stock au coût", money(stock.stock_value_cost)]] : [])
+      ["Chiffre d'affaires brut", pdfMoney(totals.sales_total)],
+      ["Retours et remboursements", pdfMoney(totals.returns_total)],
+      ["Nombre de retours", pdfNumber(totals.returns_count)],
+      ["Chiffre d'affaires net", pdfMoney(totals.net_sales_total ?? (available(totals.sales_total) && available(totals.returns_total) ? Number(totals.sales_total)-Number(totals.returns_total) : null))],
+      ["Remboursements espèces", pdfMoney(totals.cash_refunds_total)],
+      ["Nombre de ventes", pdfNumber(totals.sales_count)],
+      ["Dépenses", pdfMoney(totals.expenses_total)],
+      ["Coût des marchandises", pdfMoney(totals.cost_of_goods)],
+      ["Bénéfice brut", pdfMoney(totals.gross_profit)],
+      ["Bénéfice net", pdfMoney(totals.net_profit)],
+      ...(totals.closed_days != null ? [["Jours clôturés", pdfNumber(totals.closed_days)]] : []),
+      ...(stock.stock_value_cost != null ? [["Valeur du stock au coût", pdfMoney(stock.stock_value_cost)]] : [])
     ];
+    const dailyCash = kind === "daily" ? [
+      ["Ouverture", formatDate(report.opened_at || snapshot.opened_at)],
+      ["Fermeture", formatDate(report.closed_at || snapshot.closed_at)],
+      ["Fond de caisse initial", pdfMoney(snapshot.opening_amount ?? report.opening_amount)],
+      ["Espèces attendues", pdfMoney(report.cash_expected ?? snapshot.cash_expected)],
+      ["Espèces comptées", pdfMoney(report.cash_counted ?? snapshot.cash_counted)],
+      ["Écart de caisse", pdfMoney(report.cash_difference ?? snapshot.cash_difference)]
+    ].map(([label,value]) => "<tr><td>" + escapeHTML(label) + "</td><td>" + escapeHTML(value) + "</td></tr>").join("") : "";
     const paymentSnapshot = snapshot.payments || {};
     const salesPaymentTotals = paymentSnapshot.sales || report.payment_totals || snapshot.payment_totals || paymentSnapshot || {};
     const expensePaymentTotals = snapshot.expense_payment_totals || report.expense_payment_totals || paymentSnapshot.expenses || {};
-    const payments = Object.entries(salesPaymentTotals).map(([k,v]) =>
-      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
-    const expenses = Object.entries(expensePaymentTotals).map(([k,v]) =>
-      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + money(v) + "</td></tr>").join("");
+    const payments = Object.entries(salesPaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
+      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
+    const expenses = Object.entries(expensePaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
+      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
     const cashClosures = snapshot.cash_closures?.closures || snapshot.cash_closures || [];
     const closures = Array.isArray(cashClosures) ? cashClosures.map((item) =>
-      "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + money(item.cash_expected) +
-      "</td><td>" + money(item.cash_counted) + "</td><td>" + money(item.difference) + "</td></tr>").join("") : "";
+      "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + pdfMoney(item.cash_expected) +
+      "</td><td>" + pdfMoney(item.cash_counted) + "</td><td>" + pdfMoney(item.difference) + "</td></tr>").join("") : "";
     const products = (report.top_products || snapshot.top_products || rawSnapshot.top_products || []).map(p =>
-      "<tr><td>" + escapeHTML(p.product_name || p.name || "Produit") + "</td><td>" + number(p.quantity) + "</td><td>" + money(p.total ?? p.revenue ?? p.line_total) + "</td></tr>").join("");
+      "<tr><td>" + escapeHTML(p.product_name || p.name || "Produit") + "</td><td>" + pdfNumber(p.quantity) + "</td><td>" + pdfMoney(p.total ?? p.revenue ?? p.line_total) + "</td></tr>").join("");
     const alerts = (stock.low_stock || []).map(p =>
-      "<tr><td>" + escapeHTML(p.name) + "</td><td>" + number(p.current) + "</td><td>" + (p.out_of_stock ? "Rupture" : "Stock bas") + "</td></tr>").join("");
-    const table = (heading, body, headers) => body ? "<h2>" + heading + "</h2><table><thead><tr>" +
-      headers.map(h => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table>" : "";
+      "<tr><td>" + escapeHTML(p.name) + "</td><td>" + pdfNumber(p.current) + "</td><td>" + (p.out_of_stock ? "Rupture" : "Stock bas") + "</td></tr>").join("");
+    const table = (heading, body, headers) => "<h2>" + heading + "</h2><table><thead><tr>" +
+      headers.map(h => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + (body || '<tr><td colspan="' + headers.length + '">Aucune donnée disponible</td></tr>') + "</tbody></table>";
     const popup = window.open("", "_blank");
     if (!popup) { setMessage("Autorisez les fenêtres surgissantes pour exporter le PDF.", true); return; }
     const summary = rows.map(([a,b]) => "<tr><td>" + a + "</td><td>" + b + "</td></tr>").join("");
@@ -507,13 +518,13 @@ async function getDailyReports() {
       'h2{font-size:14px;margin:24px 0 8px;color:#1d765d}p{color:#52645e}table{width:100%;border-collapse:collapse;margin:8px 0 18px}' +
       'th,td{padding:8px;border-bottom:1px solid #dce5e1;text-align:left}th{background:#eef4f1}td:last-child,th:last-child{text-align:right}' +
       '.brand{font-weight:bold;letter-spacing:1px}.foot{margin-top:30px;border-top:1px solid #ddd;padding-top:10px;color:#68756f}' +
-      '@media print{body{margin:15mm}}</style></head><body><header><div class="brand">SAMA BUSINESS</div><h1>' +
+      '@page{size:A4;margin:15mm}@media print{body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}</style></head><body><header><div class="brand">SAMA BUSINESS</div><h1>' +
       escapeHTML(title) + '</h1><p>' + escapeHTML(snapshot.business_name || "Votre commerce") + ' · Du ' +
       escapeHTML(start) + ' au ' + escapeHTML(end) + '</p></header><h2>Synthèse financière</h2><table><tbody>' +
-      summary + '</tbody></table>' + table("Paiements reçus", payments, ["Moyen de paiement","Montant"]) +
+      summary + '</tbody></table>' + (kind === "daily" ? table("Contrôle de caisse", dailyCash, ["Indicateur","Valeur"]) : "") + table("Paiements reçus", payments, ["Moyen de paiement","Montant"]) +
       table("Dépenses par moyen de paiement", expenses, ["Moyen de paiement","Montant"]) +
       table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
-      table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"]) +
+      (kind === "daily" ? "" : table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"])) +
       table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) +
       '<div class="foot">Généré le ' + escapeHTML(formatDate(report.generated_at || report.created_at || report.updated_at)) +
       ' · SAMA BUSINESS — Votre commerce, mieux organisé.</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
