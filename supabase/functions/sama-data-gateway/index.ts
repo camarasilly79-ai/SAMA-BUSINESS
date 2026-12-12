@@ -96,17 +96,12 @@ Deno.serve(async (req: Request) => {
     if(["pay_supplier","get_supplier_debts","submit_purchase","get_purchases","get_inventory_reports","get_inventory_overview","submit_inventory_count"].includes(action) && (!["owner","manager"].includes(role)||!["business","premium"].includes(effectivePlan)||!planEntitlement.allowed)) return json({error:"Inventaire avancé réservé à Business ou Premium."},403);
     if(action==="get_business_dashboard" && (!["owner","manager"].includes(role) || !["business","premium"].includes(effectivePlan) || !planEntitlement.allowed)) return json({error:"Tableau de bord avancé réservé à Business ou Premium."},403);
     if(action==="get_team_activity" && (role!=="owner" || !["business","premium"].includes(effectivePlan) || !planEntitlement.allowed)) return json({error:"Activité de l’équipe réservée au propriétaire Business ou Premium."},403);
+    if (action==="create_cart_sale" && (!["owner","manager","cashier"].includes(role) || !["business","premium"].includes(effectivePlan) || !planEntitlement.allowed))
+      return json({error:"Point de vente réservé à Business ou Premium."},403);
     // Autorisation par liste blanche : tout rôle inconnu est refusé.
     // Les viewers sont strictement en lecture seule.
     const viewerReadActions = new Set([
-      "get_products",
-      "get_categories",
-      "get_sales",
-      "get_sale_returns",
-      "get_expenses",
-      "get_cash_registers",
-      "get_daily_reports",
-      "get_weekly_reports"
+      "get_products","get_categories","get_expenses","get_cash_registers","get_daily_reports"
     ]);
 
     const cashierActions = new Set([
@@ -212,7 +207,6 @@ Deno.serve(async (req: Request) => {
     let result: any;
 
     if(action==="create_cart_sale"){
-      if(!["owner","manager","cashier"].includes(role)||!["business","premium"].includes(effectivePlan)||!planEntitlement.allowed)return json({error:"Point de vente réservé à Business ou Premium."},403);
       if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>100)return json({error:"Panier invalide."},400);
       const {data,error}=await admin.rpc("gateway_cart_sale",{p_token_hash:tokenHash,p_sale_id:body.sale_id,p_lines:body.lines,p_payment:body.payment_method,p_occurred_at:body.occurred_at});
       if(error)return json({error:error.message},error.code==="P0001"?409:500);result=data;
