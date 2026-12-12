@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212trial1">
+  <link rel="stylesheet" href="styles.css?v=20261212design62">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212audit1" defer></script>
-<script src="app.js?v=20261212signed1" defer></script>
+<script src="app.js?v=20261212design62" defer></script>
 
 <script>
 (function () {
@@ -258,16 +258,14 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
     </header>
 
     <nav class="main-navigation" aria-label="Navigation principale">
-      <button type="button" data-view="dashboard" class="active">Accueil</button>
-      <button type="button" data-view="sales">Ventes</button>
-      <button type="button" data-view="products">Produits</button>
-      <button type="button" data-view="expenses">Dépenses</button>
-      <button type="button" data-view="cash">Caisse</button>
-      <button type="button" data-view="reports">Rapports</button>
-      <button type="button" data-view="subscription" id="subscriptionTab" class="hidden">Abonnements</button>
-      <button type="button" data-view="settings" id="reportSettingsTab" class="hidden">
-        Paramètres
-      </button>
+      <button type="button" data-view="dashboard" class="active"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg><span>Accueil</span></button>
+      <button type="button" data-view="sales"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2 11h12l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>Ventes</span></button>
+      <button type="button" data-view="products"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg><span>Produits</span></button>
+      <button type="button" data-view="expenses"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M15 15h3"/></svg><span>Dépenses</span></button>
+      <button type="button" data-view="cash"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8V4h10v4M7 12h10M8 16h1m3 0h1m3 0h1"/></svg><span>Caisse</span></button>
+      <button type="button" data-view="reports"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v17h17M8 15v-4m5 4V6m5 9v-7"/></svg><span>Rapports</span></button>
+      <button type="button" data-view="subscription" id="subscriptionTab" class="hidden"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 5 4-8 4 8 5-5-2 12H5z"/></svg><span>Abonnements</span></button>
+      <button type="button" data-view="settings" id="reportSettingsTab" class="hidden"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-3 3 3 2v3l-1 3 4 2 3-2 3 2 4-2-1-3v-3l3-2-3-3-3-1-1-3z"/></svg><span>Paramètres</span></button>
     </nav>
 
     <main class="main-content">
@@ -410,10 +408,12 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       <section id="view-dashboard" class="view active">
         <div class="page-heading">
           <div>
+            <div class="sama-hero-kicker"><span class="sama-hero-dot"></span><span>VOTRE ESPACE COMMERCIAL</span></div>
             <h1>Tableau de bord</h1>
-            <p>Vue générale de votre commerce</p>
+            <p id="samaWelcome">Bienvenue dans votre espace de gestion.</p>
+            <small id="samaDashboardDate" class="sama-dashboard-date"></small>
           </div>
-          <button id="refresh" type="button">Actualiser</button>
+          <button id="refresh" type="button"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 14-2M19 16a8 8 0 0 1-14 2"/></svg><span>Actualiser</span></button>
         </div>
 
 <section id="trialReminder" class="trial-reminder" hidden aria-label="Essai gratuit Starter">
@@ -430,24 +430,29 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
         </section>
 
         <div class="dashboard-grid">
-          <article class="metric-card">
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 10 10l4 4 7-9M15 5h6v6"/></svg></div>
             <span>Chiffre d'affaires</span>
             <strong id="revenue">0 FCFA</strong>
           </article>
-          <article class="metric-card">
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M15 15h3"/></svg></div>
             <span>Dépenses</span>
             <strong id="expenses">0 FCFA</strong>
           </article>
-          <article class="metric-card">
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18M5 15l5-5 4 3 6-8"/></svg></div>
             <span>Bénéfice net</span>
             <strong id="profit">0 FCFA</strong>
           </article>
-          <article class="metric-card">
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg></div>
             <span>Produits en stock</span>
             <strong id="stockCount">0</strong>
           </article>
         </div>
 
+        <article class="panel sama-trend-panel">
+          <div class="sama-trend-heading"><div><h2>Évolution des ventes</h2><p class="muted">7 derniers jours · ventes brutes enregistrées</p></div><div class="sama-trend-total"><small>Total des ventes</small><strong id="samaTrendTotal">0 FCFA</strong></div></div>
+          <div id="samaTrendChart" class="sama-trend-chart" aria-label="Évolution des ventes sur sept jours"></div>
+          <p class="sama-trend-note muted">Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.</p>
+        </article>
         <div class="dashboard-panels">
           <article class="panel">
             <h2>Alertes de stock</h2>
