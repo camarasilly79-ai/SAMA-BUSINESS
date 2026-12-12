@@ -3238,7 +3238,7 @@ function refreshReportArchiveAccess(){
   const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
   const manager=["owner","manager"].includes(role);
   const advanced=manager&&["business","premium"].includes(getEffectiveSubscriptionPlan());
-  const permissions={daily:!!role,weekly:manager,periodic:advanced,inventory:canViewBusinessAnalytics()};
+  const permissions={daily:canCurrentProfileViewReports(),weekly:manager,periodic:advanced,inventory:canViewBusinessAnalytics()};
   document.querySelectorAll("#view-reports [data-report-archive],#view-reports .reports-shortcuts [data-report-shortcut]").forEach(node=>{
     const key=node.dataset.reportArchive||node.dataset.reportShortcut;
     node.hidden=!permissions[key];
@@ -5428,6 +5428,98 @@ Object.assign(translations.en,{"Rapport provisoire hors connexion":"Provisional 
 Object.assign(translations.wo,{"Rapport provisoire hors connexion":"Rapoor bu njëkk te amul internet","Rapport provisoire — synchronisation en attente":"Rapoor bu njëkk — mi ngi xaar jokkoo","Les montants seront vérifiés par le serveur après synchronisation.":"Serveur bi dina seet xaalis yi ginnaaw jokkoo bi.","Bénéfices, export PDF et transmission disponibles après synchronisation.":"Njariñ, PDF ak yónnee dinañu am ginnaaw jokkoo bi.","Rapport provisoire : export disponible après synchronisation.":"Rapoor bu njëkk : PDF dina am ginnaaw jokkoo bi.","Rapport provisoire : transmission disponible après synchronisation.":"Rapoor bu njëkk : yónnee dina am ginnaaw jokkoo bi."});
 Object.assign(translations.en,{"Conflit de prix : vérification manuelle nécessaire.":"Price conflict: manual review required.","Conflit de stock : actualisez le produit avant modification.":"Stock conflict: refresh the product before editing.","Stock ou prix modifié : actualisez la vente.":"Stock or price changed: refresh the sale.","Vente en conflit : vérification manuelle nécessaire.":"Sale conflict: manual review required.","Actualisez les produits avec Internet avant de modifier ce produit.":"Refresh products online before editing this product.","Hors connexion — travail local":"Offline — local work","Erreur de synchronisation":"Synchronization error","Synchronisation en cours":"Synchronizing","En ligne — synchronisation en attente":"Online — synchronization pending","En ligne":"Online","Non renseigné":"Not provided","Rapport journalier":"Daily report","Rapport hebdomadaire":"Weekly report","Rapport mensuel":"Monthly report","Rapport trimestriel":"Quarterly report","Rapport semestriel":"Half-year report","Rapport annuel":"Annual report","Rapport périodique":"Periodic report","Synthèse financière":"Financial summary","Chiffre d'affaires brut":"Gross revenue","Chiffre d'affaires net":"Net revenue","Retours et remboursements":"Returns and refunds","Nombre de retours":"Number of returns","Remboursements espèces":"Cash refunds","Nombre de ventes":"Number of sales","Coût des marchandises":"Cost of goods","Bénéfice brut":"Gross profit","Bénéfice net":"Net profit","Jours clôturés":"Closed days","Valeur du stock au coût":"Inventory value at cost","Contrôle de caisse":"Cash reconciliation","Fond de caisse initial":"Opening cash","Espèces attendues":"Expected cash","Espèces comptées":"Counted cash","Écart de caisse":"Cash discrepancy","Indicateur":"Metric","Valeur":"Value","Paiements reçus":"Payments received","Moyen de paiement":"Payment method","Dépenses par moyen de paiement":"Expenses by payment method","Produits les plus vendus":"Top-selling products","Clôtures de caisse":"Cash register closures","Alertes de stock":"Stock alerts","Stock restant":"Remaining stock","État":"Status","Rupture":"Out of stock","Stock bas":"Low stock","Aucune donnée disponible":"No data available","Généré le":"Generated on","Du":"From","au":"to","Écart":"Difference","Quantité":"Quantity","Montant":"Amount","Produit":"Product","Date":"Date","Ouverture":"Opening","Fermeture":"Closing","Dépenses":"Expenses","Chiffre d'affaires":"Revenue","Votre commerce":"Your business","Votre commerce, mieux organisé.":"Your business, better organized."});
 Object.assign(translations.wo,{"Conflit de prix : vérification manuelle nécessaire.":"Njëg bi soppi na : seetal ko.","Conflit de stock : actualisez le produit avant modification.":"Stock bi soppi na : yeesal produit bi bala ngay soppi.","Stock ou prix modifié : actualisez la vente.":"Stock walla njëg bi soppi na : yeesal jaay bi.","Vente en conflit : vérification manuelle nécessaire.":"Jaay bi am na jafe-jafe : seetal ko.","Actualisez les produits avec Internet avant de modifier ce produit.":"Yeesal produits yi ak internet bala ngay soppi bii.","Hors connexion — travail local":"Amul internet — liggéey ci aparey bi","Erreur de synchronisation":"Njuumte ci jokkoo bi","Synchronisation en cours":"Jokkoo bi mi ngi dox","En ligne — synchronisation en attente":"Am na internet — jokkoo bi mi ngi xaar","En ligne":"Am na internet","Non renseigné":"Ñu bindu ko","Rapport journalier":"Rapooru bés bi","Rapport hebdomadaire":"Rapooru ayu-bés bi","Rapport mensuel":"Rapooru weer wi","Rapport trimestriel":"Rapooru 3 weer","Rapport semestriel":"Rapooru 6 weer","Rapport annuel":"Rapooru at mi","Rapport périodique":"Rapooru diir bi","Synthèse financière":"Tënku xaalis bi","Chiffre d'affaires brut":"Limu jaay yi bala wàññi","Chiffre d'affaires net":"Limu jaay yi ginnaaw wàññi","Retours et remboursements":"Delloo ak delloo xaalis","Nombre de retours":"Limu delloo yi","Remboursements espèces":"Xaalis bu ñu delloo","Nombre de ventes":"Limu jaay yi","Coût des marchandises":"Njëgu mbir yi ñu jënd","Bénéfice brut":"Njariñ bala wàññi","Bénéfice net":"Njariñ bu des","Jours clôturés":"Fan yi ñu tëj","Valeur du stock au coût":"Njëgu stock bi ci jënd","Contrôle de caisse":"Saytug kes bi","Fond de caisse initial":"Xaalis bu njëkk ci kes bi","Espèces attendues":"Xaalis bi ñuy séentu","Espèces comptées":"Xaalis bi ñu waññ","Écart de caisse":"Wuute ci kes bi","Indicateur":"Màndarga","Valeur":"Limu","Paiements reçus":"Fay yi ñu jot","Moyen de paiement":"Yoonu fay","Dépenses par moyen de paiement":"Dépenses ci yoonu fay","Produits les plus vendus":"Mbir yi gën a jaay","Clôtures de caisse":"Tëj kes yi","Alertes de stock":"Yëgle stock","Stock restant":"Stock bi des","État":"Tolluwaay","Rupture":"Jeex na","Stock bas":"Stock bi néew na","Aucune donnée disponible":"Amul done","Généré le":"Ñu def ko","Du":"Dale ko","au":"ba","Écart":"Wuute","Quantité":"Limu","Montant":"Xaalis","Produit":"Mbir","Date":"Bés","Ouverture":"Ubbi","Fermeture":"Tëj","Dépenses":"Dépenses","Chiffre d'affaires":"Limu jaay","Votre commerce":"Sa jaay","Votre commerce, mieux organisé.":"Sa jaay, gën a tëral."});
+Object.assign(translations.en, {
+  "Date de clôture": "Closing date",
+  "État du rapport": "Report status",
+  "Tous les états": "All statuses",
+  "Provisoire": "Provisional",
+  "En attente": "Pending",
+  "En cours d’envoi": "Sending",
+  "Envoyé": "Sent",
+  "Échec": "Failed",
+  "Effacer les filtres": "Clear filters",
+  "Aucun rapport pour ces filtres.": "No reports match these filters.",
+  "Identité du commerce": "Business details",
+  "Ces informations identifient votre établissement dans SAMA BUSINESS et pourront être reprises sur les reçus.": "These details identify your business and may appear on receipts.",
+  "Activité": "Business activity",
+  "E-mail professionnel": "Business email",
+  "Message en bas des reçus": "Receipt footer",
+  "Les champs NINEA et RCCM sont facultatifs.": "NINEA and RCCM are optional.",
+  "Paramètres régionaux": "Regional settings",
+  "Sénégal · Franc CFA (XOF) · Fuseau horaire Africa/Dakar": "Senegal · CFA franc (XOF) · Africa/Dakar time zone",
+  "Période": "Period",
+  "Code PIN personnel (4 chiffres)": "Personal PIN (4 digits)",
+  "Chaque collaborateur utilise son propre code, y compris le caissier et le profil consultation.": "Each team member uses their own code, including cashiers and viewers.",
+  "Protégez le compte propriétaire et l'accès à votre espace. Ces réglages sont réservés au propriétaire.": "Protect the owner account and access to your workspace. Only the owner can change these settings.",
+  "Mot de passe du compte": "Account password",
+  "Modifiez le mot de passe utilisé avec votre adresse e-mail pour vous connecter à SAMA BUSINESS.": "Change the password you use with your email to sign in to SAMA BUSINESS.",
+  "Mot de passe actuel": "Current password",
+  "Confirmer le nouveau mot de passe": "Confirm new password",
+  "Modifier le mot de passe": "Change password",
+  "Code PIN propriétaire": "Owner PIN",
+  "Le PIN protège l'ouverture de votre espace propriétaire après la connexion au compte.": "The PIN protects the owner workspace after sign-in.",
+  "PIN actuel (4 chiffres)": "Current PIN (4 digits)",
+  "Modifier le PIN propriétaire": "Change owner PIN",
+  "Appareils connectés": "Connected devices",
+  "NOS FORMULES": "OUR PLANS",
+  "Tout ce qui est inclus dans Business": "Everything in Business",
+  "Synchronisation en attente du gestionnaire": "Waiting for a manager to sync",
+  "Ouvrez la caisse du jour avant de vendre.": "Open today’s register before selling.",
+  "Achats réglés en espèces": "Cash purchases",
+  "Rapport du jour": "Today’s report",
+  "Consulter les archives": "View archives",
+  "Historique des clôtures": "Closing history",
+  "Semaine complète": "Complete week",
+  "Rapport incomplet": "Incomplete report",
+  "Aucun rapport hebdomadaire archivé pour le moment.": "No weekly reports saved yet.",
+  "Synthèse du lundi au dimanche, après clôture de la caisse du dimanche.": "Monday to Sunday summary after Sunday’s closing."
+});
+Object.assign(translations.wo, {
+  "Date de clôture": "Bésu tëj",
+  "État du rapport": "Tolluwaayu rapoor bi",
+  "Tous les états": "Tolluwaay yépp",
+  "Provisoire": "Bu njëkk",
+  "En attente": "Mi ngi xaar",
+  "En cours d’envoi": "Ñu ngi koy yónnee",
+  "Envoyé": "Yónnee nañu ko",
+  "Échec": "Antuwul",
+  "Effacer les filtres": "Dindi tànneef yi",
+  "Aucun rapport pour ces filtres.": "Amul rapoor bu méngoo ak tànneef yii.",
+  "Identité du commerce": "Xibaaru jaay bi",
+  "Ces informations identifient votre établissement dans SAMA BUSINESS et pourront être reprises sur les reçus.": "Xibaar yii dañuy ràññale sa jaay ci SAMA BUSINESS te man nañu feeñ ci resi yi.",
+  "Activité": "Liggéey",
+  "E-mail professionnel": "Imeelu liggéey",
+  "Message en bas des reçus": "Bataaxal ci suufu resi yi",
+  "Les champs NINEA et RCCM sont facultatifs.": "Waruloo bind NINEA ak RCCM.",
+  "Paramètres régionaux": "Tànneefi réew mi",
+  "Sénégal · Franc CFA (XOF) · Fuseau horaire Africa/Dakar": "Senegaal · Faraŋ CFA (XOF) · Waxtu Africa/Dakar",
+  "Période": "Diir",
+  "Code PIN personnel (4 chiffres)": "Sa PIN (4 lim)",
+  "Chaque collaborateur utilise son propre code, y compris le caissier et le profil consultation.": "Ku nekk ci ekip bi dafay jëfandikoo koodam, ba ci kiy yor kes bi ak kiy seet rekk.",
+  "Protégez le compte propriétaire et l'accès à votre espace. Ces réglages sont réservés au propriétaire.": "Aaral koontu boroom bi ak dugg ci sa espace. Boroom bi rekk moo man a soppi tànneef yii.",
+  "Mot de passe du compte": "Baatu jàllu koont bi",
+  "Modifiez le mot de passe utilisé avec votre adresse e-mail pour vous connecter à SAMA BUSINESS.": "Soppil baatu jàll bi ngay jëfandikoo ak sa imeel ngir dugg ci SAMA BUSINESS.",
+  "Mot de passe actuel": "Baatu jàll bi ngay jëfandikoo",
+  "Confirmer le nouveau mot de passe": "Dëggal baatu jàll bu bees bi",
+  "Modifier le mot de passe": "Soppi baatu jàll bi",
+  "Code PIN propriétaire": "PIN bu boroom bi",
+  "Le PIN protège l'ouverture de votre espace propriétaire après la connexion au compte.": "PIN bi dafay aar dugg ci espace bu boroom bi ginnaaw dugg ci koont bi.",
+  "PIN actuel (4 chiffres)": "PIN bi ngay jëfandikoo (4 lim)",
+  "Modifier le PIN propriétaire": "Soppi PIN bu boroom bi",
+  "Appareils connectés": "Aparey yi jokkoo",
+  "NOS FORMULES": "SUNUY ABONMAA",
+  "Tout ce qui est inclus dans Business": "Lépp lu nekk ci Business",
+  "Synchronisation en attente du gestionnaire": "Jokkoo bi mi ngi xaar kiy saytu",
+  "Ouvrez la caisse du jour avant de vendre.": "Ubbil kesu bés bi bala ngay jaay.",
+  "Achats réglés en espèces": "Jënd yi ñu fey ci loxo",
+  "Rapport du jour": "Rapooru bés bi",
+  "Consulter les archives": "Xool rapoor yi ñu denc",
+  "Historique des clôtures": "Jaar-jaaru tëj yi",
+  "Semaine complète": "Ayu-bés bu mat",
+  "Rapport incomplet": "Rapoor bu matul",
+  "Aucun rapport hebdomadaire archivé pour le moment.": "Dencaguñu benn rapooru ayu-bés.",
+  "Synthèse du lundi au dimanche, après clôture de la caisse du dimanche.": "Tënk bi dale ko altine ba dibéer, ginnaaw tëju kes bi ci dibéer."
+});
 window.samaTranslateLabel=(label,code)=>translations[code||$("language")?.value||"fr"]?.[label]||label;
 Object.assign(translations.en,{"Activité de l’équipe":"Team activity","Suivi des opérations confirmées par le serveur.":"Track transactions confirmed by the server.","Aujourd’hui":"Today","7 derniers jours":"Last 7 days","30 derniers jours":"Last 30 days","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Unsynchronized offline transactions are excluded. Transactions without an assigned profile are grouped separately.","Chargement de l’activité…":"Loading activity…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Connect to the internet to view team activity.","Ventes confirmées":"Confirmed sales","Sans profil attribué / propriétaire":"Unassigned / owner","Ouvertures de caisse":"Cash register openings","Clôtures de caisse":"Cash register closures","Dernière activité":"Last activity","Activité de l’équipe indisponible.":"Team activity unavailable.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Team activity is restricted to Business or Premium owners."});
 Object.assign(translations.wo,{"Activité de l’équipe":"Liggéeyu ekip bi","Suivi des opérations confirmées par le serveur.":"Saytu liggéey yi serveur bi dëggal.","Aujourd’hui":"Tey","7 derniers jours":"7 fan yi weesu","30 derniers jours":"30 fan yi weesu","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Liggéey yi ñu jokkoowul bokkuñu ci. Yi amul profil ñu boole leen.","Chargement de l’activité…":"Mi ngi yeb liggéey yi…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Jokkoo ak internet ngir xool liggéeyu ekip bi.","Ventes confirmées":"Jaay yi ñu dëggal","Sans profil attribué / propriétaire":"Amul profil / boroom","Ouvertures de caisse":"Ubbi kes yi","Clôtures de caisse":"Tëj kes yi","Dernière activité":"Liggéey bu mujj","Activité de l’équipe indisponible.":"Liggéeyu ekip bi amul léegi.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Boroom Business walla Premium rekk moo man a xool liggéeyu ekip bi."});
