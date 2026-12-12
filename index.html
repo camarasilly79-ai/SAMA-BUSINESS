@@ -15,8 +15,8 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=20261212starter79" defer></script>
-<script src="app.js?v=20261212starter79" defer></script>
+   <script src="features.js?v=20261212business80" defer></script>
+<script src="app.js?v=20261212business80" defer></script>
 
 <script>
 (function () {
@@ -374,6 +374,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <ul class="subscription-feature-list">
                   <li>Tout ce qui est inclus dans Starter</li>
                   <li>Gestion des employés et des rôles</li>
+                  <li>Panier multiproduit et ticket de vente</li>
+                  <li>Approvisionnements et dettes fournisseurs</li>
+                  <li>Inventaires et suivi du stock</li>
                   <li>Rapports journaliers et hebdomadaires</li>
                   <li>Rapports mensuels et trimestriels</li>
                   <li>Accès aux espaces caissier et consultation</li>
@@ -526,7 +529,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </div>
         </div>
 
-        <section id="posHub" hidden><header class="reports-hero"><div><h1>Point de vente</h1><p>Rapide, simple et sécurisé</p></div></header><div class="reports-shortcuts"><button type="button" id="posNew">Nouvelle vente</button><button type="button" id="posHistory">Historique</button></div><div class="pos-layout"><section class="panel"><h2>Sélection des produits</h2><input id="posSearch" type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit"><div id="posProducts" class="pos-products"></div></section><section class="panel" id="posBasket"><h2>Panier</h2><div id="posLines"></div><div class="purchase-total"><span>Total à payer</span><strong id="posTotal">0 FCFA</strong></div><form id="posForm"><label for="posPayment">Mode de paiement</label><select id="posPayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autres moyens</option></select><div id="posCash"><label for="posReceived">Montant reçu du client</label><input id="posReceived" type="number" min="0" step="1" inputmode="numeric"><p>Monnaie à rendre : <strong id="posChange">0 FCFA</strong></p></div><button id="posSubmit" type="submit">Encaisser la vente</button><p id="posStatus" role="status"></p></form><button type="button" id="posLastTicket" class="button secondary" hidden>Imprimer le ticket</button></section></div></section>
+        <section id="posHub" hidden><header class="reports-hero"><div><h1>Point de vente</h1><p>Rapide, simple et sécurisé</p></div></header><div class="reports-shortcuts"><button type="button" id="posNew">Nouvelle vente</button><button type="button" id="posHistory">Historique</button></div><div class="pos-layout"><section class="panel"><h2>Sélection des produits</h2><input id="posSearch" type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit"><div id="posProducts" class="pos-products"></div></section><section class="panel" id="posBasket"><h2>Panier</h2><div id="posLines"></div><div class="purchase-total"><span>Total à payer</span><strong id="posTotal">0 FCFA</strong></div><form id="posForm"><label for="posPayment">Mode de paiement</label><select id="posPayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autres moyens</option></select><div id="posCash"><label for="posReceived">Montant reçu du client</label><input id="posReceived" placeholder="Montant exact si vide" type="number" min="0" step="1" inputmode="numeric"><p id="posShortfall" role="status" style="color:#a12c18" hidden>Le montant reçu est insuffisant ou invalide.</p><p><span>Monnaie à rendre</span> : <strong id="posChange">0 FCFA</strong></p></div><button id="posSubmit" type="submit">Encaisser la vente</button><p id="posStatus" role="status"></p></form><button type="button" id="posLastTicket" class="button secondary" hidden>Imprimer le ticket</button></section></div></section>
         <div class="panel" id="simpleSalePanel">
           <h2>Nouvelle vente</h2>
           <form id="saleForm">
