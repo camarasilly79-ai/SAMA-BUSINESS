@@ -20,7 +20,7 @@ function loadHelper(startMarker, endMarker, exportName, helperName) {
 }
 
 const statusHelpersStart = source.indexOf("function getHttpStatus(error)");
-const statusHelpersEnd = source.indexOf("async function syncPendingOperations()", statusHelpersStart);
+const statusHelpersEnd = source.indexOf("async function refreshConnectionStatus()", statusHelpersStart);
 assert.notEqual(statusHelpersStart, -1, "getHttpStatus must exist");
 assert.notEqual(statusHelpersEnd, -1, "syncPendingOperations must follow status helpers");
 const statusContext = {};
@@ -295,5 +295,9 @@ test("blocked and unassigned queue records do not stall later valid operations",
   assert.match(syncSource.slice(unassignedStart, unassignedEnd), /continue;/);
   assert.doesNotMatch(syncSource.slice(unassignedStart, unassignedEnd), /break;/);
   assert.match(syncSource.slice(blockedStart, blockedEnd), /continue;/);
-  assert.doesNotMatch(syncSource.slice(blockedStart, blockedEnd), /break;/);
+  assert.match(syncSource.slice(blockedStart, blockedEnd), /if\(operation\.entity==="cash"\) break;/);
 });
+
+const subscriptionAllowsNewWrites=loadHelper("function subscriptionAllowsNewWrites(","function requireCurrentSubscriptionWrite(","subscriptionAllowsNewWrites","subscriptionAllowsNewWrites");
+test("expired and unknown plans cannot create local writes",()=>{const now=Date.parse("2026-12-12T12:00:00Z");assert.equal(subscriptionAllowsNewWrites(null,now),false);assert.equal(subscriptionAllowsNewWrites({status:"trial",trial_ends_at:"2026-12-12T12:00:00Z"},now),false);assert.equal(subscriptionAllowsNewWrites({status:"trial",trial_ends_at:"2026-12-13T00:00:00Z"},now),true);assert.equal(subscriptionAllowsNewWrites({status:"active",current_period_end:"2026-12-11T00:00:00Z"},now),false);assert.equal(subscriptionAllowsNewWrites({status:"active",promo_plan:"business",promo_started_at:"2026-12-12T00:00:00Z",promo_ends_at:"2026-12-19T00:00:00Z"},now),true);});
+test("offline Sunday closure queues a weekly report",()=>{assert.match(source,/entity:"weekly_report",action:"generate_weekly_report"/);assert.match(source,/getUTCDay\(\)===0/);});
