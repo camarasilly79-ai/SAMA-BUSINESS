@@ -1727,6 +1727,7 @@ function setupSettingsNavigation() {
       if (name === "business") loadBusinessSettings();
       if (name === "team") loadStaffSettings();
       if (name === "security") loadSecuritySettings();
+      if (name === "reports") loadReportSettings();
       if (name === "weekly") window.SamaFeatures?.loadWeeklyRecipientsSettings?.();
     });
   });
@@ -2265,10 +2266,11 @@ function updateReportChannelFields() {
    CHARGEMENT SÉCURISÉ DES PARAMÈTRES DE RAPPORTS */
 
 async function loadReportSettings() {
-  setReportTabVisibility(false);
-  isBusinessOwner = false;
-
   const profile = window.SamaStaffSession?.getActiveProfile?.();
+  const business = currentBusinessId;
+  const stillOwner = () => currentBusinessId === business && window.SamaStaffSession?.getActiveProfile?.() === profile;
+  isBusinessOwner = profile?.role === "owner";
+  setReportTabVisibility(isBusinessOwner);
 
   if (!profile || profile.role !== "owner") {
     const settingsView = $("view-settings");
@@ -2287,8 +2289,8 @@ async function loadReportSettings() {
       "get_report_settings"
     );
 
-    isBusinessOwner = true;
-    setReportTabVisibility(true);
+    if (!stillOwner()) return;
+    setMessage("reportSettingsMessage","");
 
     if ($("reportChannel")) {
       $("reportChannel").value =
@@ -2318,9 +2320,7 @@ async function loadReportSettings() {
       error
     );
 
-    isBusinessOwner = false;
-    setReportTabVisibility(false);
-
+    if (!stillOwner()) return;
     setMessage(
       "reportSettingsMessage",
       error.message || "Impossible de charger les paramètres.",
@@ -4446,6 +4446,8 @@ function canCurrentProfileViewReports() {
 
 function updateProfileAccessUI() {
   const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  isBusinessOwner = role === "owner";
+  setReportTabVisibility(isBusinessOwner);
   const subscriptionTab = $("subscriptionTab");
   if (subscriptionTab) {
     const owner = role === "owner";
@@ -4567,7 +4569,7 @@ function setupNavigation() {
       }
 
        if (viewName === "settings") {
-  if (!isBusinessOwner) {
+  if (window.SamaStaffSession?.getActiveProfile?.()?.role !== "owner") {
     alert("Seul le propriétaire peut accéder à ces paramètres.");
     setReportTabVisibility(false);
     return;
@@ -6989,7 +6991,8 @@ window.SamaStaff = (() => {
         body: {
           action,
           business_id: currentBusinessId,
-          ...payload
+          ...payload,
+          owner_session: window.SamaStaffSession?.getActiveProfile?.()?.role === "owner" ? window.SamaStaffSession.getSessionToken() : null
         }
       }
     );
