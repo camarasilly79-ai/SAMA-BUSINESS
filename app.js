@@ -582,7 +582,8 @@ async function refreshConnectionStatus() {
 }
 window.addEventListener("offline",()=>refreshConnectionStatus());
 window.addEventListener("online",()=>refreshConnectionStatus());
-setInterval(()=>{refreshConnectionStatus(); if(navigator.onLine && currentBusinessId && window.SamaStaffSession?.getActiveProfile?.()) syncPendingOperations();},15000);
+let managerReconnectRunning=false;
+setInterval(async()=>{refreshConnectionStatus(); if(!navigator.onLine || !currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.() || managerReconnectRunning) return; managerReconnectRunning=true; try { await window.SamaStaffSession.reconnectOfflineManager(); await syncPendingOperations(); } catch(error){console.warn("Reconnexion différée",error);} finally{managerReconnectRunning=false;}},15000);
 async function syncPendingOperations() {
   if (!navigator.onLine || !db || !currentBusinessId || !window.SamaGateway || !window.SamaStaffSession?.getSessionToken?.() || window.__samaSyncRunning) return;
 
@@ -6427,8 +6428,8 @@ async function authenticate(payload) {
   async function loginManagerWithoutPin(staffId) {
     const profile=await authenticate({ action: "login_manager_without_pin", staff_id: staffId });
     if(profile?.role==="manager" && profile.id===staffId && currentUser?.id && db) {
-      const expires=Math.min(Date.parse(sessionExpiresAt)||0,subscriptionOfflineEnd());
-      if(expires>Date.now()) await put("app_context",{id:offlineManagerKey(staffId),profile,user_id:currentUser.id,business_id:getBusinessId(),device_id:getDeviceId(),expires,issued:Date.now()});
+      const expires=Math.min(Date.now()+7*24*60*60*1000,subscriptionOfflineEnd());
+      if(expires>Date.now()) { await put("app_context",{id:offlineManagerKey(staffId),profile,user_id:currentUser.id,business_id:getBusinessId(),device_id:getDeviceId(),expires,issued:Date.now()}); localAuthorizationExpires=expires; }
     }
     return profile;
   }
@@ -6447,7 +6448,8 @@ async function authenticate(payload) {
     return activeProfile;
   }
   async function reconnectOfflineManager() {
-    if(!localAuthorizationExpires || activeProfile?.role!=="manager" || !navigator.onLine) return;
+    if(activeProfile?.role!=="manager" || !navigator.onLine || !isStarterSubscription()) return;
+    if(sessionToken && Date.parse(sessionExpiresAt)>Date.now()+60000) return;
     const id=activeProfile.id;
     await loginManagerWithoutPin(id);
   }
@@ -6491,7 +6493,8 @@ async function authenticate(payload) {
     if (!sessionToken || !sessionExpiresAt) return null;
 
     if (Date.now() >= new Date(sessionExpiresAt).getTime()) {
-      logoutProfile();
+      sessionToken=null; sessionExpiresAt=null;
+      if(!localAuthorizationExpires || Date.now()>=localAuthorizationExpires) logoutProfile();
       return null;
     }
 
