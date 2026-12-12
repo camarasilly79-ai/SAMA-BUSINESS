@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261211brand1">
+  <link rel="stylesheet" href="styles.css?v=20261212tariffs1">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212cashdates1" defer></script>
-<script src="app.js?v=20261212manager1" defer></script>
+<script src="app.js?v=20261212tariffs1" defer></script>
 
 <script>
 (function () {
@@ -308,6 +308,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <option value="yearly">12 mois — économisez 10 %</option>
               </select>
               <p id="subscriptionBillingHelp">Les remises sont appliquées automatiquement au montant total.</p>
+              <p class="subscription-rate-info">Les tarifs ci-dessous sont consultables même lorsque le changement de durée est temporairement indisponible.</p>
             </div>
 
             <div class="subscription-plan-grid">
@@ -319,6 +320,12 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 </div>
                 <div class="subscription-price"><strong>3 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
+                <section class="subscription-rate-sheet" aria-label="Grille tarifaire">
+                  <h4>Tarifs et économies</h4>
+                  <div class="subscription-rate-row"><div><span>1 mois</span><small>Sans remise</small></div><strong>3 000 <small>FCFA</small></strong></div>
+                  <div class="subscription-rate-row"><div><span>3 mois</span><small>−5 % · 450 FCFA <span>économisés</span></small></div><strong>8 550 <small>FCFA</small></strong></div>
+                  <div class="subscription-rate-row"><div><span>12 mois</span><small>−10 % · 3 600 FCFA <span>économisés</span></small></div><strong>32 400 <small>FCFA</small></strong></div>
+                </section>
                 <ul class="subscription-feature-list">
                   <li>Gestion des produits et du stock</li>
                   <li>Enregistrement des ventes</li>
@@ -339,6 +346,12 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 </div>
                 <div class="subscription-price"><strong>5 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
+                <section class="subscription-rate-sheet" aria-label="Grille tarifaire">
+                  <h4>Tarifs et économies</h4>
+                  <div class="subscription-rate-row"><div><span>1 mois</span><small>Sans remise</small></div><strong>5 000 <small>FCFA</small></strong></div>
+                  <div class="subscription-rate-row"><div><span>3 mois</span><small>−5 % · 750 FCFA <span>économisés</span></small></div><strong>14 250 <small>FCFA</small></strong></div>
+                  <div class="subscription-rate-row"><div><span>12 mois</span><small>−10 % · 6 000 FCFA <span>économisés</span></small></div><strong>54 000 <small>FCFA</small></strong></div>
+                </section>
                 <ul class="subscription-feature-list">
                   <li>Tout ce qui est inclus dans Starter</li>
                   <li>Gestion des employés et des rôles</li>
@@ -360,6 +373,12 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 </div>
                 <div class="subscription-price"><strong>10 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
+                <section class="subscription-rate-sheet" aria-label="Grille tarifaire">
+                  <h4>Tarifs et économies</h4>
+                  <div class="subscription-rate-row"><div><span>1 mois</span><small>Sans remise</small></div><strong>10 000 <small>FCFA</small></strong></div>
+                  <div class="subscription-rate-row"><div><span>3 mois</span><small>−5 % · 1 500 FCFA <span>économisés</span></small></div><strong>28 500 <small>FCFA</small></strong></div>
+                  <div class="subscription-rate-row"><div><span>12 mois</span><small>−10 % · 12 000 FCFA <span>économisés</span></small></div><strong>108 000 <small>FCFA</small></strong></div>
+                </section>
                 <ul class="subscription-feature-list">
                   <li>Tout ce qui est inclus dans Business</li>
                   <li>Rapports trimestriels, semestriels et annuels <em>(activation en cours)</em></li>
