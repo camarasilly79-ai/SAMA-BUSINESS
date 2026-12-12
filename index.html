@@ -13,6 +13,7 @@
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="stylesheet" href="styles.css?v=20261212pos73">
 
+  <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212stable74" defer></script>
 <script src="app.js?v=20261212stable74" defer></script>
@@ -92,6 +93,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           Vous n'avez pas de compte ?
           <button id="authSwitch" type="button" class="text-button">Créer un compte</button>
         </p>
+        <sama-install hidden></sama-install>
       </section>
 
       <section id="signupSection" class="hidden">
@@ -415,6 +417,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </div>
           <button id="refresh" type="button"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 14-2M19 16a8 8 0 0 1-14 2"/></svg><span>Actualiser</span></button>
         </div>
+        <sama-install hidden></sama-install>
 
 <section id="trialReminder" class="trial-reminder" hidden aria-label="Essai gratuit Starter">
           <div class="trial-reminder-main">
