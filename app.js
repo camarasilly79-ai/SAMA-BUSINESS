@@ -7159,38 +7159,68 @@ window.SamaGateway = (function () {
     const config = getConfig();
     const token = getSessionToken();
 
-    const response = await fetch(
-      config.url + "/functions/v1/sama-data-gateway",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": config.key,
-          "Authorization": "Bearer " + token
-        },
-        body: JSON.stringify({
-          action: action,
-          ...filters
-        })
+    const paged = ["get_sales","get_expenses","get_sale_returns"].includes(action);
+    const business = currentBusinessId;
+    const rows = [], ids = new Set();
+    let total;
+    do {
+      if (business !== currentBusinessId || token !== getSessionToken()) {
+        throw new Error("Session modifiée. Actualisez les données.");
       }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      const error = new Error(
-        result.error || "Erreur de communication avec le serveur."
+      const response = await fetch(
+        config.url + "/functions/v1/sama-data-gateway",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": config.key,
+            "Authorization": "Bearer " + token
+          },
+          body: JSON.stringify({
+            ...filters,
+            action,
+            ...(paged ? {page_offset:rows.length} : {})
+          })
+        }
       );
-      error.status = response.status;
-      error.retryable =
-        response.status === 408 ||
-        response.status === 425 ||
-        response.status === 429 ||
-        response.status >= 500;
-      throw error;
-    }
 
-    return result.data;
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        const error = new Error(
+          result.error || "Erreur de communication avec le serveur."
+        );
+        error.status = response.status;
+        error.retryable =
+          response.status === 408 ||
+          response.status === 425 ||
+          response.status === 429 ||
+          response.status >= 500;
+        throw error;
+      }
+
+      if (!paged) return result.data;
+      if (business !== currentBusinessId || token !== getSessionToken()) {
+        throw new Error("Session modifiée. Actualisez les données.");
+      }
+      const page = result.page;
+      if (!Array.isArray(result.data) || page?.offset !== rows.length ||
+          !Number.isSafeInteger(page.total) || page.total < 0 ||
+          (total !== undefined && total !== page.total) ||
+          (!result.data.length && rows.length < page.total) ||
+          rows.length + result.data.length > page.total) {
+        throw new Error("Lecture incomplète ou modifiée. Actualisez les données.");
+      }
+      total = page.total;
+      for (const row of result.data) {
+        if (!row || row.business_id !== business || (row.id && ids.has(row.id))) {
+          throw new Error("Données incohérentes. Actualisez avant de continuer.");
+        }
+        if (row.id) ids.add(row.id);
+        rows.push(row);
+      }
+    } while (rows.length < total);
+    return rows;
   }
 
   return {
