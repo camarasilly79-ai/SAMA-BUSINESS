@@ -3582,8 +3582,10 @@ async function addSale(event) {
 
     if (navigator.onLine) {
       await syncPendingOperations();
-      await syncProductsFromCloud();
-      await syncSalesFromCloud();
+      try {
+        await syncProductsFromCloud();
+        await syncSalesFromCloud();
+      } catch (error) { console.warn("Actualisation différée :", error); }
       const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
       setMessage(
         "saleMessage",
@@ -3674,7 +3676,8 @@ async function addExpense(event) {
 
     if (navigator.onLine) {
       await syncPendingOperations();
-      await syncExpensesFromCloud();
+      try { await syncExpensesFromCloud(); }
+      catch (error) { console.warn("Actualisation différée :", error); }
       const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
       setMessage(
         "expenseMessage",
