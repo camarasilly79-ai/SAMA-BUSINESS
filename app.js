@@ -3229,6 +3229,7 @@ async function render() {
   const acceptedSales = sales.filter((sale) => sale.sync_status !== "rejected");
   const acceptedExpenses = expenses.filter((expense) => expense.sync_status !== "rejected");
 
+  window.SamaPilot?.inventory(business,profile,products,acceptedSales);
   const todaySales = dayRecords(acceptedSales);
   const todayExpenses = dayRecords(acceptedExpenses);
 
@@ -5936,6 +5937,7 @@ async function refreshCashInterface() {
     const register = await features.refreshRegister();
     if(profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
 
+    window.SamaPilot?.cash(business,profile,register?.status || "none");
     if (!register) {
       if (status) {
         status.textContent =
@@ -5992,6 +5994,7 @@ async function refreshCashInterface() {
 
   } catch (error) {
     if(profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
+    window.SamaPilot?.cash(business,profile,"unknown");
     if(expected)expected.textContent="—";
     if(difference)difference.textContent="—";
     if(openForm)openForm.hidden=true;
