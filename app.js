@@ -1119,6 +1119,7 @@ async function finishOnboarding(businessName, fullName) {
 
   currentBusinessId = businessId;
   currentBusinessName = businessName;
+  window.samaNewOwnerBusiness = businessId;
 
   localStorage.removeItem("sama_pending_business");
   localStorage.removeItem("sama_pending_name");
@@ -5793,6 +5794,18 @@ Object.assign(translations.en,{"Dettes fournisseurs":"Supplier debts","Reste à 
 Object.assign(translations.wo,{"Dettes fournisseurs":"Bor yu jëndkat yi","Reste à payer":"Li des a fey","Montant initial":"Xaalis bu njëkk","Déjà payé":"Li ñu fey","Montant du règlement (FCFA)":"Xaalisu fey (FCFA)","Enregistrer le règlement":"Denc fey bi","Dette soldée":"Bor bi jeex na","Aucune dette fournisseur enregistrée.":"Amul bor bu ñu denc.","Règlement enregistré avec succès.":"Denc nañu fey bi.","Réapprovisionnement":"Yeesal stock","Réapprovisionner":"Yeesal stock","Bon d’approvisionnement":"Kayitu jënd","Fournisseur":"Ki lay jaay","Référence de facture (facultatif)":"Nimero faktir (soo bëggee)","Ajouter une marchandise":"Yokk mbir","Prix d’achat unitaire":"Njëgu jënd benn","Achat à crédit fournisseur":"Jënd ci bor","Valider l’approvisionnement":"Dëggal jënd bi","Historique des approvisionnements":"Jaar-jaaru jënd","Catalogue des produits":"Limub mbir yi","Produits & stocks":"Mbir yi ak stock","Approvisionnement enregistré avec succès.":"Denc nañu jënd bi.","Aucun approvisionnement enregistré.":"Dencuñu jënd.","À crédit":"Ci bor","Vérifiez les produits, quantités et prix.":"Seetal mbir yi, lim yi ak njëg yi."});
 Object.assign(translations.en,{"Point de vente":"Point of sale","Rapide, simple et sécurisé":"Fast, simple and secure","Sélection des produits":"Select products","Panier":"Cart","Panier vide.":"Cart is empty.","Total à payer":"Total due","Montant reçu du client":"Amount received","Monnaie à rendre":"Change due","Encaisser la vente":"Checkout","Imprimer le ticket":"Print receipt","Ticket de vente":"Sales receipt","Montant ou paiement invalide.":"Invalid amount or payment.","Stock insuffisant ou quantité invalide.":"Insufficient stock or invalid quantity."});
 Object.assign(translations.wo,{"Point de vente":"Bérébu jaay","Rapide, simple et sécurisé":"Gaaw, yomb te wóor","Sélection des produits":"Tànn mbir yi","Panier":"Panier","Panier vide.":"Panier bi du dara.","Total à payer":"Limu fey","Montant reçu du client":"Xaalis bi ñu jot","Monnaie à rendre":"Weccit","Encaisser la vente":"Feyal jaay bi","Imprimer le ticket":"Móol tiké bi","Ticket de vente":"Tiké jaay","Montant ou paiement invalide.":"Xaalis walla fey bi baaxul.","Stock insuffisant ou quantité invalide.":"Stock bi doyul walla lim bi baaxul."});
+Object.assign(translations.en,{
+  "Première connexion ? Choisis un PIN à 4 chiffres. Sinon, saisis ton PIN habituel.":"First sign-in? Choose a four-digit PIN. Otherwise, enter your usual PIN.",
+  "Aucun PIN propriétaire n'existe encore. Confirme le PIN choisi pour le créer.":"Enter your new owner PIN again to confirm.",
+  "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret.":"Choose a four-digit PIN and confirm it. Keep it private.",
+  "Confirmer le nouveau PIN":"Confirm your new PIN"
+});
+Object.assign(translations.wo,{
+  "Première connexion ? Choisis un PIN à 4 chiffres. Sinon, saisis ton PIN habituel.":"Sa dugg bu jëkk la ? Tànnal PIN bu am 4 sifar. Su dul loolu, dugalal sa PIN.",
+  "Aucun PIN propriétaire n'existe encore. Confirme le PIN choisi pour le créer.":"Dugalaatal sa PIN bu bees bi ngir dëggal ko.",
+  "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret.":"Tànnal PIN bu am 4 sifar te dëggal ko. Bul ko wax kenn.",
+  "Confirmer le nouveau PIN":"Dëggal PIN bu bees bi"
+});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
@@ -6529,6 +6542,14 @@ async function openSelectedProfile(profile) {
   $("profileSelectionSection")?.classList.add("hidden");
   $("profilePinSection")?.classList.remove("hidden");
 
+  const firstPin = profile.role==="owner" && !!currentBusinessId &&
+    window.samaNewOwnerBusiness===currentBusinessId && currentUser?.id===profile.id;
+  window.samaOwnerPinSetupPending=firstPin;
+  const confirmPin=$("profilePinConfirm");
+  confirmPin.value="";
+  confirmPin.required=firstPin;
+  confirmPin.classList.toggle("hidden",!firstPin);
+  $("profilePinConfirmLabel").classList.toggle("hidden",!firstPin);
   const title = $("profilePinTitle");
   const description = $("profilePinDescription");
   const pinInput = $("profilePinInput");
@@ -6540,7 +6561,9 @@ async function openSelectedProfile(profile) {
   }
 
   if (description) {
-    description.textContent = "Entre ton code PIN personnel pour continuer.";
+    description.textContent = firstPin ? "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret." : profile.role==="owner"
+      ? "Première connexion ? Choisis un PIN à 4 chiffres. Sinon, saisis ton PIN habituel."
+      : "Entrez votre code PIN pour accéder à votre espace.";
   }
 
   if (pinInput) {
@@ -6551,6 +6574,7 @@ async function openSelectedProfile(profile) {
   $("profilePinMessage")?.replaceChildren();
 
   $("profilePinInput")?.classList.remove("hidden");
+  pinInput?.focus();
 }
 
 
@@ -6604,8 +6628,14 @@ async function authenticateSelectedProfile(event) {
             throw new Error("Les deux codes PIN ne correspondent pas.");
           }
 
+          window.samaNewOwnerBusiness=null;
           await staff.setOwnerPin(pin);
           window.samaOwnerPinSetupPending = false;
+          $("profilePinConfirm").value="";
+          $("profilePinConfirm").required=false;
+          $("profilePinConfirm").classList.add("hidden");
+          $("profilePinConfirmLabel").classList.add("hidden");
+          await session.loginOwner(pin);
 
         } else {
           try {
@@ -6622,6 +6652,8 @@ async function authenticateSelectedProfile(event) {
 
             $("profilePinConfirm")?.classList.remove("hidden");
             $("profilePinConfirmLabel")?.classList.remove("hidden");
+            $("profilePinConfirm").required=true;
+            $("profilePinConfirm")?.focus();
 
             setMessage(
               "profilePinMessage",
@@ -6654,7 +6686,8 @@ async function authenticateSelectedProfile(event) {
     }
 
     window.samaOwnerPinSetupPending = false;
-
+    $("profilePinInput").value="";
+    $("profilePinConfirm").value="";
     await startApplication();
 
   } catch (error) {
