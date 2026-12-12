@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-v64";
+const CACHE = "sama-business-shell-v65";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -6,9 +6,9 @@ const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.1
 const CORE_FILES = [
   "./",
   "./index.html",
-  "./styles.css?v=20261212design62",
+  "./styles.css?v=20261212team65",
   "./features.js?v=20261212sync64",
-  "./app.js?v=20261212sync64",
+  "./app.js?v=20261212team65",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/sama-business-logo.svg",
