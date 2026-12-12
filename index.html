@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212supplier72">
+  <link rel="stylesheet" href="styles.css?v=20261212pos73">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212purchase71" defer></script>
-<script src="app.js?v=20261212supplier72" defer></script>
+<script src="app.js?v=20261212pos73" defer></script>
 
 <script>
 (function () {
@@ -504,7 +504,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </div>
         </div>
 
-        <div class="panel">
+        <section id="posHub" hidden><header class="reports-hero"><div><h1>Point de vente</h1><p>Rapide, simple et sécurisé</p></div></header><div class="reports-shortcuts"><button type="button" id="posNew">Nouvelle vente</button><button type="button" id="posHistory">Historique</button></div><div class="pos-layout"><section class="panel"><h2>Sélection des produits</h2><input id="posSearch" type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit"><div id="posProducts" class="pos-products"></div></section><section class="panel" id="posBasket"><h2>Panier</h2><div id="posLines"></div><div class="purchase-total"><span>Total à payer</span><strong id="posTotal">0 FCFA</strong></div><form id="posForm"><label for="posPayment">Mode de paiement</label><select id="posPayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autres moyens</option></select><div id="posCash"><label for="posReceived">Montant reçu du client</label><input id="posReceived" type="number" min="0" step="1" inputmode="numeric"><p>Monnaie à rendre : <strong id="posChange">0 FCFA</strong></p></div><button id="posSubmit" type="submit">Encaisser la vente</button><p id="posStatus" role="status"></p></form><button type="button" id="posLastTicket" class="button secondary" hidden>Imprimer le ticket</button></section></div></section>
+        <div class="panel" id="simpleSalePanel">
           <h2>Nouvelle vente</h2>
           <form id="saleForm">
             <label for="saleProductSearch">Rechercher un produit</label>
@@ -529,7 +530,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </form>
         </div>
 
-        <div class="panel">
+        <div class="panel" id="posHistoryPanel">
           <h2>Historique des ventes</h2>
           <div id="salesList"></div>
         </div>
