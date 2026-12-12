@@ -2918,6 +2918,22 @@ async function renderSaleProductResults(query = "", products = null) {
    TABLEAU DE BORD
    ============================================================ */
 
+function renderSamaDashboardVisuals(sales) {
+  const now=new Date(), lang=$("language")?.value||"fr";
+  const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Dakar",hour:"2-digit",hourCycle:"h23"}).format(now));
+  const greeting=hour<12?"Bonjour, bienvenue dans votre espace.":hour<18?"Bon après-midi, bienvenue dans votre espace.":"Bonsoir, bienvenue dans votre espace.";
+  const welcome=$("samaWelcome");if(welcome && welcome.dataset.source!==greeting){welcome.dataset.source=greeting;welcome.textContent=greeting;}
+  const date=$("samaDashboardDate");if(date)date.textContent=new Intl.DateTimeFormat(lang==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(now);
+  const chart=$("samaTrendChart"),total=$("samaTrendTotal");if(!chart||!total)return;
+  const today=getDakarDateKey(now);
+  const days=Array.from({length:7},(_,i)=>{const d=new Date(today+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-6+i);return {key:getDakarDateKey(d),label:new Intl.DateTimeFormat(lang==="en"?"en-GB":"fr-FR",{weekday:"short",timeZone:"Africa/Dakar"}).format(d),amount:0};});
+  const map=new Map(days.map(d=>[d.key,d]));
+  for(const sale of sales){const date=new Date(sale.date);const value=Number(sale.total);if(!Number.isFinite(date.getTime())||!Number.isFinite(value)||value<0)continue;const day=map.get(getDakarDateKey(date));if(day)day.amount+=value;}
+  const peak=Math.max(1,...days.map(d=>d.amount));total.textContent=formatMoney(days.reduce((sum,d)=>sum+d.amount,0));
+  chart.replaceChildren();
+  for(const day of days){const item=document.createElement("div");item.className="sama-trend-day";const value=document.createElement("span");value.className="sama-trend-value";value.textContent=new Intl.NumberFormat(lang==="en"?"en-GB":"fr-FR",{notation:"compact",maximumFractionDigits:1}).format(day.amount);const track=document.createElement("div");track.className="sama-trend-track";const bar=document.createElement("div");bar.className="sama-trend-bar";bar.style.height=(day.amount/peak*100)+"%";track.append(bar);const label=document.createElement("small");label.textContent=day.label;item.title=day.key+" : "+formatMoney(day.amount);item.append(value,track,label);chart.append(item);}
+}
+
 async function render() {
   if (!db) return;
 
@@ -2995,6 +3011,7 @@ async function render() {
     $("stockCount").textContent = stockCount;
   }
 
+  renderSamaDashboardVisuals(acceptedSales);
   renderProducts(products);
   renderSales(acceptedSales);
   renderExpenses(acceptedExpenses);
@@ -5037,6 +5054,8 @@ Object.assign(translations.en, {"Tarifs et économies":"Prices and savings","1 m
 Object.assign(translations.wo, {"Tarifs et économies":"Njëg yi ak wàññi yi","1 mois":"1 weer","3 mois":"3 weer","12 mois":"12 weer","Sans remise":"Amul wàññi","économisés":"ñu wàññi","Grille tarifaire":"Limug njëg yi","Les tarifs ci-dessous sont consultables même lorsque le changement de durée est temporairement indisponible.":"Mën nga xool njëg yii doonte mënuloo soppi diiru abonmaa bi léegi."});
 Object.assign(translations.en, {"ESSAI GRATUIT STARTER":"STARTER FREE TRIAL","Temps restant":"Time remaining","Fin de l’essai (heure de Dakar)":"Trial ends (Dakar time)","Choisir mon abonnement":"Choose my subscription","Essai terminé":"Trial ended","Choisissez un abonnement pour reprendre les nouvelles opérations.":"Choose a subscription to resume new transactions.","Dernier rappel : votre essai se termine dans moins de 24 heures.":"Final reminder: your trial ends in less than 24 hours.","Votre essai se termine dans les 3 prochains jours.":"Your trial ends within the next 3 days.","Profitez de votre essai gratuit Starter.":"Enjoy your free Starter trial.","Progression de l’essai":"Trial progress"});
 Object.assign(translations.wo, {"ESSAI GRATUIT STARTER":"STARTER LU AMUL FAY","Temps restant":"Diir bi des","Fin de l’essai (heure de Dakar)":"Jeexitalu nattu bi (waxtu Ndakaaru)","Choisir mon abonnement":"Tànnal sama abonmaa","Essai terminé":"Nattu bi jeex na","Choisissez un abonnement pour reprendre les nouvelles opérations.":"Tànnal abonmaa ngir tambaliwaat say liggéey.","Dernier rappel : votre essai se termine dans moins de 24 heures.":"Fàttaliku bu mujj : nattu bi dina jeex ci lu matul 24 waxtu.","Votre essai se termine dans les 3 prochains jours.":"Sa nattu bi dina jeex ci 3 fan yii di ñëw.","Profitez de votre essai gratuit Starter.":"Jëfandikool Starter bi amul fay.","Progression de l’essai":"Doxalinu nattu bi"});
+Object.assign(translations.en,{"VOTRE ESPACE COMMERCIAL":"YOUR BUSINESS SPACE","Bienvenue dans votre espace de gestion.":"Welcome to your business workspace.","Bonjour, bienvenue dans votre espace.":"Good morning, welcome to your workspace.","Bon après-midi, bienvenue dans votre espace.":"Good afternoon, welcome to your workspace.","Bonsoir, bienvenue dans votre espace.":"Good evening, welcome to your workspace.","Évolution des ventes":"Sales trend","7 derniers jours · ventes brutes enregistrées":"Last 7 days · recorded gross sales","Total des ventes":"Total sales","Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.":"Pending offline sales are included. Returns are excluded from this chart.","Évolution des ventes sur sept jours":"Sales trend over seven days"});
+Object.assign(translations.wo,{"VOTRE ESPACE COMMERCIAL":"SA BÉRÉBU JAAY","Bienvenue dans votre espace de gestion.":"Dalal ak jàmm ci sa bérébu saytu.","Bonjour, bienvenue dans votre espace.":"Nanga def, dalal ak jàmm.","Bon après-midi, bienvenue dans votre espace.":"Naka bëccëg bi, dalal ak jàmm.","Bonsoir, bienvenue dans votre espace.":"Naka ngoon si, dalal ak jàmm.","Évolution des ventes":"Doxalinu jaay yi","7 derniers jours · ventes brutes enregistrées":"7 fan yi weesu · jaay yi ñu denc","Total des ventes":"Mboolem jaay yi","Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.":"Jaay yi amul internet te ñuy xaar bokk nañu ci. Delloo yi bokkuñu ci nataal bii.","Évolution des ventes sur sept jours":"Doxalinu jaay yi ci 7 fan"});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
