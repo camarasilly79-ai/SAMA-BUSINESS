@@ -15,8 +15,8 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=release84" defer></script>
-<script src="app.js?v=release84" defer></script>
+   <script src="features.js?v=release85" defer></script>
+<script src="app.js?v=release85" defer></script>
 
 <script>
 (function () {
@@ -711,6 +711,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
         </div></section>
         <section class="reports-surface reports-archives"><div class="reports-section-heading"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></svg></span><h2>Archives des rapports</h2></div>
           <details class="reports-archive" data-report-archive="daily"><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><span class="reports-archive-copy"><strong>Rapports journaliers</strong><small>Historique des clôtures</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div class="sb-report-filters">
+            <label><span>Rechercher par date</span><input type="search" id="reportSearch" placeholder="Ex. 12/2026"></label>
             <label><span>Date de clôture</span><input type="date" id="reportDateFilter"></label>
             <label><span>État du rapport</span><select id="reportStatusFilter">
               <option value="">Tous les états</option><option value="local">Provisoire</option>
