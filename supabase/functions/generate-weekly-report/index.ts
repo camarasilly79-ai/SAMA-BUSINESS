@@ -205,8 +205,8 @@ Deno.serve(async (req: Request) => {
       <h3>Alertes de stock</h3><table width="100%">${stockRows||"<tr><td>Aucune alerte de stock</td></tr>"}</table>
       <h3>Clôtures et écarts de caisse</h3><p>${cashAnomalies.length} jour(s) avec écart de caisse. Écart cumulé : <b>${fmt(totals.cash_difference)}</b></p>
       <p>Rapport archivé automatiquement par SAMA BUSINESS.</p></main></div>`;
-    const response = await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+resend,"Content-Type":"application/json"},body:JSON.stringify({
-      from:"SAMA BUSINESS <onboarding@resend.dev>",to:recipientList,subject:`Rapport hebdomadaire SAMA BUSINESS - ${weekStart} au ${weekEnd}`,html
+    const response = await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"weekly-"+saved.id},body:JSON.stringify({
+      from:Deno.env.get("SAMA_REPORT_FROM") || "SAMA BUSINESS <onboarding@resend.dev>",to:recipientList,subject:`Rapport hebdomadaire SAMA BUSINESS - ${weekStart} au ${weekEnd}`,html
     })});
     const result = await response.json().catch(()=>({}));
     if (!response.ok) {
