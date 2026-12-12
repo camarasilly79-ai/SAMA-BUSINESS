@@ -301,3 +301,21 @@ test("blocked and unassigned queue records do not stall later valid operations",
 const subscriptionAllowsNewWrites=loadHelper("function subscriptionAllowsNewWrites(","function requireCurrentSubscriptionWrite(","subscriptionAllowsNewWrites","subscriptionAllowsNewWrites");
 test("expired and unknown plans cannot create local writes",()=>{const now=Date.parse("2026-12-12T12:00:00Z");assert.equal(subscriptionAllowsNewWrites(null,now),false);assert.equal(subscriptionAllowsNewWrites({status:"trial",trial_ends_at:"2026-12-12T12:00:00Z"},now),false);assert.equal(subscriptionAllowsNewWrites({status:"trial",trial_ends_at:"2026-12-13T00:00:00Z"},now),true);assert.equal(subscriptionAllowsNewWrites({status:"active",current_period_end:"2026-12-11T00:00:00Z"},now),false);assert.equal(subscriptionAllowsNewWrites({status:"active",promo_plan:"business",promo_started_at:"2026-12-12T00:00:00Z",promo_ends_at:"2026-12-19T00:00:00Z"},now),true);});
 test("offline Sunday closure queues a weekly report",()=>{assert.match(source,/entity:"weekly_report",action:"generate_weekly_report"/);assert.match(source,/getUTCDay\(\)===0/);});
+
+// Exercise cryptography using a disposable test pair; production code pins the real public key.
+test("offline signed grant rejects tampering, wrong identity, and expiry", async()=>{
+ const {webcrypto}=require("node:crypto");const context={crypto:webcrypto,atob,TextEncoder,TextDecoder,Uint8Array};
+ const begin=source.indexOf("const SAMA_OFFLINE_PUBLIC_KEY =");const end=source.indexOf("window.SamaStaffSession = (function",begin);
+ vm.runInNewContext(source.slice(begin,end)+"\nglobalThis.verify = verifyOfflineAuthorization;",context);
+ const keys=await webcrypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
+ const publicKey=await webcrypto.subtle.exportKey("jwk",keys.publicKey);
+ const now=Date.now();const identity={user_id:"u",business_id:"b",staff_id:"s",device_id:"d"};
+ const claims={...identity,role:"manager",plan:"starter",version:1,issued:now,expires:now+7*86400000};
+ const payload=Buffer.from(JSON.stringify(claims)).toString("base64url");
+ const signature=Buffer.from(await webcrypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},keys.privateKey,new TextEncoder().encode(payload))).toString("base64url");
+ const ticket={payload,signature};assert.ok(await context.verify(ticket,identity,now,publicKey));
+ assert.equal(await context.verify(ticket,{...identity,device_id:"other"},now,publicKey),null);
+ assert.equal(await context.verify(ticket,identity,claims.expires,publicKey),null);
+ assert.equal(await context.verify({...ticket,payload:Buffer.from(JSON.stringify({...claims,expires:claims.expires+86400000})).toString("base64url")},identity,now,publicKey),null);
+ assert.equal(await context.verify(ticket,identity,now),null);
+});
