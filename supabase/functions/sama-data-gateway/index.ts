@@ -121,7 +121,7 @@ Deno.serve(async (req: Request) => {
       "create_sale_idempotent", "create_cart_sale",
       "process_sale_return",
       "open_register",
-      "close_register", "get_cash_purchase_total"
+      "close_register", "open_register_offline", "close_register_offline", "get_cash_purchase_total"
     ]);
 
     const ownerManagerOnlyActions = new Set([
@@ -287,7 +287,7 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       result = data;
     } else if (action === "open_register_offline" || action === "close_register_offline") {
-      if (role !== "manager" && role !== "owner") return json({error:"Profil non autorisé."},403);
+      if (!["owner","manager","cashier"].includes(role)) return json({error:"Profil non autorisé."},403);
       const opening = action === "open_register_offline";
       const amount = Number(opening ? body.opening_amount : body.counted_amount);
       const registerId = body.register_id;
