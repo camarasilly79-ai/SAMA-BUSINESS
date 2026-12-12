@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - audit/securite-permissions-pin
+      - main
   pull_request:
     branches:
       - main
@@ -25,5 +26,6 @@ jobs:
         run: |
           node --check app.js
           node --check features.js
+          node --check sw.js
       - name: Test offline sync and legacy recovery safeguards
         run: node --test tests/offline-sync-status.test.cjs
