@@ -2041,6 +2041,7 @@ function escapeSettingsText(value) {
 function setupTeamSettings() {
   setupBusinessAnalytics();
   setupAdvancedInventory();
+  setupInventoryReports();
   $("teamActivityPeriod")?.addEventListener("change",loadTeamActivity);
   $("teamActivityRefresh")?.addEventListener("click",loadTeamActivity);
   window.addEventListener("sama:profile-changed",clearTeamActivity);
@@ -3159,6 +3160,46 @@ async function render() {
   await renderSaleProductResults("", products);
 }
 
+let inventoryReportRequest=0,inventoryReportRows=[],inventoryReportsBusy=false;
+function clearInventoryReports(){inventoryReportRequest++;inventoryReportRows=[];inventoryReportsBusy=false;if($("inventoryReportsPanel"))$("inventoryReportsPanel").hidden=true;for(const id of ["inventoryReportsList","inventoryReportsStatus"])if($(id))$(id).textContent="";if($("inventoryReportsMore"))$("inventoryReportsMore").hidden=true;}
+function inventoryReportDate(value){return new Date(value).toLocaleString($("language")?.value==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar"});}
+function inventoryReportSummary(r){const s=r.snapshot||{};return [["Produits comptés",s.counted],["Produits conformes",s.matched],["Produits manquants",s.missing],["Produits excédentaires",s.excess],["Valeur des pertes",formatMoney(s.losses)],["Valeur des excédents",formatMoney(s.surpluses)],["Écart financier net",formatMoney(s.net)]];}
+function renderInventoryReports(){
+  $("inventoryReportsList").innerHTML=inventoryReportRows.length?inventoryReportRows.map(r=>'<article class="periodic-report-record"><div class="report-record-header"><div><strong>Rapport d’inventaire</strong><small class="muted">'+escapeHTML(inventoryReportDate(r.created_at))+'</small><small class="muted">'+escapeHTML(r.actor_name)+'</small></div><div class="report-record-total"><strong>'+escapeHTML(formatMoney(r.snapshot?.net||0))+'</strong><small>Écart financier net</small></div></div><button type="button" class="button secondary" data-inventory-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button><details class="periodic-report-details"><summary>Voir le rapport</summary><div class="periodic-report-kpis">'+inventoryReportSummary(r).map(([k,v])=>'<div><small>'+escapeHTML(k)+'</small><strong>'+escapeHTML(v??"—")+'</strong></div>').join("")+'</div><p><span>Motif obligatoire</span> : '+escapeHTML(r.reason)+'</p><div class="inventory-report-table"><table><thead><tr><th>Produit</th><th>Stock théorique</th><th>Quantité comptée</th><th>Écart</th><th>Écart financier net</th></tr></thead><tbody>'+(r.snapshot?.lines||[]).map(p=>'<tr><td>'+escapeHTML(p.name)+'</td><td>'+escapeHTML(p.expected)+'</td><td>'+escapeHTML(p.counted)+'</td><td>'+escapeHTML(p.delta)+'</td><td>'+escapeHTML(formatMoney(p.value_delta))+'</td></tr>').join("")+'</tbody></table></div><p class="muted">Valorisation au prix d’achat.</p></details></article>').join(""):'<p class="muted">Aucun rapport d’inventaire disponible.</p>';
+}
+async function loadInventoryReports(more=false){
+  const panel=$("inventoryReportsPanel"),status=$("inventoryReportsStatus");if(!panel||!status)return;
+  if(!canViewBusinessAnalytics()){clearInventoryReports();return;}
+  panel.hidden=false;if(!navigator.onLine){clearInventoryReports();panel.hidden=false;status.textContent="Connectez-vous à Internet pour consulter les rapports d’inventaire.";return;}
+  if(inventoryReportsBusy)return;
+  const request=++inventoryReportRequest,business=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile()?.id;
+  inventoryReportsBusy=true;status.textContent="Chargement des rapports…";$("inventoryReportsMore").hidden=true;
+  if(!more){inventoryReportRows=[];$("inventoryReportsList").textContent="";}
+  try{const before=more?inventoryReportRows.at(-1)?.created_at:null;const rows=await window.SamaGateway.call("get_inventory_reports",before?{before}:{});
+    if(request!==inventoryReportRequest||currentBusinessId!==business||!canViewBusinessAnalytics()||window.SamaStaffSession.getActiveProfile()?.id!==profile)return;
+    if(!Array.isArray(rows))throw new Error("Rapports indisponibles.");
+    inventoryReportRows=[...inventoryReportRows,...rows];renderInventoryReports();$("inventoryReportsMore").hidden=rows.length<50;status.textContent="";
+  }catch(error){if(request===inventoryReportRequest)status.textContent=error.message||"Rapports indisponibles.";}
+  finally{if(request===inventoryReportRequest)inventoryReportsBusy=false;}
+}
+function exportInventoryReport(r){
+  if(!r||!canViewBusinessAnalytics())return;
+  const lang=$("language")?.value||"fr",tr=v=>escapeHTML(window.samaTranslateLabel?.(v,lang)||v);
+  const popup=window.open("","_blank");if(!popup){$("inventoryReportsStatus").textContent="Autorisez les fenêtres surgissantes pour exporter le PDF.";return;}
+  const headings=["Produit","Stock théorique","Quantité comptée","Écart","Prix d'achat (FCFA)","Écart financier net"];
+  const summary=inventoryReportSummary(r).map(([k,v])=>'<tr><td>'+tr(k)+'</td><td>'+escapeHTML(v??"—")+'</td></tr>').join("");
+  const lines=(r.snapshot?.lines||[]).map(p=>'<tr>'+[p.name,p.expected,p.counted,p.delta,formatMoney(p.unit_cost),formatMoney(p.value_delta)].map(v=>'<td>'+escapeHTML(v)+'</td>').join("")+'</tr>').join("");
+  popup.document.open();popup.document.write('<!doctype html><html lang="'+escapeHTML(lang)+'"><meta charset="utf-8"><title>'+tr("Rapport d’inventaire")+'</title><style>body{font:12px Arial,sans-serif;color:#123c32;margin:32px}header{border-bottom:3px solid #1d765d;padding-bottom:12px}h1{font-size:24px}h2{font-size:16px}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px;border-bottom:1px solid #dce7e0;text-align:left;overflow-wrap:anywhere}th{background:#edf5f0}tr{break-inside:avoid}@page{size:A4;margin:15mm}@media print{body{margin:0}thead{display:table-header-group}}</style><body><header><strong>SAMA BUSINESS</strong><h1>'+tr("Rapport d’inventaire")+'</h1><p>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.actor_name)+'</p><p>'+tr("Motif obligatoire")+' : '+escapeHTML(r.reason)+'</p><small>'+escapeHTML(r.id)+'</small></header><h2>'+tr("Synthèse financière")+'</h2><table>'+summary+'</table><h2>'+tr("Inventaire physique")+'</h2><table><thead><tr>'+headings.map(h=>'<th>'+tr(h)+'</th>').join("")+'</tr></thead><tbody>'+lines+'</tbody></table><p>'+tr("Valorisation au prix d’achat.")+'</p></body></html>');popup.document.close();popup.focus();popup.print();
+}
+function setupInventoryReports(){
+  $("inventoryReportsRefresh")?.addEventListener("click",()=>loadInventoryReports());
+  $("inventoryReportsMore")?.addEventListener("click",()=>loadInventoryReports(true));
+  $("inventoryReportsList")?.addEventListener("click",e=>{const button=e.target.closest("[data-inventory-pdf]");if(button)exportInventoryReport(inventoryReportRows.find(r=>r.id===button.dataset.inventoryPdf));});
+  document.querySelector('[data-view="reports"]')?.addEventListener("click",()=>loadInventoryReports());
+  window.addEventListener("sama:profile-changed",clearInventoryReports);
+  window.addEventListener("offline",()=>{if(!$("inventoryReportsPanel")?.hidden)loadInventoryReports();});
+}
+
 let inventoryRequest=0,inventoryData=null,inventoryDraft=new Map(),inventoryBusy=false;
 function clearAdvancedInventory(){
   inventoryRequest++;inventoryData=null;inventoryDraft.clear();
@@ -3209,7 +3250,8 @@ async function submitAdvancedInventory(){
   if(inventoryBusy||!inventoryData||!canViewBusinessAnalytics()||!navigator.onLine)return;
   const status=$("inventoryStatus"),button=$("inventorySubmit"),reason=$("inventoryReason").value.trim();
   const lines=[...inventoryDraft].filter(([,value])=>value!=="").map(([id,value])=>({product_id:id,counted:Number(value),expected_updated_at:inventoryData.products.find(p=>p.id===id)?.updated_at}));
-  if(!lines.length||lines.length>100||reason.length<5||reason.length>200||lines.some(r=>!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||!r.expected_updated_at)){status.textContent="Vérifiez les quantités et le motif du comptage.";return;}
+  if(lines.length>100){status.textContent="Limite de 100 produits par validation dépassée.";return;}
+  if(!lines.length||reason.length<5||reason.length>200||lines.some(r=>!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||!r.expected_updated_at)){status.textContent="Vérifiez les quantités et le motif du comptage.";return;}
   const pending=(await all("sync_queue")).some(o=>o.business_id===currentBusinessId&&o.status!=="blocked"&&["sale","product"].includes(o.entity));
   if(pending){status.textContent="Synchronisez les opérations en attente avant de valider l’inventaire.";return;}
   if(!confirm("Confirmer la correction des stocks comptés ?"))return;
@@ -3221,7 +3263,7 @@ async function submitAdvancedInventory(){
     inventoryDraft.clear();inventoryData=null;$("inventoryReason").value="";
     await syncProductsFromCloud();await render();
     inventoryBusy=false;await loadAdvancedInventory(true);
-    status.textContent="Inventaire enregistré avec succès.";
+    status.textContent=result?.report_id?"Inventaire enregistré. Rapport disponible dans Rapports.":"Inventaire enregistré avec succès.";
   }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
   finally{inventoryBusy=false;button.disabled=false;}
 }
@@ -5275,6 +5317,8 @@ Object.assign(translations.en,{"Rapports mensuels et trimestriels":"Monthly and 
 Object.assign(translations.wo,{"Rapports mensuels et trimestriels":"Rapooru weer ak 3 weer","Rapports semestriels et annuels":"Rapooru 6 weer ak at","Dernière mise à jour":"Yeesal bu mujj","Généré automatiquement le":"Ñu def ko ci","Stock observé à la génération du rapport":"Stock bi ñu gis bi ñuy def rapoor bi","Transmission automatique par email non configurée.":"Yónnee email otomatik parewul."});
 Object.assign(translations.en,{"Gestion avancée du stock":"Advanced inventory management","Inventaire physique et mouvements confirmés":"Physical stock count and confirmed movements","Inventaire physique":"Physical stock count","Renseignez uniquement les produits comptés. Les champs vides ne modifient pas le stock.":"Enter counted products only. Blank fields do not change stock.","Rechercher un produit":"Search products","Valider le comptage":"Submit stock count","100 produits maximum par validation. Une modification simultanée annule toute la correction.":"Maximum 100 products per submission. A concurrent modification cancels the entire adjustment.","Historique des mouvements":"Stock movement history","100 derniers mouvements confirmés":"Latest 100 confirmed movements","Stock théorique":"Recorded stock","Quantité comptée":"Counted quantity","Aucun produit trouvé.":"No product found.","Connexion Internet nécessaire pour réaliser un inventaire.":"Internet connection required for inventory counting.","Chargement du stock…":"Loading stock…","Inventaire indisponible.":"Inventory unavailable.","Références actives":"Active product lines","Valeur de vente potentielle":"Potential sales value","Stock initial":"Opening stock","Correction":"Adjustment","Entrée de stock":"Stock receipt","Produit archivé":"Archived product","Aucun mouvement enregistré.":"No movements recorded.","Affichage limité aux 500 premières références : les totaux sont partiels.":"Limited to the first 500 products: totals are partial.","Vérifiez les quantités et le motif du comptage.":"Check quantities and count reason.","Synchronisez les opérations en attente avant de valider l’inventaire.":"Synchronize pending transactions before submitting inventory.","Inventaire enregistré avec succès.":"Inventory saved successfully.","Inventaire avancé réservé à Business ou Premium.":"Advanced inventory requires Business or Premium.","Conflit de stock : recommencez le comptage après actualisation.":"Stock conflict: refresh and count again."});
 Object.assign(translations.wo,{"Gestion avancée du stock":"Saytug stock bu xóot","Inventaire physique et mouvements confirmés":"Limu stock ak yëngu-yëngu yi ñu dëggal","Inventaire physique":"Limu stock","Renseignez uniquement les produits comptés. Les champs vides ne modifient pas le stock.":"Bindal mbir yi nga lim rekk. Barab yu weere duñu soppi stock.","Rechercher un produit":"Wut mbir","Valider le comptage":"Dëggal lim bi","100 produits maximum par validation. Une modification simultanée annule toute la correction.":"100 mbir la gën a bari ci benn dëggal. Su stock soppee ci beneen aparey, dëggal bi du am.","Historique des mouvements":"Jaar-jaaru stock","100 derniers mouvements confirmés":"100 yëngu-yëngu yu mujj yi ñu dëggal","Stock théorique":"Stock bi ñu denc","Quantité comptée":"Limu yi nga waññ","Aucun produit trouvé.":"Gisuñu mbir.","Connexion Internet nécessaire pour réaliser un inventaire.":"Soxla nga internet ngir lim stock.","Chargement du stock…":"Mi ngi yeb stock…","Inventaire indisponible.":"Limu stock amul léegi.","Références actives":"Mbir yi dox","Valeur de vente potentielle":"Njëgu jaay yi man a am","Stock initial":"Stock bu njëkk","Correction":"Jubbanti","Entrée de stock":"Stock bu duggu","Produit archivé":"Mbir mi ñu dindi","Aucun mouvement enregistré.":"Dencuñu benn yëngu-yëngu.","Affichage limité aux 500 premières références : les totaux sont partiels.":"500 mbir yu njëkk rekk lañu wone : lim yi matuñu.","Vérifiez les quantités et le motif du comptage.":"Seetal lim yi ak sabab bi.","Synchronisez les opérations en attente avant de valider l’inventaire.":"Jokkoosal liggéey yi xaar bala ngay dëggal lim bi.","Inventaire enregistré avec succès.":"Denc nañu limu stock bi.","Inventaire avancé réservé à Business ou Premium.":"Business walla Premium rekk moo am saytu stock bu xóot.","Conflit de stock : recommencez le comptage après actualisation.":"Stock bi soppi na : yeesal ko te limaat."});
+Object.assign(translations.en,{"Renseignez les quantités réellement comptées pour actualiser votre stock.":"Enter actual counted quantities to update your stock.","Rapports d’inventaire":"Inventory reports","Rapport d’inventaire":"Inventory report","Archives des comptages validés":"Confirmed stock count archive","Charger les rapports précédents":"Load earlier reports","Produits comptés":"Counted products","Produits conformes":"Matching products","Produits manquants":"Products with shortages","Produits excédentaires":"Products with excess","Valeur des pertes":"Shortage value","Valeur des excédents":"Excess value","Écart financier net":"Net financial difference","Valorisation au prix d’achat.":"Valued at purchase cost.","Aucun rapport d’inventaire disponible.":"No inventory report available.","Connectez-vous à Internet pour consulter les rapports d’inventaire.":"Connect to the internet to view inventory reports.","Chargement des rapports…":"Loading reports…","Rapports indisponibles.":"Reports unavailable.","Inventaire enregistré. Rapport disponible dans Rapports.":"Stock count saved. Report available under Reports.","Limite de 100 produits par validation dépassée.":"The limit of 100 products per submission has been exceeded."});
+Object.assign(translations.wo,{"Renseignez les quantités réellement comptées pour actualiser votre stock.":"Bindal lim yi nga waññ ngir yeesal stock bi.","Rapports d’inventaire":"Rapooru limu stock","Rapport d’inventaire":"Rapooru limu stock","Archives des comptages validés":"Dencukaayu lim yi ñu dëggal","Charger les rapports précédents":"Yeb rapoor yi jiitu","Produits comptés":"Mbir yi ñu lim","Produits conformes":"Mbir yi méngoo","Produits manquants":"Mbir yi wàññiku","Produits excédentaires":"Mbir yi ëpp","Valeur des pertes":"Njëgu ñàkk yi","Valeur des excédents":"Njëgu li ëpp","Écart financier net":"Wuute xaalis bu des","Valorisation au prix d’achat.":"Xayma ci njëgu jënd.","Aucun rapport d’inventaire disponible.":"Amul rapooru limu stock.","Connectez-vous à Internet pour consulter les rapports d’inventaire.":"Jokkoo ak internet ngir xool rapooru limu stock.","Chargement des rapports…":"Mi ngi yeb rapoor yi…","Rapports indisponibles.":"Rapoor yi amuñu léegi.","Inventaire enregistré. Rapport disponible dans Rapports.":"Denc nañu lim bi. Rapoor bi nekk na ci Rapoor yi.","Limite de 100 produits par validation dépassée.":"Ëpp na 100 mbir ci benn dëggal."});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
