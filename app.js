@@ -605,16 +605,22 @@ async function syncPendingOperations() {
       }
       if (operation.business_id !== currentBusinessId) continue;
       if (operation.status === "blocked") {
+        if(operation.entity==="cash") break;
         // Un rejet définitif ne sera jamais retenté : on le conserve pour audit
         // et on poursuit avec les opérations indépendantes suivantes.
         continue;
       }
       if (operation.nextAttemptAt && new Date(operation.nextAttemptAt).getTime() > Date.now()) break;
 
+      if(operation.entity==="report_delivery") {
+        try { const {data,error}=await supabaseClient.functions.invoke("send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload});if(error || data?.success===false)throw error||new Error(data.error||"Envoi différé");await deleteLocal("sync_queue",operation.id); } catch(error){console.warn("Rapport en attente",error);}
+        continue;
+      }
       const supported =
         (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
         (operation.entity === "sale" && operation.action === "create_sale_idempotent") ||
-        (operation.entity === "expense" && operation.action === "create_expense_idempotent");
+        (operation.entity === "expense" && operation.action === "create_expense_idempotent") ||
+        (operation.entity === "cash" && ["open_register_offline","close_register_offline"].includes(operation.action));
 
       if (!supported) {
         console.warn("Opération conservée : action serveur non prise en charge.", operation.id, operation.action);
@@ -622,7 +628,18 @@ async function syncPendingOperations() {
       }
 
       try {
-        await window.SamaGateway.call(operation.action, operation.payload);
+        const result=await window.SamaGateway.call(operation.action, operation.payload);
+        if(operation.entity==="cash") {
+          const day=getDakarDateKey(new Date(operation.payload.occurred_at));
+          const key="cash-local:"+currentBusinessId+":"+day;
+          const local=await getLocalRecord("app_context",key);
+          if(operation.action==="close_register_offline") {
+            if(result?.id) await put("sync_queue",{id:"report-send:"+result.id,business_id:currentBusinessId,entity:"report_delivery",action:"send_cash_report",payload:{report_id:result.id},status:"pending",attempts:0,createdAt:new Date().toISOString()});
+            await deleteLocal("app_context",key);
+          } else if(local?.register?.status==="open") {
+            await deleteLocal("app_context",key);
+          }
+        }
 
         await new Promise((resolve, reject) => {
           const tx = db.transaction("sync_queue", "readwrite");
@@ -5242,6 +5259,12 @@ function setupCashAndReports() {
           reportResult?.data ||
           reportResult;
 
+      if(report?.local_pending) {
+        setMessage("cashMessage","Caisse clôturée localement. Rapport définitif et envoi après synchronisation.");
+        await refreshCashInterface();
+        await refreshConnectionStatus();
+        return;
+      }
       const reportId =
         report?.id ||
         report?.report_id ||
