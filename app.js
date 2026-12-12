@@ -6516,6 +6516,16 @@ window.SamaGateway = (function () {
       throw new Error("Le montant compté est invalide.");
     }
 
+    // Ne pas clôturer tant que des opérations locales restent à régulariser.
+    if (!navigator.onLine) throw new Error("Connexion Internet requise pour clôturer la caisse.");
+    if (window.__samaSyncRunning) throw new Error("Synchronisation en cours. Réessaie après sa fin.");
+    await syncPendingOperations();
+    const remaining = (await all("sync_queue")).filter(op =>
+      op.business_id === currentBusinessId || !op.business_id
+    );
+    if (remaining.length || window.__samaSyncRunning) {
+      throw new Error("Clôture bloquée : des opérations restent à synchroniser ou à régulariser.");
+    }
     return window.SamaGateway.call("close_register", {
       register_id: registerId,
       counted_amount: amount
