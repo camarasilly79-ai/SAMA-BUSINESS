@@ -11,12 +11,12 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212pos73">
+  <link rel="stylesheet" href="styles.css?v=team81">
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212business80" defer></script>
-<script src="app.js?v=20261212business80" defer></script>
+<script src="app.js?v=team81" defer></script>
 
 <script>
 (function () {
@@ -811,16 +811,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
             <section class="settings-panel" data-settings-content="team" hidden>
               <h2>Équipe et accès</h2>
-              <p class="muted">Créez les profils, modifiez les informations, les rôles et les autorisations de vos collaborateurs.</p>
-              <section id="businessTeamActivity" class="team-activity-panel" hidden>
-                <div class="team-activity-heading"><div><span class="team-activity-kicker">BUSINESS / PREMIUM</span><h3>Activité de l’équipe</h3><p class="muted">Suivi des opérations confirmées par le serveur.</p></div></div>
-                <div class="team-activity-controls"><label for="teamActivityPeriod">Période</label><select id="teamActivityPeriod"><option value="1">Aujourd’hui</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option></select><button type="button" class="secondary-button" id="teamActivityRefresh">Actualiser</button></div>
-                <p id="teamActivityStatus" class="muted" aria-live="polite"></p>
-                <div id="teamActivitySummary" class="team-activity-summary"></div>
-                <div id="teamActivityList" class="team-activity-list"></div>
-                <p class="muted team-activity-note">Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.</p>
-              </section>
-              <form id="staffCreateForm" class="staff-create-form">
+              <details class="teamAdd"><summary>＋ Ajouter un collaborateur</summary>
+<form id="staffCreateForm" class="staff-create-form">
                 <label for="staffFullName">Nom complet</label>
                 <input id="staffFullName" type="text" maxlength="100" required placeholder="Nom du collaborateur">
                 <label for="staffRole">Rôle</label>
@@ -835,13 +827,22 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <small class="muted">Chaque collaborateur utilise son propre code, y compris le caissier et le profil consultation.</small>
                 </div>
                 <button id="staffCreateButton" type="submit">Créer le profil</button>
-                <p id="staffSettingsMessage" class="message" aria-live="polite"></p>
-              </form>
+                
+              </form></details>
+<p id="staffSettingsMessage" class="message" aria-live="polite"></p>
               <div class="settings-subsection">
                 <h3>Profils enregistrés</h3>
                 <div id="staffSettingsList"><p class="muted">Chargement des profils…</p></div>
               </div>
-            </section>
+            <section id="businessTeamActivity" class="team-activity-panel" hidden>
+                <div class="team-activity-heading"><div><span class="team-activity-kicker">BUSINESS / PREMIUM</span><h3>Activité de l’équipe</h3><p class="muted">Suivi des opérations confirmées par le serveur.</p></div></div>
+                <div class="team-activity-controls"><label for="teamActivityPeriod">Période</label><select id="teamActivityPeriod"><option value="1">Aujourd’hui</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option></select><button type="button" class="secondary-button" id="teamActivityRefresh">Actualiser</button></div>
+                <p id="teamActivityStatus" class="muted" aria-live="polite"></p>
+                <div id="teamActivitySummary" class="team-activity-summary"></div>
+                <div id="teamActivityList" class="team-activity-list"></div>
+                <p class="muted team-activity-note">Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.</p>
+              </section>
+              </section>
 
             <section class="settings-panel" data-settings-content="reports" hidden>
               <h2>Paramètres des rapports journaliers</h2>
@@ -983,5 +984,11 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
  dialog.addEventListener("close",()=>frame.src="about:blank");
 })();
 </script>
+<dialog id="teamConfirm" aria-labelledby="removeTitle">
+<form><h2 id="removeTitle">Supprimer de l’équipe ?</h2>
+<p><strong></strong> perdra son accès en ligne. Les opérations passées seront conservées. Un appareil hors connexion peut garder un accès temporaire.</p>
+<label>PIN du propriétaire<input name="pin" type="password" inputmode="numeric" autocomplete="off" required pattern="[0-9]{4}" maxlength="4"></label>
+<p role="alert"></p><button type="button" class="secondary-button">Annuler</button>
+<button class="teamRemove" type="submit">Confirmer la suppression</button></form></dialog>
 </body>
 </html>
