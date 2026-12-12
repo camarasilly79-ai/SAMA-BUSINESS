@@ -1325,7 +1325,7 @@ function renderSubscription() {
       if (statusCard) statusCard.dataset.state = "active";
       target.textContent = "Abonnement " + (planNames[effectivePlan] || effectivePlan) +
         " actif jusqu'au " + new Date(sub.current_period_end).toLocaleDateString("fr-FR") + ".";
-      if (sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now) {
+      if (sub.plan !== "premium" && sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now) {
         target.textContent += " Passage à un forfait supérieur possible jusqu’au " + new Date(sub.upgrade_window_ends_at).toLocaleString("fr-FR") + " avec calcul au prorata.";
       }
       if (sub.promo_plan && sub.promo_started_at && new Date(sub.promo_started_at).getTime() > now) {
@@ -1346,7 +1346,7 @@ function renderSubscription() {
   const sub = currentSubscription;
   const now = Date.now();
   const active = Boolean(sub?.status === "active" && sub.current_period_end && new Date(sub.current_period_end).getTime() > now);
-  const upgradeOpen = Boolean(active && sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now);
+  const upgradeOpen = Boolean(active && sub.plan !== "premium" && sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now);
   const renewalOpen = Boolean(active && new Date(sub.current_period_end).getTime() - now <= 7 * 24 * 60 * 60 * 1000);
   const rank = { starter: 1, business: 2, premium: 3 };
   const currentRank = rank[sub?.plan] || 0;
@@ -1369,7 +1369,15 @@ function renderSubscription() {
   if (help) help.textContent = "Les remises sont appliquées automatiquement au montant total.";
   if (upgradeOpen && help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : choisissez votre durée et consultez le montant à payer avant confirmation.";
   else if (active && help) help.textContent = renewalOpen ? "Le renouvellement du forfait actuel est disponible. Le délai de passage à un forfait supérieur est terminé." : "Le passage à un forfait supérieur est réservé aux 72 premières heures après l’achat. Le renouvellement est disponible 7 jours avant l’échéance.";
+  if(active && sub.plan==="premium" && help) help.textContent=renewalOpen ?
+    "Tu peux renouveler Premium dès maintenant." : "Premium est le forfait le plus complet. Renouvellement disponible 7 jours avant l’échéance.";
   updateSubscriptionPricing();
+}
+function checkoutOwnerSession() {
+  const session=window.SamaStaffSession;
+  const token=session?.getActiveProfile?.()?.role==="owner" && session.getSessionToken();
+  if(!token) throw new Error("Rouvre ton profil propriétaire pour continuer.");
+  return token;
 }
 async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAmount) {
   const message = $("subscriptionPaymentMessage");
@@ -1415,6 +1423,7 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
           plan: plan,
           business_id: currentBusinessId,
           billing_period: selectedPeriod || $("subscriptionBillingPeriod")?.value || "monthly",
+          owner_session: checkoutOwnerSession(),
           confirmed_amount: confirmedAmount
         }),
         signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
@@ -1495,17 +1504,6 @@ function updateSubscriptionPricing() {
   const sub = currentSubscription;
   const now = Date.now();
   const upgradeOpen = Boolean(sub?.status === "active" && sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now && sub.current_period_end && new Date(sub.current_period_end).getTime() > now);
-  if (upgradeOpen) {
-    document.querySelectorAll(".subscription-plan-card").forEach((card) => {
-      const strong = card.querySelector(".subscription-price strong");
-      const suffix = card.querySelector(".subscription-price small");
-      const note = card.querySelector(".subscription-plan-note");
-      if (strong) strong.textContent = "Prorata";
-      if (suffix) suffix.textContent = "montant calculé";
-      if (note) note.textContent = "Upgrade disponible pendant 72 h";
-    });
-    return;
-  }
   const period = $("subscriptionBillingPeriod")?.value || "monthly";
   const config = {
     monthly: { months: 1, discount: 0, suffix: "/ mois" },
@@ -1514,6 +1512,9 @@ function updateSubscriptionPricing() {
   }[period];
   if (!config) return;
   document.querySelectorAll(".subscription-plan-card").forEach((card) => {
+    const plan=card.querySelector("[data-unitech-plan]")?.dataset.unitechPlan;
+    const ranks={starter:1,business:2,premium:3};
+    const upgrade=upgradeOpen && ranks[plan]>ranks[sub.plan];
     const price = Number(card.dataset.monthlyPrice || 0);
     const value = Math.round(price * config.months * (1 - config.discount));
     const strong = card.querySelector(".subscription-price strong");
@@ -1521,7 +1522,7 @@ function updateSubscriptionPricing() {
     if (strong) strong.textContent = new Intl.NumberFormat("fr-FR").format(value);
     if (suffix) suffix.textContent = config.suffix;
     const note = card.querySelector(".subscription-plan-note");
-    if (note) note.textContent = period === "monthly" ? "Facturation mensuelle" :
+    if (note) note.textContent = upgrade ? "Tarif normal · crédit déduit sur le devis" : period === "monthly" ? "Facturation mensuelle" :
       (period === "quarterly" ? "3 mois • remise de 5 %" : "12 mois • remise de 10 %");
   });
 }
@@ -1560,7 +1561,7 @@ function openSubscriptionCheckoutDialog(plan, sourceButton) {
       if(error || !data?.session?.access_token) throw new Error(copy.error);
       const response=await fetch(SUPABASE_URL+"/functions/v1/unitechpay-create-checkout",{
         method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+data.session.access_token},
-        body:JSON.stringify({business_id:businessId,plan,billing_period:period,quote_only:true}),
+        body:JSON.stringify({business_id:businessId,plan,billing_period:period,owner_session:checkoutOwnerSession(),quote_only:true}),
         signal:typeof AbortSignal.timeout==="function"?AbortSignal.timeout(20000):undefined
       });
       const result=await response.json();
@@ -1598,6 +1599,9 @@ function openSubscriptionCheckoutDialog(plan, sourceButton) {
     startUnitechPayCheckout(plan,sourceButton,period,amount);
   };
   dialog.showModal();
+  const selected=$("subscriptionBillingPeriod")?.value || "monthly";
+  const initial=choices.querySelector('input[value="'+selected+'"]');
+  if(initial){initial.checked=true;refreshQuote(selected);}
 }
 
 function initUnitechPayUI() {
