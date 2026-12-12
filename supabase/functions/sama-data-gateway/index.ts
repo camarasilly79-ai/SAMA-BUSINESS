@@ -10,10 +10,10 @@ const json = (body: unknown, status = 200) =>
 const enc = new TextEncoder();
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const allowedActions = new Set([
-  "get_products", "get_categories", "get_sales", "get_sale_returns", "get_expenses",
+  "pay_supplier", "get_supplier_debts", "submit_purchase", "get_purchases", "get_cash_purchase_total", "get_inventory_reports", "get_inventory_overview", "submit_inventory_count", "get_business_dashboard", "get_team_activity", "get_products", "get_categories", "get_sales", "get_sale_returns", "get_expenses",
   "get_cash_registers", "get_daily_reports", "get_periodic_reports", "create_sale", "create_expense",
-  "create_sale_idempotent", "create_expense_idempotent", "process_sale_return",
-  "open_register", "close_register", "get_report_settings", "save_report_settings",
+  "create_cart_sale", "create_sale_idempotent", "create_expense_idempotent", "process_sale_return",
+  "open_register", "close_register", "open_register_offline", "close_register_offline", "get_report_settings", "save_report_settings",
   "create_product", "update_product", "deactivate_product", "adjust_stock",
   "get_weekly_reports", "get_weekly_recipients",
   "add_weekly_recipient", "remove_weekly_recipient",
@@ -93,6 +93,9 @@ Deno.serve(async (req: Request) => {
       }, 403);
     }
 
+    if(["pay_supplier","get_supplier_debts","submit_purchase","get_purchases","get_inventory_reports","get_inventory_overview","submit_inventory_count"].includes(action) && (!["owner","manager"].includes(role)||!["business","premium"].includes(effectivePlan)||!planEntitlement.allowed)) return json({error:"Inventaire avancé réservé à Business ou Premium."},403);
+    if(action==="get_business_dashboard" && (!["owner","manager"].includes(role) || !["business","premium"].includes(effectivePlan) || !planEntitlement.allowed)) return json({error:"Tableau de bord avancé réservé à Business ou Premium."},403);
+    if(action==="get_team_activity" && (role!=="owner" || !["business","premium"].includes(effectivePlan) || !planEntitlement.allowed)) return json({error:"Activité de l’équipe réservée au propriétaire Business ou Premium."},403);
     // Autorisation par liste blanche : tout rôle inconnu est refusé.
     // Les viewers sont strictement en lecture seule.
     const viewerReadActions = new Set([
@@ -115,10 +118,10 @@ Deno.serve(async (req: Request) => {
       "get_daily_reports",
       "get_expenses", // Lecture limitée aux montants nécessaires au calcul de caisse
       "create_sale",
-      "create_sale_idempotent",
+      "create_sale_idempotent", "create_cart_sale",
       "process_sale_return",
       "open_register",
-      "close_register"
+      "close_register", "get_cash_purchase_total"
     ]);
 
     const ownerManagerOnlyActions = new Set([
@@ -166,9 +169,9 @@ Deno.serve(async (req: Request) => {
     // après échéance afin que le commerçant conserve l'accès à son historique.
     // Toute nouvelle écriture métier est refusée tant que l'abonnement est expiré.
     const writeActions = new Set([
-      "create_sale", "create_sale_idempotent",
+      "create_sale", "create_cart_sale", "create_sale_idempotent", "process_sale_return", "adjust_stock",
       "create_expense", "create_expense_idempotent",
-      "open_register", "close_register",
+      "open_register", "close_register", "open_register_offline", "close_register_offline",
       "create_product", "update_product", "deactivate_product",
       "save_report_settings",
       "add_weekly_recipient", "remove_weekly_recipient",
@@ -179,7 +182,7 @@ Deno.serve(async (req: Request) => {
     if (writeActions.has(action) && !planEntitlement.allowed) {
       // Autoriser la clôture d'une caisse déjà ouverte : elle archive le rapport
       // journalier et ne permet ni vente, ni dépense, ni nouvelle ouverture.
-      const isClosingExistingRegister = action === "close_register";
+      const isClosingExistingRegister = action === "close_register" || action === "close_register_offline";
 
       // Une opération hors connexion réellement effectuée pendant la période
       // payée peut être synchronisée après échéance. Toute opération postérieure
@@ -192,7 +195,7 @@ Deno.serve(async (req: Request) => {
         ? Date.parse(entitlementEnd)
         : NaN;
       const isPreExpiryOfflineSync =
-        (action === "create_sale_idempotent" || action === "create_expense_idempotent") &&
+        (action === "create_sale_idempotent" || action === "create_expense_idempotent" || action === "open_register_offline") &&
         Number.isFinite(occurredAt) &&
         Number.isFinite(periodEnd) &&
         occurredAt <= periodEnd;
@@ -208,7 +211,61 @@ Deno.serve(async (req: Request) => {
 
     let result: any;
 
-    if (action === "process_sale_return") {
+    if(action==="create_cart_sale"){
+      if(!["owner","manager","cashier"].includes(role)||!["business","premium"].includes(effectivePlan)||!planEntitlement.allowed)return json({error:"Point de vente réservé à Business ou Premium."},403);
+      if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>100)return json({error:"Panier invalide."},400);
+      const {data,error}=await admin.rpc("gateway_cart_sale",{p_token_hash:tokenHash,p_sale_id:body.sale_id,p_lines:body.lines,p_payment:body.payment_method,p_occurred_at:body.occurred_at});
+      if(error)return json({error:error.message},error.code==="P0001"?409:500);result=data;
+    }else if(action==="pay_supplier"){
+      if(!Number.isSafeInteger(body.amount)||body.amount<=0)return json({error:"Montant invalide."},400);
+      const {data,error}=await admin.rpc("gateway_pay_supplier",{p_token_hash:tokenHash,p_id:body.id,p_purchase_id:body.purchase_id,p_amount:body.amount,p_method:body.method});
+      if(error)return json({error:error.message},400);result=data;
+    }else if(action==="get_supplier_debts"){
+      const {data,error}=await admin.rpc("gateway_supplier_debts",{p_business:businessId});if(error)throw error;result=data||[];
+    }else if(action==="submit_purchase"){
+      if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>100)return json({error:"Approvisionnement invalide."},400);
+      const {data,error}=await admin.rpc("gateway_submit_purchase",{p_token_hash:tokenHash,p_id:body.id,p_supplier:body.supplier,p_invoice:body.invoice||"",p_payment:body.payment,p_lines:body.lines});
+      if(error)return json({error:error.message},400);result=data;
+    }else if(action==="get_purchases"){
+      const {data,error}=await admin.from("stock_purchases").select("id,supplier_name,invoice_reference,payment_method,total,created_at,lines").eq("business_id",businessId).order("created_at",{ascending:false}).limit(100);
+      if(error)throw error;result=data||[];
+    }else if(action==="get_cash_purchase_total"){
+      if(!["owner","manager","cashier"].includes(role))return json({error:"Droits insuffisants."},403);
+      const from=Date.parse(body.from),to=Date.parse(body.to);
+      if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from||to-from>172800000)return json({error:"Période invalide."},400);
+      const {data,error}=await admin.rpc("gateway_cash_purchase_total",{p_business:businessId,p_from:new Date(from).toISOString(),p_to:new Date(to).toISOString()});if(error)throw error;result={total:data};
+    }else if(action==="get_inventory_reports") {
+      const before=typeof body.before==="string"?body.before:null;
+      let q=admin.from("inventory_reports").select("id,actor_name,actor_role,reason,snapshot,created_at").eq("business_id",businessId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50);
+      if(before){if(!Number.isFinite(Date.parse(before)))return json({error:"Date invalide."},400);q=q.lt("created_at",before);}
+      const {data,error}=await q;if(error)throw error;result=data||[];
+    } else if(action==="get_inventory_overview") {
+      const [products,movements,staff]=await Promise.all([
+        admin.from("products").select("id,name,stock_quantity,sale_price,purchase_cost,low_stock_threshold,updated_at,is_active").eq("business_id",businessId).order("name").limit(501),
+        admin.from("stock_movements").select("id,product_id,movement_type,quantity_delta,reason,occurred_at,performed_by_staff_id").eq("business_id",businessId).order("occurred_at",{ascending:false}).limit(100),
+        admin.from("business_staff").select("id,full_name").eq("business_id",businessId)
+      ]);
+      if(products.error||movements.error||staff.error)throw products.error||movements.error||staff.error;
+      result={products:(products.data||[]).slice(0,500),truncated:(products.data||[]).length>500,movements:movements.data||[],staff:staff.data||[]};
+    } else if(action==="submit_inventory_count") {
+      if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>100||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>200) return json({error:"Inventaire invalide."},400);
+      const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if(body.lines.some((r:any)=>!r||!uuidPattern.test(r.product_id)||!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||typeof r.expected_updated_at!=="string"||!Number.isFinite(Date.parse(r.expected_updated_at))))return json({error:"Quantité ou version invalide."},400);
+      const {data,error}=await admin.rpc("gateway_inventory_count",{p_token_hash:tokenHash,p_lines:body.lines,p_reason:body.reason.trim()});
+      if(error){if(/Conflit de stock/.test(error.message))return json({error:error.message},409);throw error;}result=data;
+    } else if(action==="get_business_dashboard") {
+      const from=typeof body.from==="string"?Date.parse(body.from):NaN;
+      const to=typeof body.to==="string"?Date.parse(body.to):NaN;
+      if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from||to-from>31*86400000||to>Date.now()+86400000||from%86400000!==0||to%86400000!==0) return json({error:"Période invalide."},400);
+      const {data,error}=await admin.rpc("gateway_business_dashboard",{p_business_id:businessId,p_from:new Date(from).toISOString(),p_to:new Date(to).toISOString()});
+      if(error)throw error;result=data;
+    } else if(action==="get_team_activity") {
+      const from=typeof body.from==="string"?Date.parse(body.from):NaN;
+      const to=typeof body.to==="string"?Date.parse(body.to):NaN;
+      if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from||to-from>32*86400000||to>Date.now()+86400000) return json({error:"Période invalide."},400);
+      const {data,error}=await admin.rpc("gateway_team_activity",{p_business_id:businessId,p_from:new Date(from).toISOString(),p_to:new Date(to).toISOString()});
+      if(error)throw error;result=data||[];
+    } else if (action === "process_sale_return") {
       const returnId = typeof body.return_id === "string" ? body.return_id : "";
       const saleId = typeof body.sale_id === "string" ? body.sale_id : "";
       const saleItemId = typeof body.sale_item_id === "string" ? body.sale_item_id : "";
@@ -229,6 +286,21 @@ Deno.serve(async (req: Request) => {
       });
       if (error) throw error;
       result = data;
+    } else if (action === "open_register_offline" || action === "close_register_offline") {
+      if (role !== "manager" && role !== "owner") return json({error:"Profil non autorisé."},403);
+      const opening = action === "open_register_offline";
+      const amount = Number(opening ? body.opening_amount : body.counted_amount);
+      const registerId = body.register_id;
+      const occurredAt = body.occurred_at;
+      if (typeof registerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(registerId) ||
+          !Number.isSafeInteger(amount) || amount < 0 || typeof occurredAt !== "string" || !Number.isFinite(Date.parse(occurredAt)))
+        return json({error:"Données de caisse invalides."},400);
+      const {data,error}=await admin.rpc(opening?"gateway_open_cash_register_offline":"gateway_close_cash_register_offline",{
+        p_token_hash:tokenHash,p_register_id:registerId,p_occurred_at:occurredAt,
+        ...(opening?{p_opening_amount:amount}:{p_counted_amount:amount})
+      });
+      if(error) return json({error:error.message},error.code==="P0001"?409:500);
+      result=data;
     } else if (action === "open_register") {
       const openingAmount = Number(body.opening_amount);
       if (!Number.isSafeInteger(openingAmount) || openingAmount < 0) {
@@ -266,15 +338,18 @@ Deno.serve(async (req: Request) => {
           !occurredAt || Number.isNaN(Date.parse(occurredAt))) {
         return json({ error: "Données de vente hors connexion invalides." }, 400);
       }
-      const { data, error } = await admin.rpc("gateway_create_sale_idempotent", {
+      const expectedPrice = body.expected_unit_price == null ? null : Number(body.expected_unit_price);
+      if(expectedPrice !== null && (!Number.isSafeInteger(expectedPrice) || expectedPrice <= 0)) return json({error:"Prix de vente invalide."},400);
+      const { data, error } = await admin.rpc("gateway_create_sale_checked", {
         p_token_hash: tokenHash,
         p_sale_id: saleId,
         p_product_id: productId,
         p_quantity: quantity,
         p_payment_method: payment,
-        p_occurred_at: occurredAt
+        p_occurred_at: occurredAt,
+        p_expected_price: expectedPrice
       });
-      if (error) throw error;
+      if (error) { if (/Conflit de prix|Stock insuffisant|contenu différent|Produit introuvable/.test(error.message)) return json({error:error.message},409); throw error; }
       result = { sale_id: data };
     } else if (action === "create_expense_idempotent") {
       const expenseId = typeof body.expense_id === "string" ? body.expense_id : "";
@@ -379,7 +454,9 @@ Deno.serve(async (req: Request) => {
           (body.category_id && !categoryId)) {
         return json({ error: "Informations produit invalides." }, 400);
       }
-      const { data, error } = await admin.rpc("gateway_save_product_with_stock", {
+      const checked = action === "update_product" && typeof body.expected_updated_at === "string";
+      if(checked && Number.isNaN(Date.parse(body.expected_updated_at))) return json({error:"Version produit invalide."},400);
+      const { data, error } = await admin.rpc(checked ? "gateway_update_product_checked" : "gateway_save_product_with_stock", {
         p_product_id: productId,
         p_business_id: businessId,
         p_name: name,
@@ -389,9 +466,9 @@ Deno.serve(async (req: Request) => {
         p_low_stock_threshold: threshold,
         p_category_id: categoryId,
         p_staff_id: session.staff_id || null,
-        p_is_create: action === "create_product"
+        ...(checked ? {p_expected_updated_at:body.expected_updated_at} : {p_is_create:action === "create_product"})
       });
-      if (error) throw error;
+      if (error) { if (/Conflit de stock|Produit introuvable/.test(error.message)) return json({error:error.message},409); throw error; }
       if (!data?.id) return json({ error: "Le produit n'a pas été confirmé." }, 500);
       result = { product: data };
     } else if (action === "deactivate_product") {
@@ -604,11 +681,27 @@ Deno.serve(async (req: Request) => {
         .eq("business_id", businessId).order("business_date", { ascending: false }).limit(90);
       if (error) throw error; result = data || [];
     } else if (action === "get_periodic_reports") {
-      const { data, error } = await admin.from("business_periodic_reports")
-        .select("id,business_id,report_type,period_start,period_end,status,snapshot,generated_at,email_status,email_error,email_sent_at")
-        .eq("business_id", businessId).order("period_start", { ascending: false }).limit(100);
-      if (error) throw error;
-      result = data || [];
+      // Les rapports périodiques suivent strictement le forfait effectif.
+      // Starter : aucun rapport périodique ; Business : mensuel et trimestriel ; Premium : tous.
+      if (effectivePlan === "starter") {
+        result = [];
+      } else {
+        let reportsQuery = admin.from("business_periodic_reports")
+          .select("id,business_id,report_type,period_start,period_end,status,snapshot,generated_at,updated_at,email_status,email_error,email_sent_at")
+          .eq("business_id", businessId);
+        if (effectivePlan === "business") {
+          reportsQuery = reportsQuery.in("report_type", ["monthly","quarterly"]);
+        } else if (effectivePlan !== "premium") {
+          result = [];
+          reportsQuery = null;
+        }
+        if (reportsQuery) {
+          const { data, error } = await reportsQuery
+            .order("period_start", { ascending: false }).limit(100);
+          if (error) throw error;
+          result = data || [];
+        }
+      }
     }
 
     return json({
