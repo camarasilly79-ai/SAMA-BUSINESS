@@ -2950,16 +2950,86 @@ async function logout() {
 let posCatalog=[],posCart=new Map(),posBusy=false,posTicket=null;
 function posAllowed(){return ["owner","manager","cashier"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)&&["business","premium"].includes(getEffectiveSubscriptionPlan())&&subscriptionAllowsNewWrites(currentSubscription);}
 function posTotal(){return [...posCart.values()].reduce((n,r)=>n+r.quantity*r.price,0);}
-function posChange(){const total=posTotal(),cash=$("posPayment").value==="cash";$("posTotal").textContent=formatMoney(total);$("posCash").hidden=!cash;const received=$("posReceived").value;$("posChange").textContent=formatMoney(Math.max(0,Number(received||total)-total));$("posSubmit").disabled=posBusy||!posCart.size;}
+function posPaymentState(total, method, value) {
+  const cash=method==="cash";
+  const received=cash && String(value).trim()!=="" ? Number(value) : total;
+  const valid=Number.isSafeInteger(total) && total>0 &&
+    ["cash","wave","orange_money","other"].includes(method) &&
+    Number.isSafeInteger(received) && received>=total;
+  return {valid,received:cash?received:null,change:cash&&valid?received-total:0};
+}
+function posChange(){
+  const total=posTotal(), method=$("posPayment").value;
+  const state=posPaymentState(total,method,$("posReceived").value);
+  $("posTotal").textContent=formatMoney(total);
+  $("posCash").hidden=method!=="cash";
+  $("posReceived").disabled=method!=="cash";
+  $("posChange").textContent=formatMoney(state.change);
+  $("posSubmit").disabled=posBusy || !posCart.size || !state.valid;
+  $("posShortfall").hidden=method!=="cash" || !posCart.size || state.valid;
+}
+function changePos(id,qty){
+  if(registerBusy||posBusy||!posAllowed())return;
+  if(qty===0){posCart.delete(id);drawPos();return;}
+  const p=posCatalog.find(x=>x.id===id);
+  if(!p || !Number.isSafeInteger(qty) || qty<1 || !Number.isFinite(Number(p.stock)) ||
+      qty>Number(p.stock) || qty>1000000 || (!posCart.has(id)&&posCart.size>=100) ||
+      !Number.isSafeInteger(Number(p.price)) || Number(p.price)<=0){
+    setMessage("posStatus","Stock, prix ou quantité invalide.",true);
+    drawPos();return;
+  }
+  posCart.set(id,{id,name:p.name,quantity:qty,price:Number(p.price)});
+  setMessage("posStatus","");
+  drawPos();
+}
 function drawPos(){const hub=$("posHub");if(!hub)return;const allowed=posAllowed();hub.hidden=!allowed;$("simpleSalePanel").hidden=allowed||window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer";if(!allowed){posCart.clear();return;}
 const q=($("posSearch").value||"").toLowerCase();$("posProducts").innerHTML=posCatalog.filter(p=>Number(p.stock)>0&&String(p.name).toLowerCase().includes(q)).slice(0,60).map(p=>'<button type="button" class="pos-product" data-pos-product="'+escapeHTML(p.id)+'"><span class="pos-add">+</span><strong>'+escapeHTML(p.name)+'</strong><b>'+escapeHTML(formatMoney(p.price))+'</b><small>Stock : '+escapeHTML(Math.max(0,Number(p.stock)-(posCart.get(p.id)?.quantity||0)))+'</small></button>').join("")||'<p class="muted">Aucun produit disponible correspondant.</p>';
 $("posLines").innerHTML=[...posCart.values()].map(r=>'<div class="pos-line"><strong>'+escapeHTML(r.name)+'</strong><div class="pos-line-controls"><button type="button" data-pos-minus="'+escapeHTML(r.id)+'">−</button><input type="number" min="1" max="1000000" step="1" aria-label="Quantité" data-pos-qty="'+escapeHTML(r.id)+'" value="'+r.quantity+'"><button type="button" data-pos-product="'+escapeHTML(r.id)+'">+</button><b>'+escapeHTML(formatMoney(r.quantity*r.price))+'</b><button type="button" data-pos-remove="'+escapeHTML(r.id)+'" aria-label="Retirer">×</button></div></div>').join("")||'<p class="muted">Panier vide.</p>';posChange();}
-function changePos(id,qty){if(registerBusy||posBusy||!posAllowed())return;const p=posCatalog.find(x=>x.id===id);if(!p)return;const old=posCart.get(id);if(qty<=0){posCart.delete(id);drawPos();return;}if(!Number.isSafeInteger(qty)||qty>Number(p.stock)||qty>1000000||(!old&&posCart.size>=100)){ $("posStatus").textContent="Stock insuffisant ou quantité invalide.";drawPos();return;}posCart.set(id,old?{...old,quantity:qty}:{id,name:p.name,quantity:qty,price:Number(p.price)});$("posStatus").textContent="";drawPos();}
-function printPosTicket(sale){if(!sale||!posAllowed())return;const popup=window.open("","_blank");if(!popup){$("posStatus").textContent="Autorisez les fenêtres surgissantes pour imprimer.";return;}const tr=v=>escapeHTML(window.samaTranslateLabel?.(v,$("language")?.value)||v);popup.document.write('<!doctype html><meta charset="utf-8"><title>'+tr("Ticket de vente")+'</title><style>body{font:13px Arial;color:#123c32;max-width:360px;margin:20px auto}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{padding:8px 3px;border-bottom:1px solid #ddd;text-align:left}@media print{body{margin:0}}</style><h1>SAMA BUSINESS</h1><h2>'+tr("Ticket de vente")+'</h2><p>'+escapeHTML(inventoryReportDate(sale.date))+'</p><small>'+escapeHTML(sale.id)+'</small><table><tr><th>'+tr("Produit")+'</th><th>'+tr("Quantité")+'</th><th>'+tr("Total")+'</th></tr>'+sale.items.map(r=>'<tr><td>'+escapeHTML(r.productName)+'</td><td>'+escapeHTML(r.quantity)+'</td><td>'+escapeHTML(formatMoney(r.lineTotal))+'</td></tr>').join("")+'</table><h2>'+escapeHTML(formatMoney(sale.total))+'</h2><p>'+tr("Mode de paiement")+' : '+escapeHTML(sale.payment)+'</p>'+ (sale.sync_status==="pending"?'<p>'+tr("Synchronisation en attente")+'</p>':'') );popup.document.close();popup.print();}
-async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCart.size||!requireCurrentSubscriptionWrite("posStatus"))return;const total=posTotal(),payment=$("posPayment").value,received=$("posReceived").value;if(!Number.isSafeInteger(total)||total<=0||!["cash","wave","orange_money","other"].includes(payment)||(payment==="cash"&&received!==""&&(!Number.isSafeInteger(Number(received))||Number(received)<total))){setMessage("posStatus","Montant ou paiement invalide.",true);return;}
-posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
-let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);tx.objectStore("sync_queue").put(operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});saved=true;if(currentBusinessId!==business)return;posCart.clear();$("posForm").reset();posTicket=sale;$("posLastTicket").hidden=false;setMessage("posStatus","Vente enregistrée sur cet appareil. Synchronisation en attente.");if(navigator.onLine){await syncPendingOperations();await syncProductsFromCloud();await syncSalesFromCloud();const pending=(await all("sync_queue")).find(r=>r.id===operation.id);if(pending?.status==="blocked"){posTicket=null;$("posLastTicket").hidden=true;setMessage("posStatus","Vente en conflit : vérification manuelle nécessaire.",true);}else if(!pending){posTicket={...sale,sync_status:"synced"};setMessage("posStatus","Vente enregistrée et synchronisée avec succès.");}}await render();await refreshCashInterface();}catch(err){setMessage("posStatus",saved?"Vente enregistrée localement. Actualisation différée.":err.message||"Enregistrement impossible.",!saved);}finally{posBusy=false;drawPos();}}
-function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",guardRegisterAction(submitPos,"posStatus",true));$("posNew").addEventListener("click",()=>{if(!registerBusy&&!posBusy&&(!posCart.size||confirm("Vider le panier ?"))){posCart.clear();$("posForm").reset();drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printPosTicket(posTicket));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posLastTicket").hidden=true;drawPos();});}
+
+function printPosTicket(sale){if(!sale||sale.business_id!==currentBusinessId||!posAllowed()||sale.sync_status==="rejected")return;const popup=window.open("","_blank");if(!popup){$("posStatus").textContent="Autorisez les fenêtres surgissantes pour imprimer.";return;}const tr=v=>escapeHTML(window.samaTranslateLabel?.(v,$("language")?.value)||v);popup.document.write('<!doctype html><meta charset="utf-8"><title>'+tr("Ticket de vente")+'</title><style>body{font:13px Arial;color:#123c32;max-width:360px;margin:20px auto}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{padding:8px 3px;border-bottom:1px solid #ddd;text-align:left}@media print{body{margin:0}}</style><h1>'+escapeHTML(currentBusinessName||'SAMA BUSINESS')+'</h1><h2>'+tr("Ticket de vente")+'</h2><p>'+escapeHTML(inventoryReportDate(sale.date))+'</p><small>'+escapeHTML(sale.id)+'</small><table><tr><th>'+tr("Produit")+'</th><th>'+tr("Quantité")+'</th><th>'+tr("Total")+'</th></tr>'+sale.items.map(r=>'<tr><td>'+escapeHTML(r.productName)+'</td><td>'+escapeHTML(r.quantity)+'</td><td>'+escapeHTML(formatMoney(r.lineTotal))+'</td></tr>').join("")+'</table><h2>'+escapeHTML(formatMoney(sale.total))+'</h2><p>'+tr("Mode de paiement")+' : '+tr(({cash:'Espèces',orange_money:'Orange Money',wave:'Wave',other:'Autres moyens'})[sale.payment]||sale.payment)+'</p>'+ (sale.payment==="cash" && sale.received!=null ? '<p>'+tr("Montant reçu du client")+' : '+escapeHTML(formatMoney(sale.received))+'<br>'+tr("Monnaie à rendre")+' : '+escapeHTML(formatMoney(sale.change))+'</p>':'')+ (sale.sync_status==="pending"?'<p>'+tr("Synchronisation en attente")+'</p>':'') );popup.document.close();popup.print();}
+async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCart.size||!requireCurrentSubscriptionWrite("posStatus"))return;const total=posTotal(),payment=$("posPayment").value,received=$("posReceived").value;const tender=posPaymentState(total,payment,received);if(!tender.valid){setMessage("posStatus","Montant ou paiement invalide.",true);return;}
+const profile=window.SamaStaffSession.getActiveProfile();
+const sameSession=()=>currentBusinessId===business&&profile===window.SamaStaffSession.getActiveProfile();
+posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,received:tender.received,change:tender.change,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
+let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);tx.objectStore("sync_queue").put(operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});
+  saved=true;
+  if(!sameSession())return;
+  posCart.clear();$("posForm").reset();posTicket=sale;
+  $("posLastTicket").hidden=false;
+  setMessage("posStatus","Vente enregistrée sur cet appareil. Synchronisation en attente.");
+  if(navigator.onLine){
+    await syncPendingOperations();
+    if(!sameSession())return;
+    const pending=(await all("sync_queue")).find(r=>r.id===operation.id);
+    if(!sameSession())return;
+    if(pending?.status==="blocked"){
+      posTicket=null;$("posLastTicket").hidden=true;
+      setMessage("posStatus","Vente en conflit : vérification manuelle nécessaire.",true);
+    }else if(!pending){
+      posTicket={...sale,sync_status:"synced"};
+      setMessage("posStatus","Vente enregistrée et synchronisée avec succès.");
+    }
+    await Promise.allSettled([syncProductsFromCloud(),syncSalesFromCloud()]);
+  }
+  if(sameSession())await render();
+  if(sameSession())await refreshCashInterface();
+} catch(err) {
+  if(sameSession() && (!saved || posTicket?.sync_status==="pending"))
+    setMessage("posStatus",saved?"Vente enregistrée localement. Actualisation différée.":err.message||"Enregistrement impossible.",!saved);
+} finally {posBusy=false;drawPos();}}
+async function printLastPosTicket(){
+  const ticket=posTicket;
+  if(!ticket || !posAllowed())return;
+  const current=await getLocalRecord("sales",ticket.id);
+  if(ticket!==posTicket || !posAllowed())return;
+  if(!current || current.business_id!==currentBusinessId || current.sync_status==="rejected"){
+    posTicket=null;$("posLastTicket").hidden=true;
+    setMessage("posStatus","Ticket indisponible. Vérifiez l’historique des ventes.",true);
+    return;
+  }
+  printPosTicket({...ticket,sync_status:current.sync_status||"synced"});
+}
+function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,e.target.value.trim()===""?NaN:Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",guardRegisterAction(submitPos,"posStatus",true));$("posNew").addEventListener("click",()=>{if(!registerBusy&&!posBusy&&(!posCart.size||confirm("Vider le panier ?"))){posCart.clear();$("posForm").reset();$("posStatus").textContent="";drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printLastPosTicket().catch(()=>setMessage("posStatus","Ticket indisponible. Vérifiez l’historique des ventes.",true)));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posForm").reset();$("posStatus").textContent="";$("posSearch").value="";$("posLastTicket").hidden=true;drawPos();});}
 
 async function renderSaleProductResults(query = "", products = null) {
   const target = $("saleProductResults");
@@ -3093,9 +3163,13 @@ function renderSamaDashboardVisuals(sales) {
 async function render() {
   if (!db) return;
 
+  const business=currentBusinessId, profile=window.SamaStaffSession?.getActiveProfile?.();
+  if(!business || !profile)return;
+  const cashier=profile.role==="cashier";
   const products = await all("products");
   const sales = await all("sales");
-  const expenses = await all("expenses");
+  const expenses = cashier ? [] : await all("expenses");
+  if (business!==currentBusinessId || profile!==window.SamaStaffSession.getActiveProfile())return;
 
   // Les opérations définitivement rejetées restent dans l'historique local
   // pour audit, mais ne doivent entrer dans aucun total comptable.
@@ -3155,11 +3229,11 @@ async function render() {
   }
 
   if ($("expenses")) {
-    $("expenses").textContent = formatMoney(expenseTotal);
+    $("expenses").textContent = cashier ? "—" : formatMoney(expenseTotal);
   }
 
   if ($("profit")) {
-    $("profit").textContent = formatMoney(profit);
+    $("profit").textContent = cashier ? "—" : formatMoney(profit);
   }
 
   if ($("stockCount")) {
@@ -3377,9 +3451,66 @@ function purchaseAllowed(){return canViewBusinessAnalytics();}
 function refreshPurchaseAccess(){const allowed=purchaseAllowed();for(const id of ["purchaseHub","purchaseHistory"])if($(id))$(id).hidden=!allowed;if(!allowed){if($("purchasePanel"))$("purchasePanel").hidden=true;purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];$("purchaseHistoryList")?.replaceChildren();}}
 function drawPurchaseLines(){const list=$("purchaseLines");if(!list)return;list.innerHTML=purchaseRows.map((r,i)=>'<div class="purchase-line"><label>Produit<select data-purchase-field="product_id" data-index="'+i+'" required><option value="">Choisir un produit</option>'+purchaseCatalog.map(p=>'<option value="'+escapeHTML(p.id)+'"'+(p.id===r.product_id?' selected':'')+'>'+escapeHTML(p.name)+'</option>').join("")+'</select></label><div class="purchase-line-fields"><label>Quantité<input type="number" min="1" max="1000000" step="1" required data-purchase-field="quantity" data-index="'+i+'" value="'+escapeHTML(r.quantity)+'"></label><label>Prix d’achat unitaire<input type="number" min="0" max="1000000000" step="1" required data-purchase-field="unit_cost" data-index="'+i+'" value="'+escapeHTML(r.unit_cost)+'"></label></div><button type="button" class="button secondary" data-purchase-remove="'+i+'">Retirer</button></div>').join("");updatePurchaseTotal();}
 function updatePurchaseTotal(){$("purchaseTotal").textContent=formatMoney(purchaseRows.reduce((n,r)=>n+(Number(r.quantity)||0)*(Number(r.unit_cost)||0),0));}
-function openPurchase(id=""){if(!purchaseAllowed())return;if(!navigator.onLine){alert("Connexion Internet nécessaire.");return;}if(purchaseRows.length&& !$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
+function openPurchase(id=""){if(purchaseBusy||!purchaseAllowed())return;if(!navigator.onLine){alert("Connexion Internet nécessaire.");return;}if(purchaseRows.length&& !$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
 async function loadPurchaseHistory(){if(!purchaseAllowed()||!navigator.onLine)return;const business=currentBusinessId;try{const rows=await window.SamaGateway.call("get_purchases");if(business!==currentBusinessId||!purchaseAllowed())return;purchaseHistoryRows=rows||[];$("purchaseSuppliers").innerHTML=[...new Set(purchaseHistoryRows.map(r=>r.supplier_name))].map(n=>'<option value="'+escapeHTML(n)+'"></option>').join("");$("purchaseHistoryList").innerHTML=purchaseHistoryRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.payment_method==="credit"?"À crédit":r.payment_method)+'</small></span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></summary><div class="reports-archive-body">'+r.lines.map(l=>'<div class="report-line"><span>'+escapeHTML(l.name)+' × '+escapeHTML(l.quantity)+'</span><strong>'+escapeHTML(formatMoney(l.subtotal))+'</strong></div>').join("")+'<button type="button" class="button secondary" data-purchase-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button></div></details>').join("")||'<p class="muted">Aucun approvisionnement enregistré.</p>';}catch(e){$("purchaseHistoryList").textContent=e.message||"Historique indisponible.";}}
 function printPurchase(r){if(!r||!purchaseAllowed())return;const p=window.open("","_blank");if(!p)return;const esc=escapeHTML;p.document.write('<!doctype html><meta charset="utf-8"><title>Bon d’approvisionnement</title><style>body{font:14px Arial;margin:30px;color:#123c32}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}@page{size:A4;margin:15mm}</style><h1>SAMA BUSINESS</h1><h2>Bon d’approvisionnement</h2><p>'+esc(r.supplier_name)+' · '+esc(inventoryReportDate(r.created_at))+'</p><p>'+esc(r.invoice_reference||r.id)+' · '+esc(r.payment_method)+'</p><table><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th>Total</th></tr>'+r.lines.map(l=>'<tr>'+[l.name,l.quantity,formatMoney(l.unit_cost),formatMoney(l.subtotal)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</table><h2>'+esc(formatMoney(r.total))+'</h2>');p.document.close();p.print();}
+function purchasePayload(rows, supplier, invoice, payment) {
+  if (!supplier || supplier.length>120 || invoice.length>100 ||
+      !["cash","wave","orange_money","other","credit"].includes(payment))
+    throw new Error("Vérifiez le fournisseur, la facture et le paiement.");
+  const lines = rows.map(r=>({product_id:r.product_id,quantity:Number(r.quantity),unit_cost:Number(r.unit_cost)}));
+  if (!lines.length || lines.length>100 || rows.some(r=>String(r.unit_cost??"").trim()==="") ||
+      lines.some(r=>!r.product_id || !Number.isSafeInteger(r.quantity) || r.quantity<1 || r.quantity>1000000 ||
+        !Number.isSafeInteger(r.unit_cost) || r.unit_cost<0 || r.unit_cost>1000000000) ||
+      !Number.isSafeInteger(lines.reduce((n,r)=>n+r.quantity*r.unit_cost,0)))
+    throw new Error("Vérifiez les produits, quantités et prix.");
+  if (new Set(lines.map(r=>r.product_id)).size!==lines.length)
+    throw new Error("Regroupez les quantités du même produit sur une seule ligne.");
+  return {supplier,invoice,payment,lines};
+}
+
+async function submitPurchase(event) {
+  event.preventDefault();
+  if (purchaseBusy || !purchaseAllowed()) return;
+  const message=(text,error=false)=>setMessage("purchaseStatus",text,error);
+  if (!navigator.onLine) return message("Connexion Internet nécessaire.",true);
+  const business=currentBusinessId, profile=window.SamaStaffSession.getActiveProfile();
+  const same=()=>business===currentBusinessId && profile===window.SamaStaffSession.getActiveProfile();
+  let payload;
+  try {
+    payload=purchasePayload(purchaseRows,$("purchaseSupplier").value.trim(),$("purchaseInvoice").value.trim(),$("purchasePayment").value);
+  } catch(e) { return message(e.message,true); }
+  if (!confirm("Valider cet approvisionnement ?")) return;
+  purchaseBusy=true;
+  const controls=Array.from($("purchaseForm").elements).filter(el=>!el.disabled);
+  controls.forEach(el=>el.disabled=true);
+  let confirmed=false;
+  try {
+    purchaseKey=purchaseKey||uuid();
+    const result=await window.SamaGateway.call("submit_purchase",{id:purchaseKey,...payload});
+    if (!same()) return;
+    if (result?.id!==purchaseKey) throw new Error("Confirmation manquante.");
+    confirmed=true;
+    purchaseRows=[];purchaseKey=null;
+    $("purchaseForm").reset();
+    drawPurchaseLines();
+    message("Approvisionnement enregistré avec succès.");
+    inventoryData=null;
+    await syncProductsFromCloud();
+    if (!same()) return;
+    await render();
+    if (!same()) return;
+    await Promise.all([loadAdvancedInventory(true),refreshCashInterface(),loadPurchaseHistory(),loadSupplierDebts()]);
+  } catch(err) {
+    if (!same()) return;
+    if (confirmed) message("Achat enregistré. Actualisez le stock sans ressaisir le bon.",true);
+    else if ([400,403,409,422].includes(err.status)) message(err.message,true);
+    else message("Confirmation en attente. Vérifiez l’historique avant de réessayer le même bon.",true);
+  } finally {
+    controls.forEach(el=>el.disabled=false);
+    purchaseBusy=false;
+  }
+}
 function setupPurchases(){
 $("purchaseOpen")?.addEventListener("click",()=>openPurchase());
 $("purchaseCancel")?.addEventListener("click",()=>{if(purchaseBusy)return;if(confirm("Fermer le bon d’approvisionnement ?")){$("purchasePanel").hidden=true;purchaseRows=[];purchaseKey=null;}});
@@ -3387,11 +3518,11 @@ $("purchaseAdd")?.addEventListener("click",()=>{if(purchaseBusy||purchaseRows.le
 $("purchaseLines")?.addEventListener("input",e=>{const field=e.target.dataset.purchaseField,i=Number(e.target.dataset.index);if(!field||!purchaseRows[i])return;purchaseRows[i][field]=e.target.value;purchaseKey=null;if(field==="product_id"){purchaseRows[i].unit_cost=String(purchaseCatalog.find(p=>p.id===e.target.value)?.cost??"");drawPurchaseLines();}else updatePurchaseTotal();});
 $("purchaseLines")?.addEventListener("click",e=>{const b=e.target.closest("[data-purchase-remove]");if(b&&!purchaseBusy&&purchaseRows.length>1){purchaseRows.splice(Number(b.dataset.purchaseRemove),1);purchaseKey=null;drawPurchaseLines();}});
 $("purchaseForm")?.addEventListener("input",e=>{if(!e.target.dataset.purchaseField)purchaseKey=null;});
-$("purchaseForm")?.addEventListener("submit",async e=>{e.preventDefault();if(purchaseBusy||!purchaseAllowed()||!navigator.onLine)return;const status=$("purchaseStatus");const lines=purchaseRows.map(r=>({product_id:r.product_id,quantity:Number(r.quantity),unit_cost:Number(r.unit_cost)}));if(!lines.length||new Set(lines.map(r=>r.product_id)).size!==lines.length||lines.some(r=>!r.product_id||!Number.isSafeInteger(r.quantity)||r.quantity<1||!Number.isSafeInteger(r.unit_cost)||r.unit_cost<0)){status.textContent="Vérifiez les produits, quantités et prix.";return;}if(!confirm("Valider cet approvisionnement ?"))return;purchaseBusy=true;const button=$("purchaseSubmit");button.disabled=true;purchaseKey=purchaseKey||crypto.randomUUID();const business=currentBusinessId;try{await window.SamaGateway.call("submit_purchase",{id:purchaseKey,supplier:$("purchaseSupplier").value.trim(),invoice:$("purchaseInvoice").value.trim(),payment:$("purchasePayment").value,lines});if(business!==currentBusinessId)return;purchaseRows=[];purchaseKey=null;$("purchaseForm").reset();drawPurchaseLines();status.textContent="Approvisionnement enregistré avec succès.";await syncProductsFromCloud();await render();inventoryData=null;await loadAdvancedInventory(true);await refreshCashInterface();await loadPurchaseHistory();await loadSupplierDebts();}catch(err){status.textContent=err.message||"Enregistrement impossible.";}finally{purchaseBusy=false;button.disabled=false;}});
+$("purchaseForm")?.addEventListener("submit",submitPurchase);
 $("purchaseRefresh")?.addEventListener("click",loadPurchaseHistory);$("purchaseHistory")?.addEventListener("toggle",()=>{if($("purchaseHistory").open)loadPurchaseHistory();});$("purchaseHistoryList")?.addEventListener("click",e=>{const b=e.target.closest("[data-purchase-pdf]");if(b)printPurchase(purchaseHistoryRows.find(r=>r.id===b.dataset.purchasePdf));});
 $("catalogSearch")?.addEventListener("input",()=>{const q=$("catalogSearch").value.toLowerCase();document.querySelectorAll("#productsList .product-record").forEach(el=>{el.hidden=!el.textContent.toLowerCase().includes(q);});});
 $("purchaseHub")?.addEventListener("click",e=>{const b=e.target.closest("[data-product-jump]");if(!b)return;const t=$(b.dataset.productJump);if(t){const details=t.closest("details");if(details)details.open=true;t.scrollIntoView({behavior:"smooth",block:"start"});}});
-window.addEventListener("sama:profile-changed",()=>{purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];purchaseCatalog=[];$("purchasePanel").hidden=true;$("purchaseForm").reset();$("purchaseHistoryList").replaceChildren();refreshPurchaseAccess();});
+window.addEventListener("sama:profile-changed",()=>{purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];purchaseCatalog=[];$("purchaseStatus").textContent="";$("purchaseSuppliers").replaceChildren();$("purchaseLines").replaceChildren();$("purchasePanel").hidden=true;$("purchaseForm").reset();$("purchaseHistoryList").replaceChildren();refreshPurchaseAccess();});
 }
 
 function renderProducts(products) {
@@ -3420,9 +3551,7 @@ function renderProducts(products) {
           ${formatMoney(product.price)}
           · Stock : ${escapeHTML(product.stock)}
         </div>
-        <small class="muted">
-          Coût d'achat : ${formatMoney(product.cost)}
-        </small>
+        ${activeRole === "cashier" ? "" : '<small class="muted">Coût d’achat : ' + formatMoney(product.cost) + '</small>'}
       </div>
 
 ${!canManageProducts ? "" : `
@@ -4293,6 +4422,22 @@ function updateProfileAccessUI() {
   }
 
   const isViewer = role === "viewer";
+  const cashier = role === "cashier";
+  const expenseTab = document.querySelector('[data-view="expenses"]');
+  if (expenseTab) {
+    expenseTab.hidden=cashier;
+    expenseTab.classList.toggle("hidden",cashier);
+    expenseTab.setAttribute("aria-hidden",String(cashier));
+  }
+  if (cashier) {
+    $("expensesList")?.replaceChildren();
+    $("recent")?.replaceChildren();
+    $("expenseForm")?.reset();
+  }
+  for (const id of ["expenses","profit"]) {
+    const card=$(id)?.closest(".metric-card");
+    if(card){card.hidden=cashier;card.classList.toggle("hidden",cashier);}
+  }
   const canManageProducts = ["owner", "manager"].includes(role);
 
   const expenseForm = $("expenseForm");
@@ -4315,7 +4460,7 @@ function updateProfileAccessUI() {
   const productForm = $("productForm");
   if (productForm) productForm.hidden = !canManageProducts;
 
-  if (isViewer && $("view-sales")?.classList.contains("active")) {
+  if ((isViewer && $("view-sales")?.classList.contains("active")) || (cashier && $("view-expenses")?.classList.contains("active"))) {
     document.querySelectorAll("[data-view]").forEach((item) =>
       item.classList.toggle("active", item.dataset.view === "dashboard")
     );
@@ -4377,7 +4522,7 @@ function setupNavigation() {
       const viewName = button.dataset.view;
 
       const activeRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
-      if (viewName === "sales" && activeRole === "viewer") {
+      if ((viewName === "sales" && activeRole === "viewer") || (viewName === "expenses" && activeRole === "cashier")) {
         updateProfileAccessUI();
         return;
       }
@@ -5520,6 +5665,54 @@ Object.assign(translations.wo, {
   "Aucun rapport hebdomadaire archivé pour le moment.": "Dencaguñu benn rapooru ayu-bés.",
   "Synthèse du lundi au dimanche, après clôture de la caisse du dimanche.": "Tënk bi dale ko altine ba dibéer, ginnaaw tëju kes bi ci dibéer."
 });
+Object.assign(translations.en,{
+  "Type de rapport": "Report type",
+  "Toutes les périodes": "All periods",
+  "Panier multiproduit et ticket de vente": "Multi-item cart and receipt",
+  "Approvisionnements et dettes fournisseurs": "Purchases and supplier debts",
+  "Inventaires et suivi du stock": "Inventory counts and stock tracking",
+  "Montant exact si vide": "Leave blank for exact payment",
+  "Le montant reçu est insuffisant ou invalide.": "The amount received is insufficient or invalid.",
+  "Monnaie à rendre": "Change due",
+  "Stock, prix ou quantité invalide.": "Invalid stock, price or quantity.",
+  "Ticket indisponible. Vérifiez l’historique des ventes.": "Receipt unavailable. Check the sales history.",
+  "Achat enregistré. Actualisez le stock sans ressaisir le bon.": "Purchase saved. Refresh stock without entering the purchase again.",
+  "Confirmation en attente. Vérifiez l’historique avant de réessayer le même bon.": "Confirmation pending. Check the purchase history before retrying the same order.",
+  "Regroupez les quantités du même produit sur une seule ligne.": "Combine quantities for the same product on one line.",
+  "Vérifiez le fournisseur, la facture et le paiement.": "Check the supplier, invoice and payment.",
+  "Montant reçu du client": "Amount received",
+  "Ticket de vente": "Sales receipt",
+  "Point de vente": "Point of sale",
+  "Panier vide.": "Empty cart.",
+  "Nouvelle vente": "New sale",
+  "Sélection des produits": "Select products",
+  "Encaisser la vente": "Take payment",
+  "Imprimer le ticket": "Print receipt"
+});
+Object.assign(translations.wo,{
+  "Type de rapport": "Xeetu rapoor",
+  "Toutes les périodes": "Diir yépp",
+  "Panier multiproduit et ticket de vente": "Paniye bu am ay mbir ak resi",
+  "Approvisionnements et dettes fournisseurs": "Jënd yi ak boru ñi lay jaay",
+  "Inventaires et suivi du stock": "Waññ ak topp stock bi",
+  "Montant exact si vide": "Bàyyi ko su mat sëkk",
+  "Le montant reçu est insuffisant ou invalide.": "Xaalis bi nga jot matul walla jubul.",
+  "Monnaie à rendre": "Weccit wi",
+  "Stock, prix ou quantité invalide.": "Stock bi, njëg bi walla lim bi jubul.",
+  "Ticket indisponible. Vérifiez l’historique des ventes.": "Resi bi jàppandil. Seetal jaar-jaaru jaay yi.",
+  "Achat enregistré. Actualisez le stock sans ressaisir le bon.": "Jënd bi denc na. Yeesalal stock bi te bul bindaat jënd bi.",
+  "Confirmation en attente. Vérifiez l’historique avant de réessayer le même bon.": "Ñu ngi xaar ndëggal. Seetal jaar-jaaru jënd yi bala ngay jéemaat.",
+  "Regroupez les quantités du même produit sur une seule ligne.": "Booleel limu benn mbir ci benn rëdd.",
+  "Vérifiez le fournisseur, la facture et le paiement.": "Seetal ki lay jaay, faktir bi ak pey gi.",
+  "Montant reçu du client": "Xaalis bi nga jot",
+  "Ticket de vente": "Resi jaay",
+  "Point de vente": "Bérabu jaay",
+  "Panier vide.": "Paniye bi amul dara.",
+  "Nouvelle vente": "Jaay bu bees",
+  "Sélection des produits": "Tànn mbir yi",
+  "Encaisser la vente": "Jël pey gi",
+  "Imprimer le ticket": "Móol resi bi"
+});
 window.samaTranslateLabel=(label,code)=>translations[code||$("language")?.value||"fr"]?.[label]||label;
 Object.assign(translations.en,{"Activité de l’équipe":"Team activity","Suivi des opérations confirmées par le serveur.":"Track transactions confirmed by the server.","Aujourd’hui":"Today","7 derniers jours":"Last 7 days","30 derniers jours":"Last 30 days","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Unsynchronized offline transactions are excluded. Transactions without an assigned profile are grouped separately.","Chargement de l’activité…":"Loading activity…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Connect to the internet to view team activity.","Ventes confirmées":"Confirmed sales","Sans profil attribué / propriétaire":"Unassigned / owner","Ouvertures de caisse":"Cash register openings","Clôtures de caisse":"Cash register closures","Dernière activité":"Last activity","Activité de l’équipe indisponible.":"Team activity unavailable.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Team activity is restricted to Business or Premium owners."});
 Object.assign(translations.wo,{"Activité de l’équipe":"Liggéeyu ekip bi","Suivi des opérations confirmées par le serveur.":"Saytu liggéey yi serveur bi dëggal.","Aujourd’hui":"Tey","7 derniers jours":"7 fan yi weesu","30 derniers jours":"30 fan yi weesu","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Liggéey yi ñu jokkoowul bokkuñu ci. Yi amul profil ñu boole leen.","Chargement de l’activité…":"Mi ngi yeb liggéey yi…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Jokkoo ak internet ngir xool liggéeyu ekip bi.","Ventes confirmées":"Jaay yi ñu dëggal","Sans profil attribué / propriétaire":"Amul profil / boroom","Ouvertures de caisse":"Ubbi kes yi","Clôtures de caisse":"Tëj kes yi","Dernière activité":"Liggéey bu mujj","Activité de l’équipe indisponible.":"Liggéeyu ekip bi amul léegi.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Boroom Business walla Premium rekk moo man a xool liggéeyu ekip bi."});
@@ -5676,8 +5869,10 @@ async function refreshCashInterface() {
   const expected = $("expectedCash");
   const difference = $("cashDifference");
 
+  const profile=window.SamaStaffSession?.getActiveProfile?.(), business=currentBusinessId;
   try {
     const register = await features.refreshRegister();
+    if(profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
 
     if (!register) {
       if (status) {
@@ -5706,7 +5901,7 @@ async function refreshCashInterface() {
 
       if (expected) {
         expected.textContent =
-          features.money(register.expected_amount);
+          register.expected_amount == null ? "—" : features.money(register.expected_amount);
       }
 
       if (difference) {
@@ -5724,7 +5919,7 @@ async function refreshCashInterface() {
 
       if (expected) {
         expected.textContent =
-          features.money(register.expected_amount);
+          register.expected_amount == null ? "—" : features.money(register.expected_amount);
       }
 
       if (difference) {
@@ -5734,6 +5929,11 @@ async function refreshCashInterface() {
     }
 
   } catch (error) {
+    if(profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
+    if(expected)expected.textContent="—";
+    if(difference)difference.textContent="—";
+    if(openForm)openForm.hidden=true;
+    if(closeForm)closeForm.hidden=true;
     console.error(
       "Erreur d'actualisation de la caisse :",
       error

@@ -588,6 +588,8 @@ async function getDailyReports() {
       ["Bénéfice brut", pdfMoney(totals.gross_profit)],
       ["Bénéfice net", pdfMoney(totals.net_profit)],
       ...(kind === "weekly" ? [["Écart de caisse",pdfMoney(totals.cash_difference)]] : []),
+      ...(kind === "periodic" ? [["Écart de caisse",pdfMoney(snapshot.cash_closures?.cash_difference_total)],
+        ...(totals.closed_days == null ? [["Jours clôturés",pdfNumber(snapshot.cash_closures?.closures_count)]] : [])] : []),
       ...(totals.closed_days != null ? [["Jours clôturés", pdfNumber(totals.closed_days)]] : []),
       ...(stock.stock_value_cost != null ? [["Valeur du stock au coût", pdfMoney(stock.stock_value_cost)]] : [])
     ];
@@ -646,15 +648,19 @@ async function getDailyReports() {
     const plan=typeof getEffectiveSubscriptionPlan==="function"?getEffectiveSubscriptionPlan():"starter";
     if(!["business","premium"].includes(plan)){target.replaceChildren();return;}
     const visibleReports=currentPeriodicReports.filter(r=>plan==="premium"||["monthly","quarterly"].includes(r.report_type));
+    const previous = target.querySelector("#periodicType")?.value || "";
     target.innerHTML = `
       <section class="panel periodic-reports-section">
         <h2>Rapports périodiques</h2>
         <p class="muted">Archives générées automatiquement selon votre abonnement.</p>
+        <label for="periodicType">Type de rapport</label>
+        <select id="periodicType"><option value="">Toutes les périodes</option>${Object.entries(labels).filter(([type])=>periodicAllowed(type)).map(([type,label])=>'<option value="'+type+'">'+escapeHTML(label)+'</option>').join("")}</select>
+        <p class="muted" id="periodicEmpty" hidden>Aucun rapport pour ces filtres.</p>
         ${visibleReports.length ? visibleReports.map((report) => {
           const t = report.snapshot?.totals || {};
           const stock = report.snapshot?.stock || {};
           return `
-            <article class="record report-record periodic-report-record">
+            <article class="record report-record periodic-report-record" data-period-type="${escapeHTML(report.report_type)}">
               <div class="report-record-header">
                 <div><strong>${labels[report.report_type] || escapeHTML(report.report_type)}</strong>
                   <small class="muted">Du ${escapeHTML(report.period_start)} au ${escapeHTML(report.period_end)}</small>
@@ -687,6 +693,22 @@ async function getDailyReports() {
             </article>`;
         }).join("") : '<p class="muted">Aucun rapport périodique disponible pour votre forfait pour le moment.</p>'}
       </section>`;
+    const select=target.querySelector("#periodicType");
+    if(select){
+      const filter=()=>{
+        const rows=target.querySelectorAll("[data-period-type]");
+        let shown=0;
+        for(const row of rows){
+          row.hidden=Boolean(select.value && select.value!==row.dataset.periodType);
+          row.classList.toggle("hidden",row.hidden);
+          if(!row.hidden)shown++;
+        }
+        target.querySelector("#periodicEmpty").hidden=!rows.length||shown>0;
+      };
+      if(previous && periodicAllowed(previous))select.value=previous;
+      select.addEventListener("change",filter);
+      filter();
+    }
   }
 
   async function getWeeklyReports() {
@@ -1292,6 +1314,11 @@ async function refreshRegister() {
   if (!register) return null;
 
   if(register.status!=="open") return currentRegister;
+  // Les achats en espèces ne sont pas lisibles avec le profil consultation.
+  if(window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer") {
+    currentRegister={...register,expected_amount:null};
+    return currentRegister;
+  }
   const totals = await getCashTotals(register);
 
   if (register.status === "open") {
