@@ -4844,6 +4844,8 @@ function translateSubscriptionStatus(source, code) {
     .replace(/ Ensuite : 7 jours gratuits (Starter|Business|Premium) à partir du ([^.]+)\./, (_, plan, date) => en ? " Then: 7 free days of " + plan + " starting " + date + "." : " Ginnaaw loolu: 7 fan yu amul fay ci " + plan + " dale ko " + date + ".");
 }
 
+Object.assign(translations.en, {"Tarifs et économies":"Prices and savings","1 mois":"1 month","3 mois":"3 months","12 mois":"12 months","Sans remise":"No discount","économisés":"saved","Grille tarifaire":"Pricing table","Les tarifs ci-dessous sont consultables même lorsque le changement de durée est temporairement indisponible.":"Prices below remain visible even when changing the billing period is temporarily unavailable."});
+Object.assign(translations.wo, {"Tarifs et économies":"Njëg yi ak wàññi yi","1 mois":"1 weer","3 mois":"3 weer","12 mois":"12 weer","Sans remise":"Amul wàññi","économisés":"ñu wàññi","Grille tarifaire":"Limug njëg yi","Les tarifs ci-dessous sont consultables même lorsque le changement de durée est temporairement indisponible.":"Mën nga xool njëg yii doonte mënuloo soppi diiru abonmaa bi léegi."});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
