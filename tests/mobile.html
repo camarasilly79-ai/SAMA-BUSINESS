@@ -27,6 +27,9 @@ async function test(){
    for(const e of doc.querySelectorAll(".auth-card>section"))e.classList.toggle("hidden",e.id!==name);
    for(const e of doc.querySelectorAll(".view")){const on=e.id==="view-"+name;e.classList.toggle("active",on);e.classList.toggle("hidden",!on);e.hidden=!on}
    for(const k of ["subscriptionTab","reportSettingsTab","subscriptionPlans","sbPilot","pilotBody","trialReminder","openCashForm"]){const e=id(k);if(e){e.hidden=false;e.classList.remove("hidden")}}
+   id("profilePinConfirm").classList.remove("hidden");
+   id("profilePinConfirmLabel").classList.remove("hidden");
+   id("profilePinDescription").textContent="Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret.";
    id("pilotTitle").textContent="Enregistrer la première vente";id("pilotTip").textContent="Choisis le produit, la quantité et le paiement reçu. Vérifie le total avant de valider.";
    id("pilotNext").textContent="Aller aux ventes";
    id("businessLabel").textContent="Boutique du quartier de la Médina";
