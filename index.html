@@ -15,8 +15,8 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=20261212stable74" defer></script>
-<script src="app.js?v=20261212pages78" defer></script>
+   <script src="features.js?v=20261212starter79" defer></script>
+<script src="app.js?v=20261212starter79" defer></script>
 
 <script>
 (function () {
@@ -74,6 +74,11 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 #sbDocs>div{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;font-size:13px}
 #sbDocs button{width:auto;min-height:42px;padding:8px 14px;border-radius:10px;background:#104637;color:white;border:0;cursor:pointer;font-size:15px}
 #sbDocs iframe{border:none;width:100%;min-height:0;flex:1}
+</style><style>
+#view-reports .sb-report-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;padding:14px;background:#eff7f3;border:1px solid #d6e6de;border-radius:14px;margin:12px 0}
+#view-reports .sb-report-filters label{display:grid;gap:6px;flex:1 1 170px;min-width:0;color:#123c32;font-size:14px;font-weight:600;margin:0}
+#view-reports .sb-report-filters :is(select,input,button){box-sizing:border-box;min-width:0;width:100%;min-height:44px;margin:0;font-size:16px}
+#view-reports .sb-report-filters button{flex:0 1 auto;width:auto}
 </style></head>
 
 <body>
@@ -702,7 +707,15 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <button type="button" data-report-shortcut="inventory" hidden><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5v9l-9 5-9-5V8l9-5ZM3 8l9 5 9-5m-9 5v9"/></svg></span><span>Inventaire</span><span class="reports-shortcut-arrow" aria-hidden="true">›</span></button>
         </div></section>
         <section class="reports-surface reports-archives"><div class="reports-section-heading"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></svg></span><h2>Archives des rapports</h2></div>
-          <details class="reports-archive" data-report-archive="daily"><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><span class="reports-archive-copy"><strong>Rapports journaliers</strong><small>Historique des clôtures</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div id="reportsList"></div></div></details>
+          <details class="reports-archive" data-report-archive="daily"><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><span class="reports-archive-copy"><strong>Rapports journaliers</strong><small>Historique des clôtures</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div class="sb-report-filters">
+            <label><span>Date de clôture</span><input type="date" id="reportDateFilter"></label>
+            <label><span>État du rapport</span><select id="reportStatusFilter">
+              <option value="">Tous les états</option><option value="local">Provisoire</option>
+              <option value="pending">En attente</option><option value="sending">En cours d’envoi</option>
+              <option value="sent">Envoyé</option><option value="failed">Échec</option>
+            </select></label>
+            <button type="button" id="clearReportFilters" class="button secondary">Effacer les filtres</button>
+          </div><div id="reportsList"></div></div></details>
           <details class="reports-archive" data-report-archive="weekly" hidden><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2"/></svg></span><span class="reports-archive-copy"><strong>Rapports hebdomadaires</strong><small>Synthèse du lundi au dimanche</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div id="weeklyReportsList"></div></div></details>
           <details class="reports-archive" data-report-archive="periodic" hidden><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></span><span class="reports-archive-copy"><strong>Rapports périodiques</strong><small>Archives selon votre abonnement</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div id="periodicReportsList"></div></div></details>
           <details class="reports-archive" data-report-archive="inventory" hidden><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5v9l-9 5-9-5V8l9-5ZM3 8l9 5 9-5m-9 5v9"/></svg></span><span class="reports-archive-copy"><strong>Rapports d’inventaire</strong><small>Comptages et stocks validés</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><section id="inventoryReportsPanel" class="inventory-report-content" hidden><div class="reports-inline-tools"><button type="button" class="secondary-button" id="inventoryReportsRefresh">Actualiser</button></div><p id="inventoryReportsStatus" role="status" class="muted"></p><div id="inventoryReportsList"></div><button id="inventoryReportsMore" type="button" class="secondary-button" hidden>Charger les rapports précédents</button></section></div></details>
