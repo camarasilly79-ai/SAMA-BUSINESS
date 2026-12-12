@@ -235,6 +235,16 @@ async function readCachedBusinessData(action, filters) {
   return cached.data;
 }
 
+function localCashKey(day=businessDate()) { return "cash-local:"+getBusinessId()+":"+day; }
+async function saveCashOperation(register,action,payload) {
+  const id=uuid(), now=payload.occurred_at;
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(["app_context","sync_queue"],"readwrite");
+    tx.objectStore("app_context").put({id:localCashKey(register.business_date),register});
+    tx.objectStore("sync_queue").put({id,business_id:getBusinessId(),entity:"cash",action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  });
+}
 async function getTodayRegister() {
   if (!getBusinessId()) {
     throw new Error("Entreprise introuvable.");
@@ -244,6 +254,8 @@ async function getTodayRegister() {
     throw new Error("Gateway sécurisé indisponible.");
   }
 
+  const local=await getLocalRecord("app_context",localCashKey());
+  if(local?.register) return local.register;
   const registers = await readCachedBusinessData("get_cash_registers");
 
   const today = businessDate();
@@ -289,11 +301,20 @@ async function getCashTotals(register) {
     to: endDate.toISOString()
   };
 
-  const [sales, expenses, returns] = await Promise.all([
-    window.SamaGateway.call("get_sales", filters),
-    window.SamaGateway.call("get_expenses", filters),
-    window.SamaGateway.call("get_sale_returns", filters)
-  ]);
+  let sales, expenses, returns;
+  if(!navigator.onLine || register.local_pending) {
+    const sameDay=r=>r.sync_status!=="rejected" && (r.date||r.occurred_at) && businessDate(new Date(r.date||r.occurred_at))===register.business_date;
+    sales=(await all("sales")).filter(sameDay).map(r=>({total_amount:r.total,payment_method:r.payment,status:"completed"}));
+    expenses=(await all("expenses")).filter(sameDay).map(r=>({amount:r.amount,payment_method:r.payment}));
+    const cached=await getLocalRecord("app_context","cash-returns:"+getBusinessId()+":"+register.business_date);
+    returns=cached?.data||[];
+    if(!cached && !register.local_new) throw new Error("Retours de vente non téléchargés : reconnecte-toi avant de clôturer.");
+  } else {
+    [sales,expenses,returns]=await Promise.all([
+      window.SamaGateway.call("get_sales",filters),window.SamaGateway.call("get_expenses",filters),window.SamaGateway.call("get_sale_returns",filters)
+    ]);
+    await put("app_context",{id:"cash-returns:"+getBusinessId()+":"+register.business_date,data:returns||[]});
+  }
 
   const paymentTotals = {};
   const expensePaymentTotals = {};
@@ -1153,6 +1174,14 @@ async function openRegister(openingAmount) {
     throw new Error("Une caisse est déjà ouverte aujourd'hui.");
   }
 
+  if(!navigator.onLine) {
+    if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="manager") throw new Error("Profil hors connexion non autorisé.");
+    if(existing) throw new Error("Une caisse existe déjà pour cette journée.");
+    const now=new Date().toISOString(), id=uuid();
+    const register={id,business_id:businessId,business_date:businessDate(),status:"open",opening_amount:amount,opened_at:now,expected_amount:amount,local_pending:true,local_new:true};
+    await saveCashOperation(register,"open_register_offline",{register_id:id,opening_amount:amount,occurred_at:now});
+    return currentRegister=register;
+  }
   const result = await window.SamaGateway.openRegister(amount);
 
   currentRegister = await getTodayRegister();
@@ -1176,6 +1205,7 @@ async function refreshRegister() {
 
   if (!register) return null;
 
+  if(register.status!=="open") return currentRegister;
   const totals = await getCashTotals(register);
 
   if (register.status === "open") {
@@ -1221,6 +1251,14 @@ async function closeRegister(registerId, countedAmount) {
     throw new Error("Cette caisse est déjà clôturée.");
   }
 
+  if(!navigator.onLine || register.local_pending) {
+    if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="manager") throw new Error("Profil hors connexion non autorisé.");
+    const now=new Date().toISOString(), totals=await getCashTotals(register);
+    const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
+    await saveCashOperation(closed,"close_register_offline",{register_id:registerId,counted_amount:amount,occurred_at:now});
+    currentRegister=closed;
+    return {local_pending:true,cash_expected:closed.expected_amount,cash_difference:closed.difference,cash_counted:amount};
+  }
   const result = await window.SamaGateway.closeRegister(
     registerId,
     amount
