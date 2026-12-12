@@ -573,6 +573,73 @@ window.addEventListener("offline",()=>refreshConnectionStatus());
 window.addEventListener("online",()=>refreshConnectionStatus());
 let managerReconnectRunning=false;
 setInterval(async()=>{refreshConnectionStatus(); if(!navigator.onLine || !currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.() || managerReconnectRunning) return; managerReconnectRunning=true; try { await window.SamaStaffSession.reconnectOfflineManager(); await syncPendingOperations(); } catch(error){console.warn("Reconnexion différée",error);} finally{managerReconnectRunning=false;}},15000);
+function canOperateRegister(role, plan = getEffectiveSubscriptionPlan()) {
+  return ["owner","manager"].includes(role) ||
+    (role === "cashier" && ["business","premium"].includes(plan));
+}
+
+function blocksClosing(op, business, day, local) {
+  if (op.business_id && op.business_id !== business) return false;
+  if (["weekly_report","report_delivery"].includes(op.entity)) return false;
+  if (!op.business_id) return true;
+  if (op.status !== "blocked") return !local;
+  if (!["sale","expense"].includes(op.entity)) return true;
+  const stamp = Date.parse(op.payload?.occurred_at || op.createdAt);
+  return !Number.isFinite(stamp) || getDakarDateKey(new Date(stamp)) === day;
+}
+
+let registerBusy = false;
+function guardRegisterAction(handler, messageId, sale = false) {
+  return async function(event) {
+    event.preventDefault();
+    if (registerBusy) return setMessage(messageId,"Une opération est déjà en cours. Patientez.",true);
+    registerBusy = true;
+    try {
+      const business = currentBusinessId;
+      const profile = window.SamaStaffSession?.getActiveProfile?.();
+      if (!business || !canOperateRegister(profile?.role)) throw new Error("Profil ou forfait non autorisé.");
+      if (navigator.onLine && !window.SamaStaffSession.getSessionToken()) throw new Error("Session expirée. Rouvrez votre profil.");
+      if (sale) {
+        const register = await window.SamaFeatures.getTodayRegister();
+        if (register?.status !== "open" || register.business_date !== window.SamaFeatures.businessDate() ||
+            (register.business_id && register.business_id !== business)) {
+          throw new Error("Ouvrez la caisse du jour avant de vendre.");
+        }
+      }
+      if (business !== currentBusinessId || profile !== window.SamaStaffSession.getActiveProfile() ||
+          !canOperateRegister(profile.role)) throw new Error("Profil modifié. Veuillez réessayer.");
+      await handler(event);
+    } catch(error) {
+      setMessage(messageId,error.message || "Opération impossible.",true);
+    } finally {
+      registerBusy = false;
+    }
+  };
+}
+
+// L'accusé local et le retrait de la file doivent réussir ensemble.
+function acknowledgeOperation(operation) {
+  const target = operation.entity === "sale" ? "sales" : operation.entity === "expense" ? "expenses" : null;
+  return new Promise((resolve,reject) => {
+    const tx = db.transaction(target ? ["sync_queue",target] : ["sync_queue"],"readwrite");
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error("Confirmation locale interrompue."));
+    const remove = () => tx.objectStore("sync_queue").delete(operation.id);
+    if (!target) return remove();
+    const store = tx.objectStore(target);
+    const request = store.get(operation.payload[operation.entity + "_id"]);
+    request.onsuccess = () => {
+      const row = request.result;
+      if (row && (row.business_id !== operation.business_id || row.sync_status === "rejected")) {
+        tx.abort();
+        return;
+      }
+      if (row) store.put({...row,sync_status:"synced"});
+      remove();
+    };
+  });
+}
+
 async function syncPendingOperations() {
   if (!navigator.onLine || !db || !currentBusinessId || !window.SamaGateway || !window.SamaStaffSession?.getSessionToken?.() || window.__samaSyncRunning) return;
 
@@ -580,8 +647,13 @@ async function syncPendingOperations() {
   try {
     const operations = await all("sync_queue");
     operations.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-
+    const syncBusiness = currentBusinessId, syncProfile = window.SamaStaffSession.getActiveProfile();
     for (const operation of operations) {
+      if (currentBusinessId !== syncBusiness || window.SamaStaffSession.getActiveProfile() !== syncProfile) break;
+      if (operation?.business_id === syncBusiness && operation?.payload && operation.action === "close_register_offline") {
+        const day = getDakarDateKey(new Date(operation.payload.occurred_at));
+        if (operations.some(op => op.status === "blocked" && blocksClosing(op,syncBusiness,day,true))) break;
+      }
       if (!operation?.id || !operation.entity || !operation.action || !operation.payload) {
         console.warn("Opération de synchronisation invalide :", operation);
         continue;
@@ -645,31 +717,7 @@ async function syncPendingOperations() {
           }
         }
 
-        await new Promise((resolve, reject) => {
-          const tx = db.transaction("sync_queue", "readwrite");
-          tx.objectStore("sync_queue").delete(operation.id);
-          tx.oncomplete = resolve;
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        });
-
-        if (operation.entity === "sale") {
-          const sale = await new Promise((resolve, reject) => {
-            const tx = db.transaction("sales", "readonly");
-            const req = tx.objectStore("sales").get(operation.payload.sale_id);
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-          });
-          if (sale) await put("sales", { ...sale, sync_status: "synced" });
-        } else if (operation.entity === "expense") {
-          const expense = await new Promise((resolve, reject) => {
-            const tx = db.transaction("expenses", "readonly");
-            const req = tx.objectStore("expenses").get(operation.payload.expense_id);
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-          });
-          if (expense) await put("expenses", { ...expense, sync_status: "synced" });
-        }
+        await acknowledgeOperation(operation);
       } catch (error) {
         const attempts = Number(operation.attempts || 0) + 1;
         // Les erreurs d'authentification temporaire, de délai, de quota et serveur sont retentées.
@@ -2915,12 +2963,12 @@ function posChange(){const total=posTotal(),cash=$("posPayment").value==="cash";
 function drawPos(){const hub=$("posHub");if(!hub)return;const allowed=posAllowed();hub.hidden=!allowed;$("simpleSalePanel").hidden=allowed||window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer";if(!allowed){posCart.clear();return;}
 const q=($("posSearch").value||"").toLowerCase();$("posProducts").innerHTML=posCatalog.filter(p=>Number(p.stock)>0&&String(p.name).toLowerCase().includes(q)).slice(0,60).map(p=>'<button type="button" class="pos-product" data-pos-product="'+escapeHTML(p.id)+'"><span class="pos-add">+</span><strong>'+escapeHTML(p.name)+'</strong><b>'+escapeHTML(formatMoney(p.price))+'</b><small>Stock : '+escapeHTML(Math.max(0,Number(p.stock)-(posCart.get(p.id)?.quantity||0)))+'</small></button>').join("")||'<p class="muted">Aucun produit disponible correspondant.</p>';
 $("posLines").innerHTML=[...posCart.values()].map(r=>'<div class="pos-line"><strong>'+escapeHTML(r.name)+'</strong><div class="pos-line-controls"><button type="button" data-pos-minus="'+escapeHTML(r.id)+'">−</button><input type="number" min="1" max="1000000" step="1" aria-label="Quantité" data-pos-qty="'+escapeHTML(r.id)+'" value="'+r.quantity+'"><button type="button" data-pos-product="'+escapeHTML(r.id)+'">+</button><b>'+escapeHTML(formatMoney(r.quantity*r.price))+'</b><button type="button" data-pos-remove="'+escapeHTML(r.id)+'" aria-label="Retirer">×</button></div></div>').join("")||'<p class="muted">Panier vide.</p>';posChange();}
-function changePos(id,qty){if(posBusy||!posAllowed())return;const p=posCatalog.find(x=>x.id===id);if(!p)return;const old=posCart.get(id);if(qty<=0){posCart.delete(id);drawPos();return;}if(!Number.isSafeInteger(qty)||qty>Number(p.stock)||qty>1000000||(!old&&posCart.size>=100)){ $("posStatus").textContent="Stock insuffisant ou quantité invalide.";drawPos();return;}posCart.set(id,old?{...old,quantity:qty}:{id,name:p.name,quantity:qty,price:Number(p.price)});$("posStatus").textContent="";drawPos();}
+function changePos(id,qty){if(registerBusy||posBusy||!posAllowed())return;const p=posCatalog.find(x=>x.id===id);if(!p)return;const old=posCart.get(id);if(qty<=0){posCart.delete(id);drawPos();return;}if(!Number.isSafeInteger(qty)||qty>Number(p.stock)||qty>1000000||(!old&&posCart.size>=100)){ $("posStatus").textContent="Stock insuffisant ou quantité invalide.";drawPos();return;}posCart.set(id,old?{...old,quantity:qty}:{id,name:p.name,quantity:qty,price:Number(p.price)});$("posStatus").textContent="";drawPos();}
 function printPosTicket(sale){if(!sale||!posAllowed())return;const popup=window.open("","_blank");if(!popup){$("posStatus").textContent="Autorisez les fenêtres surgissantes pour imprimer.";return;}const tr=v=>escapeHTML(window.samaTranslateLabel?.(v,$("language")?.value)||v);popup.document.write('<!doctype html><meta charset="utf-8"><title>'+tr("Ticket de vente")+'</title><style>body{font:13px Arial;color:#123c32;max-width:360px;margin:20px auto}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{padding:8px 3px;border-bottom:1px solid #ddd;text-align:left}@media print{body{margin:0}}</style><h1>SAMA BUSINESS</h1><h2>'+tr("Ticket de vente")+'</h2><p>'+escapeHTML(inventoryReportDate(sale.date))+'</p><small>'+escapeHTML(sale.id)+'</small><table><tr><th>'+tr("Produit")+'</th><th>'+tr("Quantité")+'</th><th>'+tr("Total")+'</th></tr>'+sale.items.map(r=>'<tr><td>'+escapeHTML(r.productName)+'</td><td>'+escapeHTML(r.quantity)+'</td><td>'+escapeHTML(formatMoney(r.lineTotal))+'</td></tr>').join("")+'</table><h2>'+escapeHTML(formatMoney(sale.total))+'</h2><p>'+tr("Mode de paiement")+' : '+escapeHTML(sale.payment)+'</p>'+ (sale.sync_status==="pending"?'<p>'+tr("Synchronisation en attente")+'</p>':'') );popup.document.close();popup.print();}
 async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCart.size||!requireCurrentSubscriptionWrite("posStatus"))return;const total=posTotal(),payment=$("posPayment").value,received=$("posReceived").value;if(!Number.isSafeInteger(total)||total<=0||!["cash","wave","orange_money","other"].includes(payment)||(payment==="cash"&&received!==""&&(!Number.isSafeInteger(Number(received))||Number(received)<total))){setMessage("posStatus","Montant ou paiement invalide.",true);return;}
 posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
-let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);tx.objectStore("sync_queue").put(operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});saved=true;if(currentBusinessId!==business)return;posCart.clear();$("posForm").reset();posTicket=sale;$("posLastTicket").hidden=false;setMessage("posStatus","Vente enregistrée sur cet appareil. Synchronisation en attente.");if(navigator.onLine){await syncPendingOperations();await syncProductsFromCloud();await syncSalesFromCloud();const pending=(await all("sync_queue")).find(r=>r.id===operation.id);if(pending?.status==="blocked"){posTicket=null;$("posLastTicket").hidden=true;setMessage("posStatus","Vente en conflit : vérification manuelle nécessaire.",true);}else if(!pending){posTicket={...sale,sync_status:"synced"};setMessage("posStatus","Vente enregistrée et synchronisée avec succès.");}}await render();await refreshCashInterface();}catch(err){setMessage("posStatus",saved?"Vente enregistrée localement. Actualisation différée.":err.message||"Enregistrement impossible.",!saved);}finally{posBusy=false;drawPos();}}
-function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",submitPos);$("posNew").addEventListener("click",()=>{if(!posBusy&&(!posCart.size||confirm("Vider le panier ?"))){posCart.clear();$("posForm").reset();drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printPosTicket(posTicket));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posLastTicket").hidden=true;drawPos();});}
+let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);tx.objectStore("sync_queue").put(operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});saved=true;if(currentBusinessId!==business)return;posCart.clear();$("posForm").reset();posTicket=sale;$("posLastTicket").hidden=false;setMessage("posStatus","Vente enregistrée sur cet appareil. Synchronisation en attente.");if(navigator.onLine){await syncPendingOperations();await syncProductsFromCloud();await syncSalesFromCloud();const pending=(await all("sync_queue")).find(r=>r.id===operation.id);if(pending?.status==="blocked"){posTicket=null;$("posLastTicket").hidden=true;setMessage("posStatus","Vente en conflit : vérification manuelle nécessaire.",true);}else if(!pending){posTicket={...sale,sync_status:"synced"};setMessage("posStatus","Vente enregistrée et synchronisée avec succès.");}}await render();await refreshCashInterface();}catch(err){setMessage("posStatus",saved?"Vente enregistrée localement. Actualisation différée.":err.message||"Enregistrement impossible.",!saved);}finally{posBusy=false;drawPos();}}
+function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",guardRegisterAction(submitPos,"posStatus",true));$("posNew").addEventListener("click",()=>{if(!registerBusy&&!posBusy&&(!posCart.size||confirm("Vider le panier ?"))){posCart.clear();$("posForm").reset();drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printPosTicket(posTicket));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posLastTicket").hidden=true;drawPos();});}
 
 async function renderSaleProductResults(query = "", products = null) {
   const target = $("saleProductResults");
@@ -4239,7 +4287,7 @@ function canCurrentProfileViewReports() {
   const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
   // Le caissier peut consulter les rapports journaliers en lecture seule.
   // Les rapports hebdomadaires et paramètres restent protégés.
-  return ["owner", "manager", "viewer", "cashier"].includes(role);
+  return (!isStarterSubscription() || ["owner","manager"].includes(role)) && ["owner", "manager", "viewer", "cashier"].includes(role);
 }
 
 function updateProfileAccessUI() {
@@ -4256,7 +4304,7 @@ function updateProfileAccessUI() {
   const canManageProducts = ["owner", "manager"].includes(role);
 
   const expenseForm = $("expenseForm");
-  if (expenseForm) expenseForm.hidden = isViewer;
+  if (expenseForm) expenseForm.hidden = !canManageProducts;
   const openCashForm = $("openCashForm");
   const closeCashForm = $("closeCashForm");
   if (openCashForm && isViewer) openCashForm.hidden = true;
@@ -5553,7 +5601,7 @@ async function refreshCashInterface() {
           "Aucune caisse ouverte aujourd'hui.";
       }
 
-      if (openForm) openForm.hidden = window.SamaStaffSession?.getActiveProfile?.()?.role === "viewer";
+      if (openForm) openForm.hidden = !canOperateRegister(window.SamaStaffSession?.getActiveProfile?.()?.role);
       if (closeForm) closeForm.hidden = true;
 
       if (expected) expected.textContent = "—";
@@ -5570,7 +5618,7 @@ async function refreshCashInterface() {
       }
 
       if (openForm) openForm.hidden = true;
-      if (closeForm) closeForm.hidden = window.SamaStaffSession?.getActiveProfile?.()?.role === "viewer";
+      if (closeForm) closeForm.hidden = !canOperateRegister(window.SamaStaffSession?.getActiveProfile?.()?.role);
 
       if (expected) {
         expected.textContent =
@@ -5623,7 +5671,7 @@ function setupCashAndReports() {
 
   /* OUVERTURE DE CAISSE */
 
-  $("openCashForm")?.addEventListener("submit", async (event) => {
+  $("openCashForm")?.addEventListener("submit", guardRegisterAction(async (event) => {
     event.preventDefault();
 
     const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
@@ -5663,11 +5711,11 @@ function setupCashAndReports() {
     } finally {
       if (button) button.disabled = false;
     }
-  });
+  },"cashMessage"));
 
   /* FERMETURE DE CAISSE ET RAPPORT */
 
-  $("closeCashForm")?.addEventListener("submit", async (event) => {
+  $("closeCashForm")?.addEventListener("submit", guardRegisterAction(async (event) => {
     event.preventDefault();
 
     const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
@@ -5833,7 +5881,7 @@ function setupCashAndReports() {
     } finally {
       if (button) button.disabled = false;
     }
-  });
+  },"cashMessage"));
 }
 
 /* ============================================================
@@ -6204,7 +6252,7 @@ async function authenticateSelectedProfile(event) {
 
   const profile = window.samaSelectedProfile;
 
-  if (!profile) {
+  if (!profile || (isStarterSubscription() && !["owner","manager"].includes(profile.role))) {
     setMessage("profilePinMessage", "Sélectionne d'abord un profil.", true);
     return;
   }
@@ -6276,7 +6324,7 @@ async function authenticateSelectedProfile(event) {
     const activeProfile = session.getActiveProfile();
 
     if (
-      !session.getSessionToken() ||
+      (isStarterSubscription() && !["owner","manager"].includes(profile.role)) || !session.getSessionToken() ||
       !activeProfile ||
       activeProfile.role !== profile.role
     ) {
@@ -6459,7 +6507,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     $("saleForm")?.addEventListener(
       "submit",
-      addSale
+      guardRegisterAction(addSale,"saleMessage",true)
     );
 
     $("saleProductSearch")?.addEventListener(
@@ -6513,7 +6561,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     $("expenseForm")?.addEventListener(
       "submit",
-      addExpense
+      guardRegisterAction(addExpense,"expenseMessage")
     );
 
     $("refresh")?.addEventListener(
@@ -7023,7 +7071,8 @@ async function authenticate(payload) {
   function getSessionToken() {
     if (!sessionToken || !sessionExpiresAt) return null;
 
-    if (Date.now() >= new Date(sessionExpiresAt).getTime()) {
+    const expiry = Date.parse(sessionExpiresAt);
+    if (!Number.isFinite(expiry) || Date.now() >= expiry) {
       sessionToken=null; sessionExpiresAt=null;
       if(!localAuthorizationExpires || Date.now()>=localAuthorizationExpires) logoutProfile();
       return null;
@@ -7317,11 +7366,12 @@ window.SamaGateway = (function () {
     // Ne pas clôturer tant que des opérations locales restent à régulariser.
     if (!navigator.onLine) throw new Error("Connexion Internet requise pour clôturer la caisse.");
     if (window.__samaSyncRunning) throw new Error("Synchronisation en cours. Réessaie après sa fin.");
+    const business = currentBusinessId, profile = window.SamaStaffSession.getActiveProfile();
     await syncPendingOperations();
     const remaining = (await all("sync_queue")).filter(op =>
-      op.business_id === currentBusinessId || !op.business_id
+      blocksClosing(op,currentBusinessId,getDakarDateKey(),false)
     );
-    if (remaining.length || window.__samaSyncRunning) {
+    if (!canOperateRegister(profile?.role) || business !== currentBusinessId || profile !== window.SamaStaffSession.getActiveProfile() || remaining.length || window.__samaSyncRunning) {
       throw new Error("Clôture bloquée : des opérations restent à synchroniser ou à régulariser.");
     }
     return window.SamaGateway.call("close_register", {
