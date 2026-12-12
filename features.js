@@ -500,10 +500,12 @@ async function getDailyReports() {
     }
     if (!report) { setMessage("Rapport introuvable.", true); return; }
     if(report.local_pending){setMessage("Rapport provisoire : export disponible après synchronisation.",true);return;}
+    const language=document.getElementById("language")?.value||"fr";
+    const tr=s=>window.samaTranslateLabel?.(s,language)||s;
     // Daily reports store totals in SQL columns; periodic reports use snapshot.totals.
     const available = v => v !== null && v !== undefined && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
-    const pdfMoney = v => available(v) ? money(v) : "Non renseigné";
-    const pdfNumber = v => available(v) ? number(v) : "Non renseigné";
+    const pdfMoney = v => available(v) ? money(v) : tr("Non renseigné");
+    const pdfNumber = v => available(v) ? number(v) : tr("Non renseigné");
     const rawSnapshot = report.snapshot || {};
     const snapshot = rawSnapshot.snapshot || rawSnapshot;
     const totals = rawSnapshot.totals || snapshot.totals || {
@@ -545,14 +547,14 @@ async function getDailyReports() {
       ["Espèces attendues", pdfMoney(report.cash_expected ?? snapshot.cash_expected)],
       ["Espèces comptées", pdfMoney(report.cash_counted ?? snapshot.cash_counted)],
       ["Écart de caisse", pdfMoney(report.cash_difference ?? snapshot.cash_difference)]
-    ].map(([label,value]) => "<tr><td>" + escapeHTML(label) + "</td><td>" + escapeHTML(value) + "</td></tr>").join("") : "";
+    ].map(([label,value]) => "<tr><td>" + escapeHTML(tr(label)) + "</td><td>" + escapeHTML(value) + "</td></tr>").join("") : "";
     const paymentSnapshot = snapshot.payments || {};
     const salesPaymentTotals = paymentSnapshot.sales || report.payment_totals || snapshot.payment_totals || paymentSnapshot || {};
     const expensePaymentTotals = snapshot.expense_payment_totals || report.expense_payment_totals || paymentSnapshot.expenses || {};
     const payments = Object.entries(salesPaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
-      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
+      "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
     const expenses = Object.entries(expensePaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
-      "<tr><td>" + escapeHTML(paymentLabel(k)) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
+      "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
     const cashClosures = snapshot.cash_closures?.closures || snapshot.cash_closures || [];
     const closures = Array.isArray(cashClosures) ? cashClosures.map((item) =>
       "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + pdfMoney(item.cash_expected) +
@@ -560,28 +562,28 @@ async function getDailyReports() {
     const products = (report.top_products || snapshot.top_products || rawSnapshot.top_products || []).map(p =>
       "<tr><td>" + escapeHTML(p.product_name || p.name || "Produit") + "</td><td>" + pdfNumber(p.quantity) + "</td><td>" + pdfMoney(p.total ?? p.revenue ?? p.line_total) + "</td></tr>").join("");
     const alerts = (stock.low_stock || []).map(p =>
-      "<tr><td>" + escapeHTML(p.name) + "</td><td>" + pdfNumber(p.current) + "</td><td>" + (p.out_of_stock ? "Rupture" : "Stock bas") + "</td></tr>").join("");
-    const table = (heading, body, headers) => "<h2>" + heading + "</h2><table><thead><tr>" +
-      headers.map(h => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + (body || '<tr><td colspan="' + headers.length + '">Aucune donnée disponible</td></tr>') + "</tbody></table>";
+      "<tr><td>" + escapeHTML(p.name) + "</td><td>" + pdfNumber(p.current) + "</td><td>" + escapeHTML(tr(p.out_of_stock ? "Rupture" : "Stock bas")) + "</td></tr>").join("");
+    const table = (heading, body, headers) => "<h2>" + escapeHTML(tr(heading)) + "</h2><table><thead><tr>" +
+      headers.map(h => "<th>" + escapeHTML(tr(h)) + "</th>").join("") + "</tr></thead><tbody>" + (body || '<tr><td colspan="' + headers.length + '">' + escapeHTML(tr("Aucune donnée disponible")) + '</td></tr>') + "</tbody></table>";
     const popup = window.open("", "_blank");
     if (!popup) { setMessage("Autorisez les fenêtres surgissantes pour exporter le PDF.", true); return; }
-    const summary = rows.map(([a,b]) => "<tr><td>" + a + "</td><td>" + b + "</td></tr>").join("");
-    const html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + escapeHTML(title) +
+    const summary = rows.map(([a,b]) => "<tr><td>" + escapeHTML(tr(a)) + "</td><td>" + b + "</td></tr>").join("");
+    const html = '<!doctype html><html lang="' + escapeHTML(language) + '"><head><meta charset="utf-8"><title>' + escapeHTML(tr(title)) +
       ' - SAMA BUSINESS</title><style>body{font-family:Arial,sans-serif;color:#183b32;margin:32px;font-size:12px}' +
       'header{border-bottom:3px solid #1d765d;padding-bottom:14px;margin-bottom:22px}h1{font-size:22px;margin:0 0 6px}' +
       'h2{font-size:14px;margin:24px 0 8px;color:#1d765d}p{color:#52645e}table{width:100%;border-collapse:collapse;margin:8px 0 18px}' +
       'th,td{padding:8px;border-bottom:1px solid #dce5e1;text-align:left}th{background:#eef4f1}td:last-child,th:last-child{text-align:right}' +
       '.brand{font-weight:bold;letter-spacing:1px}.foot{margin-top:30px;border-top:1px solid #ddd;padding-top:10px;color:#68756f}' +
       '@page{size:A4;margin:15mm}@media print{body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}</style></head><body><header><div class="brand">SAMA BUSINESS</div><h1>' +
-      escapeHTML(title) + '</h1><p>' + escapeHTML(snapshot.business_name || "Votre commerce") + ' · Du ' +
-      escapeHTML(start) + ' au ' + escapeHTML(end) + '</p></header><h2>Synthèse financière</h2><table><tbody>' +
+      escapeHTML(tr(title)) + '</h1><p>' + escapeHTML(snapshot.business_name || tr("Votre commerce")) + ' · ' + escapeHTML(tr('Du')) + ' ' +
+      escapeHTML(start) + ' ' + escapeHTML(tr('au')) + ' ' + escapeHTML(end) + '</p></header><h2>' + escapeHTML(tr('Synthèse financière')) + '</h2><table><tbody>' +
       summary + '</tbody></table>' + (kind === "daily" ? table("Contrôle de caisse", dailyCash, ["Indicateur","Valeur"]) : "") + table("Paiements reçus", payments, ["Moyen de paiement","Montant"]) +
       table("Dépenses par moyen de paiement", expenses, ["Moyen de paiement","Montant"]) +
       table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
       (kind === "daily" ? "" : table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"])) +
       table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) +
-      '<div class="foot">Généré le ' + escapeHTML(formatDate(report.generated_at || report.created_at || report.updated_at)) +
-      ' · SAMA BUSINESS — Votre commerce, mieux organisé.</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
+      '<div class="foot">' + escapeHTML(tr('Généré le')) + ' ' + escapeHTML(formatDate(report.generated_at || report.created_at || report.updated_at)) +
+      ' · SAMA BUSINESS — ' + escapeHTML(tr('Votre commerce, mieux organisé.')) + '</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
     popup.document.open(); popup.document.write(html); popup.document.close();
   }
 
