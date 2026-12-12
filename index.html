@@ -63,7 +63,17 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 }
 </script>
 
-</head>
+<style>
+.sb-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 16px;padding:6px 0;flex-basis:100%;font:500 14px/1.4 system-ui,sans-serif}
+.sb-links a{display:inline-flex;align-items:center;min-height:40px;color:#10513f;text-decoration:underline;text-underline-offset:3px}
+.app-footer .sb-links a{color:inherit}
+#sbDocs{border:none;padding:0;width:min(92vw,820px);max-width:96vw;height:86vh;height:86dvh;border-radius:18px;background:white;color:#123c32;overflow:hidden;margin:auto}
+#sbDocs[open]{display:flex;flex-direction:column}
+#sbDocs::backdrop{background:#062d25a8}
+#sbDocs>div{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;font-size:13px}
+#sbDocs button{width:auto;min-height:42px;padding:8px 14px;border-radius:10px;background:#104637;color:white;border:0;cursor:pointer;font-size:15px}
+#sbDocs iframe{border:none;width:100%;min-height:0;flex:1}
+</style></head>
 
 <body>
   <div id="authScreen" class="auth-screen">
@@ -94,6 +104,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <button id="authSwitch" type="button" class="text-button">Créer un compte</button>
         </p>
         <sama-install hidden></sama-install>
+        <div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div>
       </section>
 
       <section id="signupSection" class="hidden">
@@ -111,6 +122,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <label for="authPassword">Mot de passe</label>
           <input id="authPassword" type="password" minlength="8" autocomplete="new-password" required>
 
+          <div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div>
           <button id="signupButton" type="submit">Créer mon compte</button>
           <p id="signupMessage" class="message" aria-live="polite"></p>
         </form>
@@ -170,6 +182,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
   <p id="profileSelectionMessage" class="message" aria-live="polite"></p>
 
+  <div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div>
   <button type="button" id="backToLoginFromProfiles" class="text-button">
     Retour
   </button>
@@ -704,6 +717,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </div>
         </div>
 
+        <div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div>
         <div class="settings-layout">
           <nav class="settings-menu" aria-label="Rubriques des paramètres">
             <button type="button" class="settings-menu-item active" data-settings-panel="business">
@@ -919,7 +933,38 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       <img class="footer-brand-logo" src="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png" alt="SAMA BUSINESS">
       <span>Votre commerce, mieux organisé.</span>
     </footer>
+    <div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div>
   </div>
-<dialog id="subscriptionCheckoutDialog" class="subscription-checkout-dialog" aria-labelledby="subscriptionCheckoutTitle"><div class="subscription-checkout-header"><h2 id="subscriptionCheckoutTitle">Choisissez votre durée</h2></div><div id="subscriptionCheckoutChoices" class="subscription-checkout-choices"></div><div id="subscriptionCheckoutQuote" class="subscription-checkout-quote" aria-live="polite"></div><div class="subscription-checkout-actions"><button type="button" id="subscriptionCheckoutCancel" class="secondary-button">Annuler</button><button type="button" id="subscriptionCheckoutConfirm" disabled>Continuer vers le paiement</button></div></dialog>
+<dialog id="subscriptionCheckoutDialog" class="subscription-checkout-dialog" aria-labelledby="subscriptionCheckoutTitle"><div class="subscription-checkout-header"><h2 id="subscriptionCheckoutTitle">Choisissez votre durée</h2></div><div id="subscriptionCheckoutChoices" class="subscription-checkout-choices"></div><div id="subscriptionCheckoutQuote" class="subscription-checkout-quote" aria-live="polite"></div><div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div><div class="subscription-checkout-actions"><button type="button" id="subscriptionCheckoutCancel" class="secondary-button">Annuler</button><button type="button" id="subscriptionCheckoutConfirm" disabled>Continuer vers le paiement</button></div></dialog>
+<dialog id="sbDocs" aria-label="SAMA BUSINESS">
+  <div><strong>SAMA BUSINESS</strong><button type="button" id="sbDocsClose">Fermer ×</button></div>
+  <iframe title="Aide et informations" src="about:blank"></iframe>
+</dialog>
+<script>
+(()=>{
+ const dialog=document.getElementById("sbDocs"), frame=dialog.querySelector("iframe"), close=document.getElementById("sbDocsClose");
+ const labels={fr:["Aide","Conditions d’utilisation","Confidentialité","Fermer"],en:["Help","Terms of use","Privacy","Close"],wo:["Ndimbal","Sàrt yi","Sutura","Tëj"]};
+ const select=document.getElementById("language");
+ function localize(lang){
+  const copy=labels[lang]||labels.fr;
+  for(const group of document.querySelectorAll(".sb-links")) group.querySelectorAll("a").forEach((a,i)=>a.textContent=copy[i]);
+  close.textContent=copy[3]+" ×";
+ }
+ select?.addEventListener("change",()=>localize(select.value));
+ try{localize(localStorage.getItem("sama_language")||"fr")}catch{}
+ for(const a of document.querySelectorAll(".sb-links a")){
+  a.addEventListener("click",e=>{
+   if(!dialog.showModal||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+   e.preventDefault();
+   frame.title=a.textContent;
+   frame.src=a.href;
+   dialog.showModal();
+   close.focus();
+  });
+ }
+ close.onclick=()=>dialog.close();
+ dialog.addEventListener("close",()=>frame.src="about:blank");
+})();
+</script>
 </body>
 </html>
