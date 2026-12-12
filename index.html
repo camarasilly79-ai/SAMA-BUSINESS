@@ -11,12 +11,13 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=team81">
+  <link rel="stylesheet" href="styles.css?v=release88">
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=release85" defer></script>
-<script src="app.js?v=release87" defer></script>
+<script src="pilot.js?v=release88" defer></script>
+<script src="app.js?v=release88" defer></script>
 
 <script>
 (function () {
@@ -110,6 +111,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <button id="authSwitch" type="button" class="text-button">Créer un compte</button>
         </p>
         <sama-install hidden></sama-install>
+        <a href="guide.html" class="sb-start-link">Guide de démarrage</a>
         <div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div>
       </section>
 
@@ -184,6 +186,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
     </button>
   </div>
 
+  <a href="guide.html" class="sb-start-link">Guide de démarrage</a>
   <div id="staffProfilesList" class="profile-choice-grid"></div>
 
   <p id="profileSelectionMessage" class="message" aria-live="polite"></p>
@@ -441,6 +444,15 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
         </div>
         <sama-install hidden></sama-install>
 
+<section id="sbPilot" hidden aria-labelledby="pilotLabel">
+  <div class="sb-start-head"><strong id="pilotLabel">Premiers pas</strong><a href="guide.html" class="sb-start-link">Guide de démarrage</a></div>
+  <div id="pilotBody" hidden>
+    <p id="pilotProgress"></p><progress id="pilotMeter" max="3" value="0" aria-labelledby="pilotProgress"></progress>
+    <h2 id="pilotTitle"></h2><p id="pilotTip"></p>
+    <div class="sb-start-actions"><button type="button" id="pilotNext"></button><button type="button" id="pilotLater" class="secondary-button">Plus tard</button></div>
+  </div>
+  <button type="button" id="pilotResume" hidden>Reprendre</button>
+</section>
 <section id="trialReminder" class="trial-reminder" hidden aria-label="Essai gratuit Starter">
           <div class="trial-reminder-main">
             <div class="trial-reminder-copy">
@@ -971,7 +983,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
  }
  select?.addEventListener("change",()=>localize(select.value));
  try{localize(localStorage.getItem("sama_language")||"fr")}catch{}
- for(const a of document.querySelectorAll(".sb-links a")){
+ for(const a of document.querySelectorAll(".sb-links a, .sb-start-link")){
   a.addEventListener("click",e=>{
    if(!dialog.showModal||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
    e.preventDefault();
