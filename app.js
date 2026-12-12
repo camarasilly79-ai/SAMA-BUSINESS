@@ -25,6 +25,7 @@ let currentBusinessId = null;
 let currentBusinessName = "";
 let currentSubscription = null;
 let editingProductId = null;
+let editingProductRevision = null;
 let passwordRecoveryMode = false;
 let isBusinessOwner = false;
 
@@ -331,6 +332,7 @@ function fromCloudProduct(product) {
     cost: Number(product.purchase_cost || 0),
     stock: Number(product.stock_quantity || 0),
     threshold: Number(product.low_stock_threshold ?? 5),
+    updated_at: product.updated_at || null,
     date: product.created_at || new Date().toISOString()
   };
 }
@@ -3463,6 +3465,7 @@ async function addProduct(event) {
 
   const productId = editingProductId || uuid();
   const isEditing = Boolean(editingProductId);
+  if(isEditing && !editingProductRevision){setMessage('productMessage','Actualisez les produits avec Internet avant de modifier ce produit.',true);return;}
 
   const localProduct = {
     id: productId,
@@ -3485,7 +3488,8 @@ async function addProduct(event) {
     sale_price: price,
     purchase_cost: cost,
     stock_quantity: stock,
-    low_stock_threshold: 5
+    low_stock_threshold: 5,
+    ...(isEditing?{expected_updated_at:editingProductRevision}:{})
   };
 
   try {
@@ -3513,7 +3517,7 @@ async function addProduct(event) {
           throw new Error("Le serveur n'a pas confirmé le produit.");
         }
 
-        await put("products", localProduct);
+        await put("products", fromCloudProduct(result.product));
 
         setMessage(
           "productMessage",
@@ -3533,7 +3537,8 @@ async function addProduct(event) {
           message.includes("role") ||
           message.includes("rôle");
 
-        if (permanentError) {
+        if (permanentError || isPermanentSyncFailure(networkError)) {
+          if(getHttpStatus(networkError)===409){await syncProductsFromCloud();await render();}
           throw networkError;
         }
 
@@ -3549,6 +3554,7 @@ async function addProduct(event) {
     }
 
     editingProductId = null;
+    editingProductRevision = null;
 
     $("productForm")?.reset();
 
@@ -3585,6 +3591,7 @@ async function editProduct(productId) {
   if (!product) return;
 
   editingProductId = productId;
+  editingProductRevision = product.updated_at || null;
 
   $("productName").value = product.name;
   $("productPrice").value = product.price;
@@ -3756,7 +3763,8 @@ async function addSale(event) {
     product_id: productId,
     quantity,
     payment_method: payment,
-    occurred_at: occurredAt
+    occurred_at: occurredAt,
+    expected_unit_price: Number(product.price)
   };
   const operation = {
     id: uuid(),
@@ -3779,12 +3787,20 @@ async function addSale(event) {
       const productStore = tx.objectStore("products");
       const salesStore = tx.objectStore("sales");
       const queueStore = tx.objectStore("sync_queue");
-      productStore.put({ ...product, stock: Number(product.stock) - quantity });
-      salesStore.put(sale);
-      queueStore.put(operation);
+      let failure=null;
+      const request=productStore.get(productId);
+      request.onsuccess=()=>{
+        const fresh=request.result;
+        if(!fresh || fresh.business_id!==sale.business_id || Number(fresh.stock)<quantity || !Number.isFinite(Number(fresh.stock)) || Number(fresh.price)!==sale.unitPrice){
+          failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;
+        }
+        sale.unitCost=Number(fresh.cost||0);sale.productName=fresh.name;
+        productStore.put({...fresh,stock:Number(fresh.stock)-quantity});
+        salesStore.put(sale);queueStore.put(operation);
+      };
       tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
+      tx.onerror = () => reject(failure||tx.error);
+      tx.onabort = () => reject(failure||tx.error);
     });
 
     $("saleForm")?.reset();
@@ -3795,7 +3811,9 @@ async function addSale(event) {
         await syncProductsFromCloud();
         await syncSalesFromCloud();
       } catch (error) { console.warn("Actualisation différée :", error); }
-      const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
+      const remaining = (await all("sync_queue")).find((item) => item.id === operation.id);
+      const stillPending=Boolean(remaining);
+      if(remaining?.status==="blocked"){setMessage("saleMessage","Vente en conflit : vérification manuelle nécessaire.",true);await render();await refreshCashInterface();return;}
       setMessage(
         "saleMessage",
         stillPending
@@ -5058,6 +5076,9 @@ Object.assign(translations.en,{"VOTRE ESPACE COMMERCIAL":"YOUR BUSINESS SPACE","
 Object.assign(translations.wo,{"VOTRE ESPACE COMMERCIAL":"SA BÉRÉBU JAAY","Bienvenue dans votre espace de gestion.":"Dalal ak jàmm ci sa bérébu saytu.","Bonjour, bienvenue dans votre espace.":"Nanga def, dalal ak jàmm.","Bon après-midi, bienvenue dans votre espace.":"Naka bëccëg bi, dalal ak jàmm.","Bonsoir, bienvenue dans votre espace.":"Naka ngoon si, dalal ak jàmm.","Évolution des ventes":"Doxalinu jaay yi","7 derniers jours · ventes brutes enregistrées":"7 fan yi weesu · jaay yi ñu denc","Total des ventes":"Mboolem jaay yi","Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.":"Jaay yi amul internet te ñuy xaar bokk nañu ci. Delloo yi bokkuñu ci nataal bii.","Évolution des ventes sur sept jours":"Doxalinu jaay yi ci 7 fan"});
 Object.assign(translations.en,{"Rapport provisoire hors connexion":"Provisional offline report","Rapport provisoire — synchronisation en attente":"Provisional report — sync pending","Les montants seront vérifiés par le serveur après synchronisation.":"Amounts will be checked by the server after synchronization.","Bénéfices, export PDF et transmission disponibles après synchronisation.":"Profit, PDF export and delivery available after synchronization.","Rapport provisoire : export disponible après synchronisation.":"Provisional report: export available after synchronization.","Rapport provisoire : transmission disponible après synchronisation.":"Provisional report: delivery available after synchronization."});
 Object.assign(translations.wo,{"Rapport provisoire hors connexion":"Rapoor bu njëkk te amul internet","Rapport provisoire — synchronisation en attente":"Rapoor bu njëkk — mi ngi xaar jokkoo","Les montants seront vérifiés par le serveur après synchronisation.":"Serveur bi dina seet xaalis yi ginnaaw jokkoo bi.","Bénéfices, export PDF et transmission disponibles après synchronisation.":"Njariñ, PDF ak yónnee dinañu am ginnaaw jokkoo bi.","Rapport provisoire : export disponible après synchronisation.":"Rapoor bu njëkk : PDF dina am ginnaaw jokkoo bi.","Rapport provisoire : transmission disponible après synchronisation.":"Rapoor bu njëkk : yónnee dina am ginnaaw jokkoo bi."});
+Object.assign(translations.en,{"Conflit de prix : vérification manuelle nécessaire.":"Price conflict: manual review required.","Conflit de stock : actualisez le produit avant modification.":"Stock conflict: refresh the product before editing.","Stock ou prix modifié : actualisez la vente.":"Stock or price changed: refresh the sale.","Vente en conflit : vérification manuelle nécessaire.":"Sale conflict: manual review required.","Actualisez les produits avec Internet avant de modifier ce produit.":"Refresh products online before editing this product.","Hors connexion — travail local":"Offline — local work","Erreur de synchronisation":"Synchronization error","Synchronisation en cours":"Synchronizing","En ligne — synchronisation en attente":"Online — synchronization pending","En ligne":"Online","Non renseigné":"Not provided","Rapport journalier":"Daily report","Rapport hebdomadaire":"Weekly report","Rapport mensuel":"Monthly report","Rapport trimestriel":"Quarterly report","Rapport semestriel":"Half-year report","Rapport annuel":"Annual report","Rapport périodique":"Periodic report","Synthèse financière":"Financial summary","Chiffre d'affaires brut":"Gross revenue","Chiffre d'affaires net":"Net revenue","Retours et remboursements":"Returns and refunds","Nombre de retours":"Number of returns","Remboursements espèces":"Cash refunds","Nombre de ventes":"Number of sales","Coût des marchandises":"Cost of goods","Bénéfice brut":"Gross profit","Bénéfice net":"Net profit","Jours clôturés":"Closed days","Valeur du stock au coût":"Inventory value at cost","Contrôle de caisse":"Cash reconciliation","Fond de caisse initial":"Opening cash","Espèces attendues":"Expected cash","Espèces comptées":"Counted cash","Écart de caisse":"Cash discrepancy","Indicateur":"Metric","Valeur":"Value","Paiements reçus":"Payments received","Moyen de paiement":"Payment method","Dépenses par moyen de paiement":"Expenses by payment method","Produits les plus vendus":"Top-selling products","Clôtures de caisse":"Cash register closures","Alertes de stock":"Stock alerts","Stock restant":"Remaining stock","État":"Status","Rupture":"Out of stock","Stock bas":"Low stock","Aucune donnée disponible":"No data available","Généré le":"Generated on","Du":"From","au":"to","Écart":"Difference","Quantité":"Quantity","Montant":"Amount","Produit":"Product","Date":"Date","Ouverture":"Opening","Fermeture":"Closing","Dépenses":"Expenses","Chiffre d'affaires":"Revenue","Votre commerce":"Your business","Votre commerce, mieux organisé.":"Your business, better organized."});
+Object.assign(translations.wo,{"Conflit de prix : vérification manuelle nécessaire.":"Njëg bi soppi na : seetal ko.","Conflit de stock : actualisez le produit avant modification.":"Stock bi soppi na : yeesal produit bi bala ngay soppi.","Stock ou prix modifié : actualisez la vente.":"Stock walla njëg bi soppi na : yeesal jaay bi.","Vente en conflit : vérification manuelle nécessaire.":"Jaay bi am na jafe-jafe : seetal ko.","Actualisez les produits avec Internet avant de modifier ce produit.":"Yeesal produits yi ak internet bala ngay soppi bii.","Hors connexion — travail local":"Amul internet — liggéey ci aparey bi","Erreur de synchronisation":"Njuumte ci jokkoo bi","Synchronisation en cours":"Jokkoo bi mi ngi dox","En ligne — synchronisation en attente":"Am na internet — jokkoo bi mi ngi xaar","En ligne":"Am na internet","Non renseigné":"Ñu bindu ko","Rapport journalier":"Rapooru bés bi","Rapport hebdomadaire":"Rapooru ayu-bés bi","Rapport mensuel":"Rapooru weer wi","Rapport trimestriel":"Rapooru 3 weer","Rapport semestriel":"Rapooru 6 weer","Rapport annuel":"Rapooru at mi","Rapport périodique":"Rapooru diir bi","Synthèse financière":"Tënku xaalis bi","Chiffre d'affaires brut":"Limu jaay yi bala wàññi","Chiffre d'affaires net":"Limu jaay yi ginnaaw wàññi","Retours et remboursements":"Delloo ak delloo xaalis","Nombre de retours":"Limu delloo yi","Remboursements espèces":"Xaalis bu ñu delloo","Nombre de ventes":"Limu jaay yi","Coût des marchandises":"Njëgu mbir yi ñu jënd","Bénéfice brut":"Njariñ bala wàññi","Bénéfice net":"Njariñ bu des","Jours clôturés":"Fan yi ñu tëj","Valeur du stock au coût":"Njëgu stock bi ci jënd","Contrôle de caisse":"Saytug kes bi","Fond de caisse initial":"Xaalis bu njëkk ci kes bi","Espèces attendues":"Xaalis bi ñuy séentu","Espèces comptées":"Xaalis bi ñu waññ","Écart de caisse":"Wuute ci kes bi","Indicateur":"Màndarga","Valeur":"Limu","Paiements reçus":"Fay yi ñu jot","Moyen de paiement":"Yoonu fay","Dépenses par moyen de paiement":"Dépenses ci yoonu fay","Produits les plus vendus":"Mbir yi gën a jaay","Clôtures de caisse":"Tëj kes yi","Alertes de stock":"Yëgle stock","Stock restant":"Stock bi des","État":"Tolluwaay","Rupture":"Jeex na","Stock bas":"Stock bi néew na","Aucune donnée disponible":"Amul done","Généré le":"Ñu def ko","Du":"Dale ko","au":"ba","Écart":"Wuute","Quantité":"Limu","Montant":"Xaalis","Produit":"Mbir","Date":"Bés","Ouverture":"Ubbi","Fermeture":"Tëj","Dépenses":"Dépenses","Chiffre d'affaires":"Limu jaay","Votre commerce":"Sa jaay","Votre commerce, mieux organisé.":"Sa jaay, gën a tëral."});
+window.samaTranslateLabel=(label,code)=>translations[code||$("language")?.value||"fr"]?.[label]||label;
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
@@ -5087,7 +5108,7 @@ function applyLanguage(code) {
         originalText.set(node, record);
       }
 
-      const translated = dict[record.source] || (node.parentElement?.closest("#subscriptionInfo") ? translateSubscriptionStatus(record.source, code) : record.source);
+      const translated = dict[record.source] || (node.parentElement?.closest("#subscriptionInfo") ? translateSubscriptionStatus(record.source, code) : node.parentElement?.closest("#samaConnectionStatus") ? record.source.replace(/^(Hors connexion — travail local|Erreur de synchronisation|Synchronisation en cours|En ligne — synchronisation en attente|En ligne)/,m=>dict[m]||m).replace(/bloquée\(s\)/g,code==="en"?"blocked":code==="wo"?"yu tëj":"bloquée(s)") : record.source);
 
       if (translated !== trimmed) {
         const leading = raw.match(/^\s*/)?.[0] || "";
