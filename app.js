@@ -385,6 +385,7 @@ async function mergeLocalRecords(storeName, cloudRecords) {
     if (operation.entity === "sale" && operation.payload?.product_id) {
       pendingIdsByStore.products.add(operation.payload.product_id);
     }
+    if(operation.entity==="sale"&&Array.isArray(operation.payload?.lines))for(const line of operation.payload.lines)pendingIdsByStore.products.add(line.product_id);
   });
 
   const merged = new Map();
@@ -501,24 +502,10 @@ async function recordPermanentSyncFailure(operation, attempts, error) {
           const sale = saleRequest.result;
           if (sale && sale.sync_status !== "rejected" && sale.sync_status !== "synced") {
             const productStore = tx.objectStore("products");
-            const productRequest = productStore.get(operation.payload.product_id);
-
-            productRequest.onsuccess = () => {
-              const product = productRequest.result;
-              if (product) {
-                productStore.put({
-                  ...product,
-                  stock: Number(product.stock || 0) + Number(operation.payload.quantity || sale.quantity || 0)
-                });
-              }
-              saleStore.put({
-                ...sale,
-                sync_status: "rejected",
-                rejection_reason: safeMessage,
-                rejected_at: new Date().toISOString()
-              });
-              markQueueBlocked();
-            };
+            const lines=Array.isArray(operation.payload.lines)?operation.payload.lines:[{product_id:operation.payload.product_id,quantity:operation.payload.quantity||sale.quantity}];
+            for(const line of lines){const req=productStore.get(line.product_id);req.onsuccess=()=>{const product=req.result;if(product&&product.business_id===sale.business_id)productStore.put({...product,stock:Number(product.stock||0)+Number(line.quantity||0)});};}
+            saleStore.put({...sale,sync_status:"rejected",rejection_reason:safeMessage,rejected_at:new Date().toISOString()});
+            markQueueBlocked();
           } else {
             markQueueBlocked();
           }
@@ -634,7 +621,7 @@ async function syncPendingOperations() {
       }
       const supported =
         (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
-        (operation.entity === "sale" && operation.action === "create_sale_idempotent") ||
+        (operation.entity === "sale" && ["create_sale_idempotent","create_cart_sale"].includes(operation.action)) ||
         (operation.entity === "expense" && operation.action === "create_expense_idempotent") ||
         (operation.entity === "cash" && ["open_register_offline","close_register_offline"].includes(operation.action));
 
@@ -2042,6 +2029,7 @@ function setupTeamSettings() {
   setupBusinessAnalytics();
   setupAdvancedInventory();
   setupPurchases();
+  setupPos();
   setupSupplierDebts();
   setupInventoryReports();
   $("teamActivityPeriod")?.addEventListener("change",loadTeamActivity);
@@ -2920,6 +2908,20 @@ async function logout() {
    RECHERCHE RAPIDE DES PRODUITS
    ============================================================ */
 
+let posCatalog=[],posCart=new Map(),posBusy=false,posTicket=null;
+function posAllowed(){return ["owner","manager","cashier"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)&&["business","premium"].includes(getEffectiveSubscriptionPlan())&&subscriptionAllowsNewWrites(currentSubscription);}
+function posTotal(){return [...posCart.values()].reduce((n,r)=>n+r.quantity*r.price,0);}
+function posChange(){const total=posTotal(),cash=$("posPayment").value==="cash";$("posTotal").textContent=formatMoney(total);$("posCash").hidden=!cash;const received=$("posReceived").value;$("posChange").textContent=formatMoney(Math.max(0,Number(received||total)-total));$("posSubmit").disabled=posBusy||!posCart.size;}
+function drawPos(){const hub=$("posHub");if(!hub)return;const allowed=posAllowed();hub.hidden=!allowed;$("simpleSalePanel").hidden=allowed||window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer";if(!allowed){posCart.clear();return;}
+const q=($("posSearch").value||"").toLowerCase();$("posProducts").innerHTML=posCatalog.filter(p=>Number(p.stock)>0&&String(p.name).toLowerCase().includes(q)).slice(0,60).map(p=>'<button type="button" class="pos-product" data-pos-product="'+escapeHTML(p.id)+'"><span class="pos-add">+</span><strong>'+escapeHTML(p.name)+'</strong><b>'+escapeHTML(formatMoney(p.price))+'</b><small>Stock : '+escapeHTML(Math.max(0,Number(p.stock)-(posCart.get(p.id)?.quantity||0)))+'</small></button>').join("")||'<p class="muted">Aucun produit disponible correspondant.</p>';
+$("posLines").innerHTML=[...posCart.values()].map(r=>'<div class="pos-line"><strong>'+escapeHTML(r.name)+'</strong><div class="pos-line-controls"><button type="button" data-pos-minus="'+escapeHTML(r.id)+'">−</button><input type="number" min="1" max="1000000" step="1" aria-label="Quantité" data-pos-qty="'+escapeHTML(r.id)+'" value="'+r.quantity+'"><button type="button" data-pos-product="'+escapeHTML(r.id)+'">+</button><b>'+escapeHTML(formatMoney(r.quantity*r.price))+'</b><button type="button" data-pos-remove="'+escapeHTML(r.id)+'" aria-label="Retirer">×</button></div></div>').join("")||'<p class="muted">Panier vide.</p>';posChange();}
+function changePos(id,qty){if(posBusy||!posAllowed())return;const p=posCatalog.find(x=>x.id===id);if(!p)return;const old=posCart.get(id);if(qty<=0){posCart.delete(id);drawPos();return;}if(!Number.isSafeInteger(qty)||qty>Number(p.stock)||qty>1000000||(!old&&posCart.size>=100)){ $("posStatus").textContent="Stock insuffisant ou quantité invalide.";drawPos();return;}posCart.set(id,old?{...old,quantity:qty}:{id,name:p.name,quantity:qty,price:Number(p.price)});$("posStatus").textContent="";drawPos();}
+function printPosTicket(sale){if(!sale||!posAllowed())return;const popup=window.open("","_blank");if(!popup){$("posStatus").textContent="Autorisez les fenêtres surgissantes pour imprimer.";return;}const tr=v=>escapeHTML(window.samaTranslateLabel?.(v,$("language")?.value)||v);popup.document.write('<!doctype html><meta charset="utf-8"><title>'+tr("Ticket de vente")+'</title><style>body{font:13px Arial;color:#123c32;max-width:360px;margin:20px auto}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{padding:8px 3px;border-bottom:1px solid #ddd;text-align:left}@media print{body{margin:0}}</style><h1>SAMA BUSINESS</h1><h2>'+tr("Ticket de vente")+'</h2><p>'+escapeHTML(inventoryReportDate(sale.date))+'</p><small>'+escapeHTML(sale.id)+'</small><table><tr><th>'+tr("Produit")+'</th><th>'+tr("Quantité")+'</th><th>'+tr("Total")+'</th></tr>'+sale.items.map(r=>'<tr><td>'+escapeHTML(r.productName)+'</td><td>'+escapeHTML(r.quantity)+'</td><td>'+escapeHTML(formatMoney(r.lineTotal))+'</td></tr>').join("")+'</table><h2>'+escapeHTML(formatMoney(sale.total))+'</h2><p>'+tr("Mode de paiement")+' : '+escapeHTML(sale.payment)+'</p>'+ (sale.sync_status==="pending"?'<p>'+tr("Synchronisation en attente")+'</p>':'') );popup.document.close();popup.print();}
+async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCart.size||!requireCurrentSubscriptionWrite("posStatus"))return;const total=posTotal(),payment=$("posPayment").value,received=$("posReceived").value;if(!Number.isSafeInteger(total)||total<=0||!["cash","wave","orange_money","other"].includes(payment)||(payment==="cash"&&received!==""&&(!Number.isSafeInteger(Number(received))||Number(received)<total))){setMessage("posStatus","Montant ou paiement invalide.",true);return;}
+posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
+let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);tx.objectStore("sync_queue").put(operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});saved=true;if(currentBusinessId!==business)return;posCart.clear();$("posForm").reset();posTicket=sale;$("posLastTicket").hidden=false;setMessage("posStatus","Vente enregistrée sur cet appareil. Synchronisation en attente.");if(navigator.onLine){await syncPendingOperations();await syncProductsFromCloud();await syncSalesFromCloud();const pending=(await all("sync_queue")).find(r=>r.id===operation.id);if(pending?.status==="blocked"){posTicket=null;$("posLastTicket").hidden=true;setMessage("posStatus","Vente en conflit : vérification manuelle nécessaire.",true);}else if(!pending){posTicket={...sale,sync_status:"synced"};setMessage("posStatus","Vente enregistrée et synchronisée avec succès.");}}await render();await refreshCashInterface();}catch(err){setMessage("posStatus",saved?"Vente enregistrée localement. Actualisation différée.":err.message||"Enregistrement impossible.",!saved);}finally{posBusy=false;drawPos();}}
+function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",submitPos);$("posNew").addEventListener("click",()=>{if(!posBusy&&(!posCart.size||confirm("Vider le panier ?"))){posCart.clear();$("posForm").reset();drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printPosTicket(posTicket));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posLastTicket").hidden=true;drawPos();});}
+
 async function renderSaleProductResults(query = "", products = null) {
   const target = $("saleProductResults");
 
@@ -3067,7 +3069,7 @@ async function render() {
   const todayReturns = acceptedSales.flatMap((sale) =>
     (Array.isArray(sale.returns) ? sale.returns : []).map((item) => ({
       ...item,
-      saleUnitCost: Number(sale.unitCost || 0)
+      saleUnitCost: Number(sale.items?.find(line=>line.id===item.sale_item_id)?.unitCost ?? sale.unitCost ?? 0)
     }))
   ).filter((item) => {
     const date = item.created_at ? new Date(item.created_at) : null;
@@ -3097,8 +3099,7 @@ async function render() {
   const grossCostOfGoods = todaySales.reduce(
     (sum, sale) =>
       sum +
-      Number(sale.unitCost || 0) *
-      Number(sale.quantity || 0),
+      (Array.isArray(sale.items)&&sale.items.length?sale.items.reduce((n,line)=>n+Number(line.unitCost||0)*Number(line.quantity||0),0):Number(sale.unitCost||0)*Number(sale.quantity||0)),
     0
   );
   const costOfGoods = grossCostOfGoods - returnedCost;
@@ -3159,6 +3160,7 @@ async function render() {
     if (previous) select.value = previous;
   }
 
+  posCatalog=products;drawPos();
   await renderSaleProductResults("", products);
 }
 
@@ -5401,6 +5403,8 @@ Object.assign(translations.en,{"Analysez et gérez vos données":"Analyze and ma
 Object.assign(translations.wo,{"Analysez et gérez vos données":"Saytu te doxal say done","Rapport du jour":"Rapooru tey","Synthèse des ventes et de la caisse":"Tënk jaay yi ak kes bi","Accès rapide":"Dugg ci gaaw","Journalier":"Bés bu nekk","Hebdomadaire":"Ayubés","Périodique":"Diir","Archives des rapports":"Dencukaayu rapoor yi","Historique des clôtures":"Jaar-jaaru tëj kes yi","Synthèse du lundi au dimanche":"Tënk altine ba dibéer","Archives selon votre abonnement":"Dencukaay ci sa abóone","Comptages et stocks validés":"Limu stock yi ñu dëggal","Aucun rapport du jour disponible.":"Amul rapooru tey.","Consulter les archives":"Xool dencukaay yi"});
 Object.assign(translations.en,{"Dettes fournisseurs":"Supplier debts","Reste à payer":"Outstanding balance","Montant initial":"Original amount","Déjà payé":"Already paid","Montant du règlement (FCFA)":"Payment amount (FCFA)","Enregistrer le règlement":"Record payment","Dette soldée":"Paid in full","Aucune dette fournisseur enregistrée.":"No supplier debts recorded.","Règlement enregistré avec succès.":"Payment recorded successfully.","Réapprovisionnement":"Restocking","Réapprovisionner":"Restock","Bon d’approvisionnement":"Purchase receipt","Fournisseur":"Supplier","Référence de facture (facultatif)":"Invoice reference (optional)","Ajouter une marchandise":"Add an item","Prix d’achat unitaire":"Unit purchase cost","Achat à crédit fournisseur":"Supplier credit purchase","Valider l’approvisionnement":"Confirm purchase","Historique des approvisionnements":"Purchase history","Catalogue des produits":"Product catalogue","Produits & stocks":"Products & stock","Approvisionnement enregistré avec succès.":"Purchase recorded successfully.","Aucun approvisionnement enregistré.":"No purchases recorded.","À crédit":"On credit","Vérifiez les produits, quantités et prix.":"Check products, quantities and prices."});
 Object.assign(translations.wo,{"Dettes fournisseurs":"Bor yu jëndkat yi","Reste à payer":"Li des a fey","Montant initial":"Xaalis bu njëkk","Déjà payé":"Li ñu fey","Montant du règlement (FCFA)":"Xaalisu fey (FCFA)","Enregistrer le règlement":"Denc fey bi","Dette soldée":"Bor bi jeex na","Aucune dette fournisseur enregistrée.":"Amul bor bu ñu denc.","Règlement enregistré avec succès.":"Denc nañu fey bi.","Réapprovisionnement":"Yeesal stock","Réapprovisionner":"Yeesal stock","Bon d’approvisionnement":"Kayitu jënd","Fournisseur":"Ki lay jaay","Référence de facture (facultatif)":"Nimero faktir (soo bëggee)","Ajouter une marchandise":"Yokk mbir","Prix d’achat unitaire":"Njëgu jënd benn","Achat à crédit fournisseur":"Jënd ci bor","Valider l’approvisionnement":"Dëggal jënd bi","Historique des approvisionnements":"Jaar-jaaru jënd","Catalogue des produits":"Limub mbir yi","Produits & stocks":"Mbir yi ak stock","Approvisionnement enregistré avec succès.":"Denc nañu jënd bi.","Aucun approvisionnement enregistré.":"Dencuñu jënd.","À crédit":"Ci bor","Vérifiez les produits, quantités et prix.":"Seetal mbir yi, lim yi ak njëg yi."});
+Object.assign(translations.en,{"Point de vente":"Point of sale","Rapide, simple et sécurisé":"Fast, simple and secure","Sélection des produits":"Select products","Panier":"Cart","Panier vide.":"Cart is empty.","Total à payer":"Total due","Montant reçu du client":"Amount received","Monnaie à rendre":"Change due","Encaisser la vente":"Checkout","Imprimer le ticket":"Print receipt","Ticket de vente":"Sales receipt","Montant ou paiement invalide.":"Invalid amount or payment.","Stock insuffisant ou quantité invalide.":"Insufficient stock or invalid quantity."});
+Object.assign(translations.wo,{"Point de vente":"Bérébu jaay","Rapide, simple et sécurisé":"Gaaw, yomb te wóor","Sélection des produits":"Tànn mbir yi","Panier":"Panier","Panier vide.":"Panier bi du dara.","Total à payer":"Limu fey","Montant reçu du client":"Xaalis bi ñu jot","Monnaie à rendre":"Weccit","Encaisser la vente":"Feyal jaay bi","Imprimer le ticket":"Móol tiké bi","Ticket de vente":"Tiké jaay","Montant ou paiement invalide.":"Xaalis walla fey bi baaxul.","Stock insuffisant ou quantité invalide.":"Stock bi doyul walla lim bi baaxul."});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
