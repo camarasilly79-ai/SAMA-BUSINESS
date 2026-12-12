@@ -236,11 +236,12 @@ async function readCachedBusinessData(action, filters) {
 }
 
 function localCashKey(day=businessDate()) { return "cash-local:"+getBusinessId()+":"+day; }
-async function saveCashOperation(register,action,payload) {
+async function saveCashOperation(register,action,payload,provisionalReport=null) {
   const id=uuid(), now=payload.occurred_at;
   await new Promise((resolve,reject)=>{
     const tx=db.transaction(["app_context","sync_queue"],"readwrite");
     tx.objectStore("app_context").put({id:localCashKey(register.business_date),register});
+    if(provisionalReport) tx.objectStore("app_context").put({id:"daily-local:"+getBusinessId()+":"+register.id,business_id:getBusinessId(),report:provisionalReport});
     tx.objectStore("sync_queue").put({id,business_id:getBusinessId(),entity:"cash",action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
   });
@@ -376,6 +377,8 @@ async function getCashTotals(register) {
 
   return {
     salesTotal,
+    salesCount:(sales||[]).filter(s=>!s.status||s.status==="completed").length,
+    returnsCount:(returns||[]).length,
     returnsTotal,
     netSalesTotal: salesTotal - returnsTotal,
     cashRefunds,
@@ -425,8 +428,13 @@ async function getDailyReports() {
   }
 
   const businessId = getBusinessId();
-  const reports = await readCachedBusinessData("get_daily_reports");
-  if (!Array.isArray(reports) || !reports.length) return [];
+  const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
+  if(!role) return [];
+  const localRecords=["owner","manager"].includes(role)?(await all("app_context")).filter(r=>r.business_id===businessId&&r.id.startsWith("daily-local:"+businessId+":")&&r.report?.business_id===businessId):[];
+  let reports=[];
+  try { reports=await readCachedBusinessData("get_daily_reports") || []; }
+  catch(error){if(!localRecords.length)throw error;console.warn("Rapports serveur indisponibles",error);}
+  if(!Array.isArray(reports)) reports=[];
   let registers = [];
   try {
     registers = await readCachedBusinessData("get_cash_registers");
@@ -437,7 +445,7 @@ async function getDailyReports() {
   const byId = new Map((Array.isArray(registers) ? registers : [])
     .filter(register => register.business_id === businessId && register.id)
     .map(register => [register.id, register]));
-  return reports.filter(report => report.business_id === businessId).map(report => {
+  const confirmed=reports.filter(report => report.business_id === businessId).map(report => {
     const snapshot = report.snapshot || {};
     const register = byId.get(report.register_id);
     return {
@@ -447,6 +455,10 @@ async function getDailyReports() {
       opening_amount: report.opening_amount ?? snapshot.opening_amount ?? register?.opening_amount ?? null
     };
   });
+  const confirmedIds=new Set(confirmed.map(r=>r.register_id));
+  // Only discard local summaries once the definitive report is available in the cache.
+  if(navigator.onLine) for(const record of localRecords) if(confirmedIds.has(record.report.register_id)) await deleteLocal("app_context",record.id);
+  return [...confirmed,...localRecords.filter(r=>!confirmedIds.has(r.report.register_id)).map(r=>r.report)].sort((a,b)=>String(b.business_date).localeCompare(String(a.business_date)));
 }
 
 
@@ -487,6 +499,7 @@ async function getDailyReports() {
       return;
     }
     if (!report) { setMessage("Rapport introuvable.", true); return; }
+    if(report.local_pending){setMessage("Rapport provisoire : export disponible après synchronisation.",true);return;}
     // Daily reports store totals in SQL columns; periodic reports use snapshot.totals.
     const available = v => v !== null && v !== undefined && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
     const pdfMoney = v => available(v) ? money(v) : "Non renseigné";
@@ -1256,7 +1269,8 @@ async function closeRegister(registerId, countedAmount) {
     if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="manager") throw new Error("Profil hors connexion non autorisé.");
     const now=new Date().toISOString(), totals=await getCashTotals(register);
     const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
-    await saveCashOperation(closed,"close_register_offline",{register_id:registerId,counted_amount:amount,occurred_at:now});
+    const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
+    await saveCashOperation(closed,"close_register_offline",{register_id:registerId,counted_amount:amount,occurred_at:now},provisional);
     currentRegister=closed;
     return {local_pending:true,cash_expected:closed.expected_amount,cash_difference:closed.difference,cash_counted:amount};
   }
@@ -1428,6 +1442,7 @@ async function closeRegister(registerId, countedAmount) {
       return;
     }
 
+    if(report.local_pending){setMessage("Rapport provisoire : transmission disponible après synchronisation.",true);return;}
     const text = encodeURIComponent(buildReportText(report));
 
     window.open(
@@ -1442,6 +1457,10 @@ async function closeRegister(registerId, countedAmount) {
      ============================================================ */
 
   function renderReportDetails(report) {
+    if(report.local_pending){
+      const rows=[["Date commerciale",report.business_date],["Ouverture",formatDate(report.opened_at)],["Fermeture",formatDate(report.closed_at)],["Fond de caisse initial",money(report.opening_amount)],["Nombre de ventes",number(report.sales_count)],["Total des ventes",money(report.sales_total)],["Retours et remboursements",money(report.returns_total)],["Chiffre d'affaires net",money(report.net_sales_total)],["Total des dépenses",money(report.expenses_total)],["Espèces attendues",money(report.cash_expected)],["Espèces comptées",money(report.cash_counted)],["Écart de caisse",money(report.cash_difference)]];
+      return '<div class="report-detail"><h3>Rapport provisoire hors connexion</h3><p class="muted">Les montants seront vérifiés par le serveur après synchronisation.</p><div class="report-section">'+rows.map(([label,value])=>'<div class="report-line"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("")+'</div><div class="report-section"><h4>Répartition des paiements</h4>'+paymentRows(report.payment_totals||{})+'<h4>Mode de paiement des dépenses</h4>'+paymentRows(report.expense_payment_totals||{})+'</div><p class="muted">Bénéfices, export PDF et transmission disponibles après synchronisation.</p></div>';
+    }
     const snapshot = report.snapshot || {};
 
     const payments = report.payment_totals ||
@@ -1673,6 +1692,7 @@ async function closeRegister(registerId, countedAmount) {
         statusLabel = "Email en cours d'envoi";
       }
 
+      if(report.local_pending){statusLabel="Rapport provisoire — synchronisation en attente";statusClass="muted";}
       const detailsOpen = reportDetailsOpen === report.id;
 
       return `
@@ -1714,7 +1734,7 @@ async function closeRegister(registerId, countedAmount) {
               ${detailsOpen ? "Masquer les détails" : "Voir le rapport"}
             </button>
 
-${cashierReadOnly ? "" : `
+${cashierReadOnly || report.local_pending ? "" : `
             <button type="button" class="button secondary" data-export-daily="${escapeHTML(report.id)}">Exporter PDF</button>
             <button
               type="button"
@@ -1758,7 +1778,8 @@ ${cashierReadOnly ? "" : `
       await checkBusinessOwner();
       const tasks = [getWeeklyReports(), getPeriodicReports()];
       if (isBusinessOwner) tasks.push(loadWeeklyRecipients());
-      await Promise.all(tasks);
+      const outcomes=await Promise.allSettled(tasks);
+      for(const outcome of outcomes)if(outcome.status==="rejected")console.warn("Rapports complémentaires indisponibles",outcome.reason);
     } else {
       currentWeeklyReports = [];
       currentWeeklyRecipients = [];
