@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212inventory68">
+  <link rel="stylesheet" href="styles.css?v=20261212inventory69">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212periodic67" defer></script>
-<script src="app.js?v=20261212inventory68" defer></script>
+<script src="app.js?v=20261212inventory69" defer></script>
 
 <script>
 (function () {
@@ -572,7 +572,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <label for="inventorySearch">Rechercher un produit</label><input id="inventorySearch" type="search" autocomplete="off">
             <div id="inventoryCountList" class="inventory-count-list"></div>
             <label for="inventoryReason">Motif obligatoire</label><input id="inventoryReason" maxlength="200" minlength="5" placeholder="Ex. : inventaire physique, perte, casse...">
-            <button type="button" id="inventorySubmit" class="button primary">Valider le comptage</button><p class="muted">100 produits maximum par validation. Une modification simultanée annule toute la correction.</p>
+            <button type="button" id="inventorySubmit" class="button primary">Valider le comptage</button><p class="muted">Renseignez les quantités réellement comptées pour actualiser votre stock.</p>
           </details>
           <details class="inventory-section"><summary>Historique des mouvements</summary><p class="muted">100 derniers mouvements confirmés</p><div id="inventoryMovements"></div></details>
           </div></div>
@@ -679,6 +679,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <p id="reportsMessage" class="message" aria-live="polite"></p>
           <div id="reportsList"></div>
           <div id="periodicReportsList"></div>
+          <section id="inventoryReportsPanel" class="panel" hidden><div class="inventory-report-heading"><div><span class="team-activity-kicker">BUSINESS / PREMIUM</span><h2>Rapports d’inventaire</h2><p class="muted">Archives des comptages validés</p></div><button type="button" class="secondary-button" id="inventoryReportsRefresh">Actualiser</button></div><p id="inventoryReportsStatus" role="status" class="muted"></p><div id="inventoryReportsList"></div><button id="inventoryReportsMore" type="button" class="secondary-button" hidden>Charger les rapports précédents</button></section>
         </div>
       </section>
 
