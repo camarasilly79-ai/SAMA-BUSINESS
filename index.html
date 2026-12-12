@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212offline1">
+  <link rel="stylesheet" href="styles.css?v=20261212trial1">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212cashoffline1" defer></script>
-<script src="app.js?v=20261212cashoffline1" defer></script>
+<script src="app.js?v=20261212trial1" defer></script>
 
 <script>
 (function () {
@@ -415,6 +415,19 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </div>
           <button id="refresh" type="button">Actualiser</button>
         </div>
+
+<section id="trialReminder" class="trial-reminder" hidden aria-label="Essai gratuit Starter">
+          <div class="trial-reminder-main">
+            <div class="trial-reminder-copy">
+              <span class="trial-reminder-eyebrow">ESSAI GRATUIT STARTER</span>
+              <p id="trialReminderText" aria-live="polite">Profitez de votre essai gratuit Starter.</p>
+              <small>Fin de l’essai (heure de Dakar) : <strong id="trialEndsAt"></strong></small>
+            </div>
+            <div class="trial-reminder-count"><small>Temps restant</small><strong id="trialRemaining">7 / 7</strong></div>
+          </div>
+          <div id="trialProgress" class="trial-progress" role="progressbar" aria-label="Progression de l’essai" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="trialProgressFill"></div></div>
+          <button type="button" id="trialChoosePlan" class="trial-choose-plan" hidden>Choisir mon abonnement</button>
+        </section>
 
         <div class="dashboard-grid">
           <article class="metric-card">
