@@ -241,7 +241,7 @@ window.SamaFeatures = window.SamaFeatures || {};
 async function readCachedBusinessData(action, filters, cacheState) {
   const businessId = getBusinessId();
   const profile = window.SamaStaffSession?.getActiveProfile?.();
-  if (!businessId || !["owner", "manager"].includes(profile?.role)) {
+  if (!businessId || (!["owner", "manager"].includes(profile?.role) && !(profile?.role==="cashier" && action==="get_cash_registers"))) {
     return window.SamaGateway.call(action, filters);
   }
   const key = "offline-read:" + businessId + ":" + profile.role + ":" + action + ":" + JSON.stringify(filters || {});
@@ -260,13 +260,22 @@ async function readCachedBusinessData(action, filters, cacheState) {
 }
 
 function localCashKey(day=businessDate()) { return "cash-local:"+getBusinessId()+":"+day; }
+function cashOperator() {
+  const session=window.SamaStaffSession;
+  const profile=session?.getActiveProfile?.();
+  if(!canOperateRegister(profile?.role) || (profile.role!=="manager" && !session.getSessionToken()))
+    throw new Error("Session indisponible. Reconnecte-toi pour rouvrir ton profil.");
+  return profile;
+}
 async function saveCashOperation(register,action,payload,provisionalReport=null) {
+  const operator=cashOperator();
+  if(!register.business_id || register.business_id!==getBusinessId()) throw new Error("Commerce modifié. Actualise la caisse.");
   const id=uuid(), now=payload.occurred_at;
   await new Promise((resolve,reject)=>{
     const tx=db.transaction(["app_context","sync_queue"],"readwrite");
     tx.objectStore("app_context").put({id:localCashKey(register.business_date),register});
     if(provisionalReport) tx.objectStore("app_context").put({id:"daily-local:"+getBusinessId()+":"+register.id,business_id:getBusinessId(),report:provisionalReport});
-    tx.objectStore("sync_queue").put({id,business_id:getBusinessId(),entity:"cash",action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
+    tx.objectStore("sync_queue").put({id,business_id:getBusinessId(),entity:"cash",operator_id:operator.id,operator_role:operator.role,action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
   });
 }
@@ -335,7 +344,11 @@ async function getCashTotals(register) {
       return r.sync_status !== "rejected" && time >= start && time < endDate.getTime();
     };
     sales=(await all("sales")).filter(inPeriod).map(r=>({total_amount:r.total,payment_method:r.payment,status:"completed"}));
-    expenses=(await all("expenses")).filter(inPeriod).map(r=>({amount:r.amount,payment_method:r.payment}));
+    if(window.SamaStaffSession?.getActiveProfile?.()?.role==="cashier"){
+      const snapshot=await getLocalRecord("app_context","cash-expenses:"+getBusinessId()+":"+register.id);
+      if(!snapshot && !register.local_new) throw new Error("Totaux de caisse indisponibles. Actualise la caisse avec Internet.");
+      expenses=snapshot?.totals || [];
+    } else expenses=(await all("expenses")).filter(inPeriod).map(r=>({amount:r.amount,payment_method:r.payment}));
     const cached=await getLocalRecord("app_context","cash-returns:"+getBusinessId()+":"+register.business_date);
     returns=cached?.data||[];
     if(!cached && !register.local_new) throw new Error("Retours de vente non téléchargés : reconnecte-toi avant de clôturer.");
@@ -343,6 +356,8 @@ async function getCashTotals(register) {
     [sales,expenses,returns]=await Promise.all([
       window.SamaGateway.call("get_sales",filters),window.SamaGateway.call("get_expenses",filters),window.SamaGateway.call("get_sale_returns",filters)
     ]);
+    const totals=PAYMENT_METHODS.map(payment_method=>({payment_method,amount:(expenses||[]).filter(e=>(PAYMENT_METHODS.includes(e.payment_method)?e.payment_method:"other")===payment_method).reduce((sum,e)=>sum+number(e.amount),0)}));
+    await put("app_context",{id:"cash-expenses:"+getBusinessId()+":"+register.id,totals});
     await put("app_context",{id:"cash-returns:"+getBusinessId()+":"+register.business_date,data:returns||[]});
   }
 
@@ -1283,7 +1298,7 @@ async function openRegister(openingAmount) {
   }
 
   if(!navigator.onLine) {
-    if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="manager") throw new Error("Profil hors connexion non autorisé.");
+    cashOperator();
     if(existing) throw new Error("Une caisse existe déjà pour cette journée.");
     const now=new Date().toISOString(), id=uuid();
     const register={id,business_id:businessId,business_date:businessDate(),status:"open",opening_amount:amount,opened_at:now,expected_amount:amount,local_pending:true,local_new:true};
@@ -1368,7 +1383,7 @@ async function closeRegister(registerId, countedAmount) {
   if(!navigator.onLine || register.local_pending) {
     if ((await all("sync_queue")).some(op => blocksClosing(op,getBusinessId(),register.business_date,true)))
       throw new Error("Clôture bloquée : vérifiez les opérations en conflit.");
-    if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="manager") throw new Error("Profil hors connexion non autorisé.");
+    cashOperator();
     const now=new Date().toISOString(), totals=await getCashTotals(register);
     const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
     const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
