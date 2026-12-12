@@ -1003,7 +1003,8 @@ async function getDailyReports() {
   }
 
   function renderWeeklySection() {
-    const target = $("reportsList");
+    const target = $("weeklyReportsList");
+    if (!["owner","manager"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)) {if(target)target.replaceChildren();return;}
     if (!target) return;
     target.querySelector(".weekly-reports-section")?.remove();
     const reports = currentWeeklyReports || [];
@@ -1658,12 +1659,24 @@ async function closeRegister(registerId, countedAmount) {
      HISTORIQUE DES RAPPORTS JOURNALIERS
      ============================================================ */
 
+  function renderLatestDailyReport(reports) {
+    const actions=$("reportsLatestActions"),description=$("reportsLatestDescription");
+    if(!actions||!description)return;
+    const today=getDakarDateKey();
+    const report=(reports||[]).find(r=>r.business_date===today);
+    description.textContent=report?"Synthèse des ventes et de la caisse":"Aucun rapport du jour disponible.";
+    if(!report){actions.innerHTML='<button type="button" class="button secondary" data-report-shortcut="daily">Consulter les archives</button>';return;}
+    const id=escapeHTML(report.id),canExport=["owner","manager"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)&&!report.local_pending;
+    actions.innerHTML='<button type="button" class="button primary" data-report-latest-open="'+id+'">Voir le rapport</button>'+(canExport?'<button type="button" class="button secondary" data-export-daily="'+id+'">Exporter PDF</button><button type="button" class="button secondary" data-share-report="'+id+'">WhatsApp</button>':'');
+  }
+
   function renderReports(reports = currentReports) {
     const target = $("reportsList");
 
     if (!target) return;
 
     currentReports = reports || [];
+    renderLatestDailyReport(currentReports);
 
     const weeklySection = target.querySelector(
       ".weekly-reports-section"
@@ -1796,6 +1809,9 @@ ${cashierReadOnly || report.local_pending ? "" : `
     } else {
       currentWeeklyReports = [];
       currentWeeklyRecipients = [];
+      currentPeriodicReports = [];
+      $("weeklyReportsList")?.replaceChildren();
+      $("periodicReportsList")?.replaceChildren();
     }
 
     currentReports = reports || [];
@@ -1876,6 +1892,8 @@ ${cashierReadOnly || report.local_pending ? "" : `
     target.dataset.featuresReady = "true";
 
     document.addEventListener("click", async (event) => {
+      const latest = event.target.closest("[data-report-latest-open]");
+      if(latest){reportDetailsOpen=latest.dataset.reportLatestOpen;renderReports();window.samaOpenReportArchive?.("daily");return;}
       const toggle = event.target.closest("[data-toggle-report]");
       const share = event.target.closest("[data-share-report]");
       const retry = event.target.closest("[data-retry-report]");
