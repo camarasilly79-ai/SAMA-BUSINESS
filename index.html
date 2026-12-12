@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212purchase71">
+  <link rel="stylesheet" href="styles.css?v=20261212supplier72">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212purchase71" defer></script>
-<script src="app.js?v=20261212purchase71" defer></script>
+<script src="app.js?v=20261212supplier72" defer></script>
 
 <script>
 (function () {
@@ -544,9 +544,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </div>
         </div>
 
-        <section id="purchaseHub" class="reports-surface" hidden><div class="reports-section-heading"><h2>Accès rapide</h2></div><div class="reports-shortcuts"><button type="button" data-product-jump="productForm">＋ <span>Ajouter un produit</span></button><button type="button" id="purchaseOpen">＋ <span>Réapprovisionnement</span></button><button type="button" data-product-jump="inventoryCountList">▤ <span>Inventaire physique</span></button><button type="button" data-product-jump="inventoryMovements">↻ <span>Historique des mouvements</span></button></div></section>
+        <section id="purchaseHub" class="reports-surface" hidden><div class="reports-section-heading"><h2>Accès rapide</h2></div><div class="reports-shortcuts"><button type="button" data-product-jump="productForm">＋ <span>Ajouter un produit</span></button><button type="button" id="purchaseOpen">＋ <span>Réapprovisionnement</span></button><button type="button" data-product-jump="inventoryCountList">▤ <span>Inventaire physique</span></button><button type="button" data-product-jump="supplierDebtPanel">▤ <span>Dettes fournisseurs</span></button><button type="button" data-product-jump="inventoryMovements">↻ <span>Historique des mouvements</span></button></div></section>
         <section id="purchasePanel" class="panel" hidden><h2>Bon d’approvisionnement</h2><form id="purchaseForm"><label for="purchaseSupplier">Fournisseur</label><input id="purchaseSupplier" maxlength="120" required list="purchaseSuppliers"><datalist id="purchaseSuppliers"></datalist><label for="purchaseInvoice">Référence de facture (facultatif)</label><input id="purchaseInvoice" maxlength="100"><div id="purchaseLines"></div><button type="button" id="purchaseAdd" class="button secondary">Ajouter une marchandise</button><label for="purchasePayment">Mode de paiement</label><select id="purchasePayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autre</option><option value="credit">Achat à crédit fournisseur</option></select><div class="purchase-total"><span>Montant total</span><strong id="purchaseTotal">0 FCFA</strong></div><button type="submit" id="purchaseSubmit">Valider l’approvisionnement</button><p id="purchaseStatus" role="status"></p></form><button type="button" id="purchaseCancel" class="button secondary">Fermer</button></section>
-        <details id="purchaseHistory" class="panel" hidden><summary>Historique des approvisionnements</summary><button type="button" id="purchaseRefresh" class="button secondary">Actualiser</button><div id="purchaseHistoryList"></div></details>
+        <section id="supplierDebtPanel" class="panel" hidden><h2>Dettes fournisseurs</h2><div class="purchase-total"><span>Reste à payer</span><strong id="supplierDebtTotal">0 FCFA</strong></div><button type="button" id="supplierDebtRefresh" class="button secondary">Actualiser</button><p id="supplierDebtStatus" role="status"></p><div id="supplierDebtList"></div></section><details id="purchaseHistory" class="panel" hidden><summary>Historique des approvisionnements</summary><button type="button" id="purchaseRefresh" class="button secondary">Actualiser</button><div id="purchaseHistoryList"></div></details>
         <div class="panel">
           <h2>Ajouter un produit</h2>
           <form id="productForm">
