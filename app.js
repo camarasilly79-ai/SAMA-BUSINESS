@@ -6404,6 +6404,31 @@ window.SamaStaff = (() => {
    Fragment 4 — Remplace entièrement l'ancien Fragment 2
    ============================================================ */
 
+// Only this server public key is trusted. Never trust a key supplied by local storage.
+const SAMA_OFFLINE_PUBLIC_KEY = Object.freeze({kty:"EC",crv:"P-256",x:"JTiH9Gj3TlMENzSMYv2Fc0JnHOa06CxNH0X0tboDKOg",y:"cXbBJghiVfc4kvOV2Xw8ztkWhGfz2OOk6KDN5fYy96c",ext:true,key_ops:["verify"]});
+function decodeOfflineBase64(value) {
+  if(typeof value!=="string" || !/^[A-Za-z0-9_-]+$/.test(value) || value.length>4096) throw new Error("Invalid encoding");
+  return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(value.length/4)*4,"=")),c=>c.charCodeAt(0));
+}
+async function verifyOfflineAuthorization(ticket, identity, now=Date.now(), publicKey=SAMA_OFFLINE_PUBLIC_KEY) {
+  try {
+    if(!ticket || typeof ticket.payload!=="string" || ticket.payload.length>4096) return null;
+    const bytes=decodeOfflineBase64(ticket.payload), signature=decodeOfflineBase64(ticket.signature);
+    if(signature.length!==64) return null;
+    const key=await crypto.subtle.importKey("jwk",publicKey,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+    if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,new TextEncoder().encode(ticket.payload))) return null;
+    const claims=JSON.parse(new TextDecoder().decode(bytes));
+    if(claims.version!==1 || claims.role!=="manager" || claims.plan!=="starter" ||
+      !identity.user_id || !identity.business_id || !identity.staff_id || !identity.device_id ||
+      claims.user_id!==identity.user_id || claims.business_id!==identity.business_id ||
+      claims.staff_id!==identity.staff_id || claims.device_id!==identity.device_id ||
+      !Number.isSafeInteger(claims.issued) || !Number.isSafeInteger(claims.expires) ||
+      claims.expires<=claims.issued || claims.expires-claims.issued>7*86400000 ||
+      now<claims.issued || now>=claims.expires) return null;
+    return claims;
+  } catch(_) { return null; }
+}
+
 window.SamaStaffSession = (function () {
   "use strict";
 
@@ -6411,6 +6436,9 @@ window.SamaStaffSession = (function () {
   let sessionToken = null;
   let sessionExpiresAt = null;
   let localAuthorizationExpires = 0;
+  let localAuthorizationIssued = 0;
+  let lastOfflineClock = 0;
+  let lastServerTicket = null;
 
   function getDeviceInfo() {
     const storageKey = "sama_secure_device_id";
@@ -6484,6 +6512,7 @@ async function authenticate(payload) {
     );
 
     authError.code = serverMessage;
+    authError.status = error.context?.status || error.status || 0;
     throw authError;
   }
 
@@ -6500,6 +6529,9 @@ async function authenticate(payload) {
   sessionToken = data.session_token;
   sessionExpiresAt = data.expires_at;
   localAuthorizationExpires = 0;
+  localAuthorizationIssued = 0;
+  lastOfflineClock = 0;
+  lastServerTicket = data.offline_authorization || null;
 
   window.dispatchEvent(
     new CustomEvent("sama:profile-changed", {
@@ -6527,25 +6559,42 @@ async function authenticate(payload) {
     if(!sub) return 0;
     return Date.parse(sub.status==="trial"?sub.trial_ends_at:sub.status==="active"?sub.current_period_end:"") || 0;
   }
+  function offlineIdentity(staffId) {
+    return {user_id:currentUser?.id,business_id:getBusinessId(),staff_id:staffId,device_id:getDeviceId()};
+  }
   async function loginManagerWithoutPin(staffId) {
     const profile=await authenticate({ action: "login_manager_without_pin", staff_id: staffId });
     if(profile?.role==="manager" && profile.id===staffId && currentUser?.id && db) {
-      const expires=Math.min(Date.now()+7*24*60*60*1000,subscriptionOfflineEnd());
-      if(expires>Date.now()) { await put("app_context",{id:offlineManagerKey(staffId),profile,user_id:currentUser.id,business_id:getBusinessId(),device_id:getDeviceId(),expires,issued:Date.now()}); localAuthorizationExpires=expires; }
+      const identity=offlineIdentity(staffId);
+      const claims=await verifyOfflineAuthorization(lastServerTicket,identity);
+      if(claims && Math.min(claims.expires,subscriptionOfflineEnd())>Date.now()) {
+        const ticket={payload:lastServerTicket.payload,signature:lastServerTicket.signature};
+        await put("app_context",{id:offlineManagerKey(staffId),ticket,last_seen:Date.now()});
+        localAuthorizationExpires=Math.min(claims.expires,subscriptionOfflineEnd());
+        localAuthorizationIssued=claims.issued;
+        lastOfflineClock=Date.now();
+      } else {
+        await deleteLocal("app_context",offlineManagerKey(staffId));
+        console.warn("Autorisation hors connexion signée indisponible.");
+      }
     }
+    lastServerTicket=null;
     return profile;
   }
   async function restoreOfflineManager(staffId) {
     if(navigator.onLine || !currentUser?.id || !isStarterSubscription()) throw new Error("Autorisation locale indisponible.");
     const cached=await getLocalRecord("app_context",offlineManagerKey(staffId));
     const staff=(await getCachedStaffProfiles()).find(p=>p.id===staffId && p.role==="manager");
-    if(!staff || !cached || cached.user_id!==currentUser.id || cached.business_id!==getBusinessId() ||
-       cached.device_id!==getDeviceId() || cached.profile?.id!==staffId || cached.profile?.role!=="manager" ||
-       Date.now()<cached.issued || Date.now()>=Math.min(cached.expires,subscriptionOfflineEnd()))
+    const now=Date.now();
+    const claims=await verifyOfflineAuthorization(cached?.ticket,offlineIdentity(staffId),now);
+    if(!staff || !claims || (Number.isFinite(cached.last_seen) && now<cached.last_seen) || now>=subscriptionOfflineEnd())
       throw new Error("Ouvre une première fois ce profil avec Internet pour autoriser le travail hors connexion.");
+    await put("app_context",{...cached,last_seen:now});
     activeProfile={id:staffId,role:"manager",full_name:staff.full_name};
     sessionToken=null; sessionExpiresAt=null;
-    localAuthorizationExpires=cached.expires;
+    localAuthorizationExpires=Math.min(claims.expires,subscriptionOfflineEnd());
+    localAuthorizationIssued=claims.issued;
+    lastOfflineClock=now;
     window.dispatchEvent(new CustomEvent("sama:profile-changed",{detail:{profile:activeProfile}}));
     return activeProfile;
   }
@@ -6553,7 +6602,15 @@ async function authenticate(payload) {
     if(activeProfile?.role!=="manager" || !navigator.onLine || !isStarterSubscription()) return;
     if(sessionToken && Date.parse(sessionExpiresAt)>Date.now()+60000) return;
     const id=activeProfile.id;
-    await loginManagerWithoutPin(id);
+    try { await loginManagerWithoutPin(id); }
+    catch(error) {
+      // Preserve pending operations; remove the local grant only on an explicit refusal.
+      if([401,403].includes(error.status)) {
+        await deleteLocal("app_context",offlineManagerKey(id));
+        logoutProfile();
+      }
+      throw error;
+    }
   }
 
   async function loginStaff(staffId, pin) {
@@ -6587,7 +6644,11 @@ async function authenticate(payload) {
   }
 
   function getActiveProfile() {
-    if (localAuthorizationExpires && Date.now() >= localAuthorizationExpires) return null;
+    if(!navigator.onLine && activeProfile?.role==="manager") {
+      const now=Date.now();
+      if(!localAuthorizationExpires || now>=localAuthorizationExpires || now<localAuthorizationIssued || now<lastOfflineClock) return null;
+      lastOfflineClock=now;
+    }
     return activeProfile;
   }
 
@@ -6612,6 +6673,9 @@ async function authenticate(payload) {
     sessionToken = null;
     sessionExpiresAt = null;
     localAuthorizationExpires = 0;
+    localAuthorizationIssued = 0;
+    lastOfflineClock = 0;
+    lastServerTicket = null;
 
     window.dispatchEvent(
       new CustomEvent("sama:profile-changed", {
@@ -6621,8 +6685,8 @@ async function authenticate(payload) {
   }
 
   function hasRole(...roles) {
-    return !!activeProfile &&
-      roles.includes(activeProfile.role);
+    const profile=getActiveProfile();
+    return !!profile && roles.includes(profile.role);
   }
 
   return {
