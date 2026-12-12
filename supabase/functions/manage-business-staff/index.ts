@@ -109,12 +109,26 @@ Deno.serve(async (req: Request) => {
 
     const action = body.action;
 
+    // Authentication and the profile chooser precede any staff session.
+    if (!["list_staff","set_owner_pin","verify_pin","login_manager_without_pin"].includes(action)) {
+      const token = body.owner_session;
+      if (typeof token !== "string" || token.length !== 43)
+        return json({error:"Rouvre le profil propriétaire pour accéder aux paramètres."},403);
+      const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(token))));
+      const {data: ownerSession,error: sessionError} = await admin.from("business_staff_sessions")
+        .select("id").eq("token_hash",digest).eq("role","owner").eq("owner_user_id",auth.user.id)
+        .eq("business_id",businessId).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();
+      if (sessionError || !ownerSession)
+        return json({error:"Session propriétaire expirée ou révoquée. Rouvre ton profil."},403);
+    }
+
     if (action === "set_owner_pin") {
       if (!validPin(body.pin)) return json({ error: "Le code doit contenir exactement 4 chiffres." }, 400);
-      const { error } = await admin.from("business_owner_pin_credentials").upsert({
+      const { error } = await admin.from("business_owner_pin_credentials").insert({
         business_id: businessId, owner_user_id: auth.user.id, pin_hash: await hashPin(body.pin),
         failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString(),
-      }, { onConflict: "business_id" });
+      });
+      if (error?.code === "23505") return json({error:"Un PIN existe déjà. Utilise les paramètres de sécurité."},409);
       if (error) return json({ error: "Impossible d'enregistrer le code propriétaire." }, 500);
       return json({ success: true });
     }
@@ -192,7 +206,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "set_staff_pin") {
       if (typeof body.staff_id !== "string" || !validPin(body.pin)) return json({ error: "Profil ou PIN invalide." }, 400);
-      const { data: staff } = await admin.from("business_staff").select("id,role,is_active")
+      const { data: staff } = await admin.from("business_staff").select("id,role,is_active").is("removed_at",null)
         .eq("id", body.staff_id).eq("business_id", businessId).maybeSingle();
       if (!staff || !staff.is_active) return json({ error: "Profil indisponible." }, 400);
       const { error } = await admin.from("business_staff_pin_credentials").upsert({
