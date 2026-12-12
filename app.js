@@ -1958,15 +1958,50 @@ function updateStaffPinVisibility() {
   if (pin) pin.required = true;
 }
 
+let teamActivityRequest=0;
+function clearTeamActivity(){
+  teamActivityRequest++;
+  if($("businessTeamActivity")) $("businessTeamActivity").hidden=true;
+  for(const id of ["teamActivitySummary","teamActivityList","teamActivityStatus"]) if($(id)) $(id).textContent="";
+}
+async function loadTeamActivity(){
+  const section=$("businessTeamActivity");
+  if(!section)return;
+  if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="owner" || !["business","premium"].includes(getEffectiveSubscriptionPlan()) || !subscriptionAllowsNewWrites(currentSubscription,Date.now())){clearTeamActivity();return;}
+  section.hidden=false;
+  const request=++teamActivityRequest,businessId=currentBusinessId;
+  const summary=$("teamActivitySummary"),list=$("teamActivityList"),status=$("teamActivityStatus");
+  summary.textContent="";list.textContent="";status.textContent="Chargement de l’activité…";
+  if(!navigator.onLine){status.textContent="Connectez-vous à Internet pour consulter l’activité de l’équipe.";return;}
+  try{
+    const count=[1,7,30].includes(Number($("teamActivityPeriod")?.value))?Number($("teamActivityPeriod").value):1;
+    const start=new Date(getDakarDateKey()+"T00:00:00Z");start.setUTCDate(start.getUTCDate()-count+1);
+    const end=new Date(getDakarDateKey()+"T00:00:00Z");end.setUTCDate(end.getUTCDate()+1);
+    const data=await window.SamaGateway.call("get_team_activity",{from:start.toISOString(),to:end.toISOString()});
+    if(request!==teamActivityRequest||businessId!==currentBusinessId||window.SamaStaffSession?.getActiveProfile?.()?.role!=="owner")return;
+    const rows=Array.isArray(data)?data:[];
+    const sum=k=>rows.reduce((a,r)=>a+Number(r[k]||0),0);
+    const metrics=[["Ventes confirmées",sum("sales_count")],["Chiffre d'affaires brut",formatMoney(sum("sales_total"))],["Dépenses",formatMoney(sum("expenses_total"))],["Retours et remboursements",formatMoney(sum("returns_total"))]];
+    summary.innerHTML=metrics.map(([label,value])=>'<div><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value)+'</strong></div>').join("");
+    const labels={manager:"Gestionnaire",cashier:"Caissier",viewer:"Consultation",owner:"Sans profil attribué / propriétaire"};
+    list.innerHTML=rows.map(r=>{
+      const fields=[["Nombre de ventes",r.sales_count],["Total des ventes",formatMoney(r.sales_total)],["Dépenses",formatMoney(r.expenses_total)],["Retours et remboursements",formatMoney(r.returns_total)],["Ouvertures de caisse",r.opened_count],["Clôtures de caisse",r.closed_count]];
+      return '<article class="team-activity-card"><div class="team-activity-person"><div class="team-activity-avatar" aria-hidden="true">'+escapeHTML((r.full_name||"SB").slice(0,2).toUpperCase())+'</div><div><strong>'+escapeHTML(r.full_name||labels.owner)+'</strong><small>'+escapeHTML(labels[r.role]||r.role)+'</small></div><span class="team-activity-state" data-active="'+String(r.is_active!==false)+'">'+(r.is_active===false?"Désactivé":"Actif")+'</span></div><div class="team-activity-fields">'+fields.map(([label,value])=>'<div><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value??0)+'</strong></div>').join("")+'</div><small class="muted"><span>Dernière activité</span> : '+escapeHTML(r.last_seen_at?new Date(r.last_seen_at).toLocaleString($("language")?.value==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar"}):"—")+'</small></article>';
+    }).join("");
+    status.textContent="";
+  }catch(error){if(request===teamActivityRequest&&businessId===currentBusinessId)status.textContent=error.message||"Activité de l’équipe indisponible.";}
+}
 async function loadStaffSettings() {
   const list = $("staffSettingsList");
   if (!list) return;
   const profile = window.SamaStaffSession?.getActiveProfile?.();
   if (!profile || profile.role !== "owner") {
     list.textContent = "Seul le propriétaire peut gérer les profils.";
+    clearTeamActivity();
     return;
   }
   list.textContent = "Chargement des profils…";
+  loadTeamActivity();
   try {
     const response = await window.SamaStaff.listStaff();
     const profiles = Array.isArray(response) ? response :
@@ -1985,7 +2020,7 @@ async function loadStaffSettings() {
         : '<option value="cashier"' + (item.role === "cashier" ? " selected" : "") + '>Caissier</option>' +
           '<option value="viewer"' + (item.role === "viewer" ? " selected" : "") + '>Consultation</option>') +
       '</select></label>' +
-      '<span class="staff-status">' + (item.is_active === false ? "Désactivé" : "Actif") + '</span>' +
+      '<span class="staff-status" data-active="' + String(item.is_active !== false) + '">' + (item.is_active === false ? "Désactivé" : "Actif") + '</span>' +
       '<button type="button" class="secondary-button" data-staff-update>Enregistrer les modifications</button>' +
       '<button type="button" class="secondary-button" data-staff-toggle' +
         (isStarterSubscription() && item.role !== "manager" && item.is_active === false ? ' disabled title="Disponible à partir du forfait Business"' : '') + '>' +
@@ -2004,6 +2039,9 @@ function escapeSettingsText(value) {
 }
 
 function setupTeamSettings() {
+  $("teamActivityPeriod")?.addEventListener("change",loadTeamActivity);
+  $("teamActivityRefresh")?.addEventListener("click",loadTeamActivity);
+  window.addEventListener("sama:profile-changed",clearTeamActivity);
   $("staffRole")?.addEventListener("change", updateStaffPinVisibility);
   updateStaffPinVisibility();
 
@@ -2031,7 +2069,7 @@ function setupTeamSettings() {
         changes.full_name = full_name;
         changes.role = role;
       } else {
-        changes.is_active = row.querySelector(".staff-status")?.textContent.trim() === "Désactivé";
+        changes.is_active = row.querySelector(".staff-status")?.dataset.active === "false";
       }
       const actionButton = updateButton || toggleButton;
       actionButton.disabled = true;
@@ -5079,6 +5117,8 @@ Object.assign(translations.wo,{"Rapport provisoire hors connexion":"Rapoor bu nj
 Object.assign(translations.en,{"Conflit de prix : vérification manuelle nécessaire.":"Price conflict: manual review required.","Conflit de stock : actualisez le produit avant modification.":"Stock conflict: refresh the product before editing.","Stock ou prix modifié : actualisez la vente.":"Stock or price changed: refresh the sale.","Vente en conflit : vérification manuelle nécessaire.":"Sale conflict: manual review required.","Actualisez les produits avec Internet avant de modifier ce produit.":"Refresh products online before editing this product.","Hors connexion — travail local":"Offline — local work","Erreur de synchronisation":"Synchronization error","Synchronisation en cours":"Synchronizing","En ligne — synchronisation en attente":"Online — synchronization pending","En ligne":"Online","Non renseigné":"Not provided","Rapport journalier":"Daily report","Rapport hebdomadaire":"Weekly report","Rapport mensuel":"Monthly report","Rapport trimestriel":"Quarterly report","Rapport semestriel":"Half-year report","Rapport annuel":"Annual report","Rapport périodique":"Periodic report","Synthèse financière":"Financial summary","Chiffre d'affaires brut":"Gross revenue","Chiffre d'affaires net":"Net revenue","Retours et remboursements":"Returns and refunds","Nombre de retours":"Number of returns","Remboursements espèces":"Cash refunds","Nombre de ventes":"Number of sales","Coût des marchandises":"Cost of goods","Bénéfice brut":"Gross profit","Bénéfice net":"Net profit","Jours clôturés":"Closed days","Valeur du stock au coût":"Inventory value at cost","Contrôle de caisse":"Cash reconciliation","Fond de caisse initial":"Opening cash","Espèces attendues":"Expected cash","Espèces comptées":"Counted cash","Écart de caisse":"Cash discrepancy","Indicateur":"Metric","Valeur":"Value","Paiements reçus":"Payments received","Moyen de paiement":"Payment method","Dépenses par moyen de paiement":"Expenses by payment method","Produits les plus vendus":"Top-selling products","Clôtures de caisse":"Cash register closures","Alertes de stock":"Stock alerts","Stock restant":"Remaining stock","État":"Status","Rupture":"Out of stock","Stock bas":"Low stock","Aucune donnée disponible":"No data available","Généré le":"Generated on","Du":"From","au":"to","Écart":"Difference","Quantité":"Quantity","Montant":"Amount","Produit":"Product","Date":"Date","Ouverture":"Opening","Fermeture":"Closing","Dépenses":"Expenses","Chiffre d'affaires":"Revenue","Votre commerce":"Your business","Votre commerce, mieux organisé.":"Your business, better organized."});
 Object.assign(translations.wo,{"Conflit de prix : vérification manuelle nécessaire.":"Njëg bi soppi na : seetal ko.","Conflit de stock : actualisez le produit avant modification.":"Stock bi soppi na : yeesal produit bi bala ngay soppi.","Stock ou prix modifié : actualisez la vente.":"Stock walla njëg bi soppi na : yeesal jaay bi.","Vente en conflit : vérification manuelle nécessaire.":"Jaay bi am na jafe-jafe : seetal ko.","Actualisez les produits avec Internet avant de modifier ce produit.":"Yeesal produits yi ak internet bala ngay soppi bii.","Hors connexion — travail local":"Amul internet — liggéey ci aparey bi","Erreur de synchronisation":"Njuumte ci jokkoo bi","Synchronisation en cours":"Jokkoo bi mi ngi dox","En ligne — synchronisation en attente":"Am na internet — jokkoo bi mi ngi xaar","En ligne":"Am na internet","Non renseigné":"Ñu bindu ko","Rapport journalier":"Rapooru bés bi","Rapport hebdomadaire":"Rapooru ayu-bés bi","Rapport mensuel":"Rapooru weer wi","Rapport trimestriel":"Rapooru 3 weer","Rapport semestriel":"Rapooru 6 weer","Rapport annuel":"Rapooru at mi","Rapport périodique":"Rapooru diir bi","Synthèse financière":"Tënku xaalis bi","Chiffre d'affaires brut":"Limu jaay yi bala wàññi","Chiffre d'affaires net":"Limu jaay yi ginnaaw wàññi","Retours et remboursements":"Delloo ak delloo xaalis","Nombre de retours":"Limu delloo yi","Remboursements espèces":"Xaalis bu ñu delloo","Nombre de ventes":"Limu jaay yi","Coût des marchandises":"Njëgu mbir yi ñu jënd","Bénéfice brut":"Njariñ bala wàññi","Bénéfice net":"Njariñ bu des","Jours clôturés":"Fan yi ñu tëj","Valeur du stock au coût":"Njëgu stock bi ci jënd","Contrôle de caisse":"Saytug kes bi","Fond de caisse initial":"Xaalis bu njëkk ci kes bi","Espèces attendues":"Xaalis bi ñuy séentu","Espèces comptées":"Xaalis bi ñu waññ","Écart de caisse":"Wuute ci kes bi","Indicateur":"Màndarga","Valeur":"Limu","Paiements reçus":"Fay yi ñu jot","Moyen de paiement":"Yoonu fay","Dépenses par moyen de paiement":"Dépenses ci yoonu fay","Produits les plus vendus":"Mbir yi gën a jaay","Clôtures de caisse":"Tëj kes yi","Alertes de stock":"Yëgle stock","Stock restant":"Stock bi des","État":"Tolluwaay","Rupture":"Jeex na","Stock bas":"Stock bi néew na","Aucune donnée disponible":"Amul done","Généré le":"Ñu def ko","Du":"Dale ko","au":"ba","Écart":"Wuute","Quantité":"Limu","Montant":"Xaalis","Produit":"Mbir","Date":"Bés","Ouverture":"Ubbi","Fermeture":"Tëj","Dépenses":"Dépenses","Chiffre d'affaires":"Limu jaay","Votre commerce":"Sa jaay","Votre commerce, mieux organisé.":"Sa jaay, gën a tëral."});
 window.samaTranslateLabel=(label,code)=>translations[code||$("language")?.value||"fr"]?.[label]||label;
+Object.assign(translations.en,{"Activité de l’équipe":"Team activity","Suivi des opérations confirmées par le serveur.":"Track transactions confirmed by the server.","Aujourd’hui":"Today","7 derniers jours":"Last 7 days","30 derniers jours":"Last 30 days","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Unsynchronized offline transactions are excluded. Transactions without an assigned profile are grouped separately.","Chargement de l’activité…":"Loading activity…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Connect to the internet to view team activity.","Ventes confirmées":"Confirmed sales","Sans profil attribué / propriétaire":"Unassigned / owner","Ouvertures de caisse":"Cash register openings","Clôtures de caisse":"Cash register closures","Dernière activité":"Last activity","Activité de l’équipe indisponible.":"Team activity unavailable.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Team activity is restricted to Business or Premium owners."});
+Object.assign(translations.wo,{"Activité de l’équipe":"Liggéeyu ekip bi","Suivi des opérations confirmées par le serveur.":"Saytu liggéey yi serveur bi dëggal.","Aujourd’hui":"Tey","7 derniers jours":"7 fan yi weesu","30 derniers jours":"30 fan yi weesu","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Liggéey yi ñu jokkoowul bokkuñu ci. Yi amul profil ñu boole leen.","Chargement de l’activité…":"Mi ngi yeb liggéey yi…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Jokkoo ak internet ngir xool liggéeyu ekip bi.","Ventes confirmées":"Jaay yi ñu dëggal","Sans profil attribué / propriétaire":"Amul profil / boroom","Ouvertures de caisse":"Ubbi kes yi","Clôtures de caisse":"Tëj kes yi","Dernière activité":"Liggéey bu mujj","Activité de l’équipe indisponible.":"Liggéeyu ekip bi amul léegi.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Boroom Business walla Premium rekk moo man a xool liggéeyu ekip bi."});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
