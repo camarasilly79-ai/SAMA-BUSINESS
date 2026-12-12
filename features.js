@@ -58,7 +58,7 @@ window.SamaFeatures = window.SamaFeatures || {};
     return plan === "premium" || (plan === "business" && (!type || ["monthly","quarterly"].includes(type)));
   }
   function resetReportFilters() {
-    for (const id of ["reportDateFilter","reportStatusFilter"]) if ($(id)) $(id).value="";
+    for (const id of ["reportDateFilter","reportStatusFilter","reportSearch"]) if ($(id)) $(id).value="";
   }
   window.addEventListener("sama:profile-changed",()=>{
     reportEpoch++;
@@ -852,9 +852,10 @@ async function getDailyReports() {
         );
       }
 
-      await getWeeklyReports();
-
-      renderWeeklySection();
+      if (["owner","manager"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)) {
+        try { await getWeeklyReports(); renderWeeklySection(); }
+        catch (error) { console.warn("Actualisation des archives différée",error); }
+      }
 
       return data;
 
@@ -875,7 +876,7 @@ async function getDailyReports() {
 
       const result = await generateWeeklyReport(register.business_date);
 
-      if (result.email_status === "sent") {
+      if (result.email_status === "sent" || result.already_exists) {
         setMessage(
           "Clôture enregistrée. Rapport hebdomadaire généré et envoyé."
         );
@@ -889,6 +890,14 @@ async function getDailyReports() {
 
     } catch (error) {
       console.error("Génération hebdomadaire :", error);
+      const profile=window.SamaStaffSession?.getActiveProfile?.();
+      if(profile && register.business_id===getBusinessId() && !isPermanentSyncFailure(error)) {
+        try {
+          await postponeReport(deferredReport(register.business_id,profile,"weekly_report",register.business_date),error);
+          setMessage("Clôture enregistrée. Rapport hebdomadaire en attente de synchronisation.");
+          return null;
+        } catch(queueError) {console.warn("Report de la génération impossible",queueError);}
+      }
 
       setMessage(
         "Clôture enregistrée. Le rapport hebdomadaire pourra être généré ultérieurement : " +
@@ -2088,7 +2097,7 @@ ${cashierReadOnly || report.local_pending ? "" : `
       const reportStatus = report.local_pending ? "local" : report.email_status || "pending";
 
       const matchesSearch =
-        !search || reportDate.toLowerCase().includes(search);
+        !search || reportDate.toLowerCase().includes(search) || reportDate.split("-").reverse().join("/").includes(search);
 
       const matchesStatus =
         !status || reportStatus === status;
