@@ -2040,6 +2040,7 @@ function escapeSettingsText(value) {
 
 function setupTeamSettings() {
   setupBusinessAnalytics();
+  setupAdvancedInventory();
   $("teamActivityPeriod")?.addEventListener("change",loadTeamActivity);
   $("teamActivityRefresh")?.addEventListener("click",loadTeamActivity);
   window.addEventListener("sama:profile-changed",clearTeamActivity);
@@ -3158,7 +3159,84 @@ async function render() {
   await renderSaleProductResults("", products);
 }
 
+let inventoryRequest=0,inventoryData=null,inventoryDraft=new Map(),inventoryBusy=false;
+function clearAdvancedInventory(){
+  inventoryRequest++;inventoryData=null;inventoryDraft.clear();
+  if($("advancedInventory"))$("advancedInventory").hidden=true;
+  if($("inventoryContent"))$("inventoryContent").hidden=true;
+  for(const id of ["inventoryMetrics","inventoryCountList","inventoryMovements","inventoryStatus"])if($(id))$(id).textContent="";
+  if($("inventoryReason"))$("inventoryReason").value="";
+  if($("inventorySearch"))$("inventorySearch").value="";
+}
+function renderInventoryCountRows(){
+  if(!inventoryData)return;
+  const query=($("inventorySearch")?.value||"").trim().toLocaleLowerCase();
+  const rows=inventoryData.products.filter(p=>p.is_active!==false&&String(p.name).toLocaleLowerCase().includes(query));
+  $("inventoryCountList").innerHTML=rows.length?rows.map(p=>'<div class="inventory-count-row"><div><strong>'+escapeHTML(p.name)+'</strong><small><span>Stock théorique</span> : '+escapeHTML(p.stock_quantity)+'</small></div><div><label for="count-'+escapeHTML(p.id)+'">Quantité comptée</label><input id="count-'+escapeHTML(p.id)+'" data-count-product="'+escapeHTML(p.id)+'" type="number" min="0" max="1000000000" step="1" inputmode="numeric" value="'+escapeHTML(inventoryDraft.get(p.id)||"")+'"><small data-inventory-delta="'+escapeHTML(p.id)+'"></small></div></div>').join(""):'<p class="muted">Aucun produit trouvé.</p>';
+  for(const p of rows)updateInventoryDelta(p.id);
+}
+function updateInventoryDelta(id){
+  const target=document.querySelector('[data-inventory-delta="'+id+'"]'),p=inventoryData?.products.find(r=>r.id===id),value=inventoryDraft.get(id);
+  if(target)target.textContent=p&&value!==undefined&&value!==""?((Number(value)-Number(p.stock_quantity)>0?"+":"")+String(Number(value)-Number(p.stock_quantity))):"";
+}
+async function loadAdvancedInventory(force=false){
+  const panel=$("advancedInventory"),status=$("inventoryStatus");
+  if(!panel||!status)return;
+  if(!canViewBusinessAnalytics()){clearAdvancedInventory();return;}
+  panel.hidden=false;
+  if(!navigator.onLine){clearAdvancedInventory();panel.hidden=false;status.textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
+  if(inventoryBusy)return;
+  const businessId=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
+  if(!force&&inventoryData?.businessId===businessId&&inventoryData?.profileId===profile.id)return;
+  if(inventoryDraft.size&&!confirm("Abandonner le comptage non enregistré ?"))return;
+  const request=++inventoryRequest;inventoryData=null;inventoryDraft.clear();$("inventoryContent").hidden=true;status.textContent="Chargement du stock…";
+  try{
+    const data=await window.SamaGateway.call("get_inventory_overview");
+    if(request!==inventoryRequest||businessId!==currentBusinessId||!canViewBusinessAnalytics()||window.SamaStaffSession.getActiveProfile()?.id!==profile.id)return;
+    if(!Array.isArray(data?.products))throw new Error("Inventaire indisponible.");
+    inventoryData={...data,businessId,profileId:profile.id};
+    const active=data.products.filter(p=>p.is_active!==false),sum=fn=>active.reduce((n,p)=>n+fn(p),0);
+    const metrics=[["Références actives",active.length],["Produits en stock",sum(p=>Number(p.stock_quantity)||0)],["Valeur du stock au coût",formatMoney(sum(p=>Number(p.stock_quantity)*Number(p.purchase_cost)))],["Valeur de vente potentielle",formatMoney(sum(p=>Number(p.stock_quantity)*Number(p.sale_price)))],["Stock bas",active.filter(p=>Number(p.stock_quantity)>0&&Number(p.stock_quantity)<=Number(p.low_stock_threshold??5)).length],["Rupture",active.filter(p=>Number(p.stock_quantity)<=0).length]];
+    $("inventoryMetrics").innerHTML=metrics.map(([label,value])=>'<article><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value)+'</strong></article>').join("");
+    renderInventoryCountRows();
+    const names=new Map(data.products.map(p=>[p.id,p.name])),staff=new Map((data.staff||[]).map(p=>[p.id,p.full_name])),labels={opening:"Stock initial",sale:"Vente",adjustment:"Correction",return:"Retour",purchase:"Entrée de stock"};
+    $("inventoryMovements").innerHTML=(data.movements||[]).map(m=>'<div class="inventory-movement"><div><strong>'+escapeHTML(names.get(m.product_id)||"Produit archivé")+'</strong><small><span>'+escapeHTML(labels[m.movement_type]||m.movement_type)+'</span> · '+escapeHTML(new Date(m.occurred_at).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"}))+'</small><small>'+escapeHTML(staff.get(m.performed_by_staff_id)||"—")+'</small>'+(m.reason?'<small>'+escapeHTML(m.reason)+'</small>':'')+'</div><strong data-negative="'+String(Number(m.quantity_delta)<0)+'">'+escapeHTML((Number(m.quantity_delta)>0?"+":"")+m.quantity_delta)+'</strong></div>').join("")||'<p class="muted">Aucun mouvement enregistré.</p>';
+    status.textContent=data.truncated?"Affichage limité aux 500 premières références : les totaux sont partiels.":"";
+    $("inventoryContent").hidden=false;
+  }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
+}
+async function submitAdvancedInventory(){
+  if(inventoryBusy||!inventoryData||!canViewBusinessAnalytics()||!navigator.onLine)return;
+  const status=$("inventoryStatus"),button=$("inventorySubmit"),reason=$("inventoryReason").value.trim();
+  const lines=[...inventoryDraft].filter(([,value])=>value!=="").map(([id,value])=>({product_id:id,counted:Number(value),expected_updated_at:inventoryData.products.find(p=>p.id===id)?.updated_at}));
+  if(!lines.length||lines.length>100||reason.length<5||reason.length>200||lines.some(r=>!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||!r.expected_updated_at)){status.textContent="Vérifiez les quantités et le motif du comptage.";return;}
+  const pending=(await all("sync_queue")).some(o=>o.business_id===currentBusinessId&&o.status!=="blocked"&&["sale","product"].includes(o.entity));
+  if(pending){status.textContent="Synchronisez les opérations en attente avant de valider l’inventaire.";return;}
+  if(!confirm("Confirmer la correction des stocks comptés ?"))return;
+  const businessId=currentBusinessId,request=inventoryRequest;
+  inventoryBusy=true;button.disabled=true;status.textContent="Enregistrement...";
+  try{
+    const result=await window.SamaGateway.call("submit_inventory_count",{lines,reason});
+    if(request!==inventoryRequest||businessId!==currentBusinessId)return;
+    inventoryDraft.clear();inventoryData=null;$("inventoryReason").value="";
+    await syncProductsFromCloud();await render();
+    inventoryBusy=false;await loadAdvancedInventory(true);
+    status.textContent="Inventaire enregistré avec succès.";
+  }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
+  finally{inventoryBusy=false;button.disabled=false;}
+}
+function setupAdvancedInventory(){
+  $("inventoryRefresh")?.addEventListener("click",()=>loadAdvancedInventory(true));
+  $("inventorySearch")?.addEventListener("input",renderInventoryCountRows);
+  $("inventoryCountList")?.addEventListener("input",event=>{const id=event.target.dataset.countProduct;if(!id)return;const value=event.target.value;if(value==="")inventoryDraft.delete(id);else inventoryDraft.set(id,value);updateInventoryDelta(id);});
+  $("inventorySubmit")?.addEventListener("click",submitAdvancedInventory);
+  window.addEventListener("sama:profile-changed",clearAdvancedInventory);
+  window.addEventListener("offline",()=>loadAdvancedInventory());
+  document.querySelector('[data-view="products"]')?.addEventListener("click",()=>loadAdvancedInventory());
+}
+
 function renderProducts(products) {
+  if(!canViewBusinessAnalytics())clearAdvancedInventory();else if($('view-products')?.classList.contains('active'))void loadAdvancedInventory();
   const target = $("productsList");
 
   if (!target) return;
@@ -5195,6 +5273,8 @@ Object.assign(translations.en,{"Analyse des performances":"Performance analytics
 Object.assign(translations.wo,{"Analyse des performances":"Saytug doxalinu jaay yi","Indicateurs confirmés par le serveur":"Màndarga yi serveur bi dëggal","Ce mois-ci":"Weer wii","Période analysée":"Diir bi ñu seet","Comparaison avec la période précédente de même durée":"Méngale ak diir bi ko jiitu te tollook moom","Évolution du chiffre d'affaires net":"Doxalinu xaalisu jaay yi ginnaaw wàññi","Classement par chiffre d'affaires brut":"Tëral ci xaalisu jaay yi bala wàññi","Ventes brutes, hors remboursements":"Jaay yi bala delloo xaalis","Les opérations en attente de synchronisation ne sont pas incluses. Les montants d'aujourd'hui peuvent encore évoluer.":"Liggéey yi ñu jokkoowul bokkuñu ci. Xaalisu tey mën na soppeeku.","Connectez-vous à Internet pour consulter les analyses avancées.":"Jokkoo ak internet ngir xool saytu bu xóot.","Chargement des analyses…":"Mi ngi yeb saytu yi…","Analyses indisponibles.":"Saytu yi amuñu léegi.","Panier moyen brut":"Xaalisu jaay bu digg doomu","Marge nette":"Tolluwaayu njariñ bu des","unités vendues":"mbir yi ñu jaay","Tableau de bord avancé réservé à Business ou Premium.":"Business walla Premium rekk moo am tabloo bu xóot."});
 Object.assign(translations.en,{"Rapports mensuels et trimestriels":"Monthly and quarterly reports","Rapports semestriels et annuels":"Half-year and annual reports","Dernière mise à jour":"Last updated","Généré automatiquement le":"Automatically generated on","Stock observé à la génération du rapport":"Stock observed when the report was generated","Transmission automatique par email non configurée.":"Automatic email delivery is not configured."});
 Object.assign(translations.wo,{"Rapports mensuels et trimestriels":"Rapooru weer ak 3 weer","Rapports semestriels et annuels":"Rapooru 6 weer ak at","Dernière mise à jour":"Yeesal bu mujj","Généré automatiquement le":"Ñu def ko ci","Stock observé à la génération du rapport":"Stock bi ñu gis bi ñuy def rapoor bi","Transmission automatique par email non configurée.":"Yónnee email otomatik parewul."});
+Object.assign(translations.en,{"Gestion avancée du stock":"Advanced inventory management","Inventaire physique et mouvements confirmés":"Physical stock count and confirmed movements","Inventaire physique":"Physical stock count","Renseignez uniquement les produits comptés. Les champs vides ne modifient pas le stock.":"Enter counted products only. Blank fields do not change stock.","Rechercher un produit":"Search products","Valider le comptage":"Submit stock count","100 produits maximum par validation. Une modification simultanée annule toute la correction.":"Maximum 100 products per submission. A concurrent modification cancels the entire adjustment.","Historique des mouvements":"Stock movement history","100 derniers mouvements confirmés":"Latest 100 confirmed movements","Stock théorique":"Recorded stock","Quantité comptée":"Counted quantity","Aucun produit trouvé.":"No product found.","Connexion Internet nécessaire pour réaliser un inventaire.":"Internet connection required for inventory counting.","Chargement du stock…":"Loading stock…","Inventaire indisponible.":"Inventory unavailable.","Références actives":"Active product lines","Valeur de vente potentielle":"Potential sales value","Stock initial":"Opening stock","Correction":"Adjustment","Entrée de stock":"Stock receipt","Produit archivé":"Archived product","Aucun mouvement enregistré.":"No movements recorded.","Affichage limité aux 500 premières références : les totaux sont partiels.":"Limited to the first 500 products: totals are partial.","Vérifiez les quantités et le motif du comptage.":"Check quantities and count reason.","Synchronisez les opérations en attente avant de valider l’inventaire.":"Synchronize pending transactions before submitting inventory.","Inventaire enregistré avec succès.":"Inventory saved successfully.","Inventaire avancé réservé à Business ou Premium.":"Advanced inventory requires Business or Premium.","Conflit de stock : recommencez le comptage après actualisation.":"Stock conflict: refresh and count again."});
+Object.assign(translations.wo,{"Gestion avancée du stock":"Saytug stock bu xóot","Inventaire physique et mouvements confirmés":"Limu stock ak yëngu-yëngu yi ñu dëggal","Inventaire physique":"Limu stock","Renseignez uniquement les produits comptés. Les champs vides ne modifient pas le stock.":"Bindal mbir yi nga lim rekk. Barab yu weere duñu soppi stock.","Rechercher un produit":"Wut mbir","Valider le comptage":"Dëggal lim bi","100 produits maximum par validation. Une modification simultanée annule toute la correction.":"100 mbir la gën a bari ci benn dëggal. Su stock soppee ci beneen aparey, dëggal bi du am.","Historique des mouvements":"Jaar-jaaru stock","100 derniers mouvements confirmés":"100 yëngu-yëngu yu mujj yi ñu dëggal","Stock théorique":"Stock bi ñu denc","Quantité comptée":"Limu yi nga waññ","Aucun produit trouvé.":"Gisuñu mbir.","Connexion Internet nécessaire pour réaliser un inventaire.":"Soxla nga internet ngir lim stock.","Chargement du stock…":"Mi ngi yeb stock…","Inventaire indisponible.":"Limu stock amul léegi.","Références actives":"Mbir yi dox","Valeur de vente potentielle":"Njëgu jaay yi man a am","Stock initial":"Stock bu njëkk","Correction":"Jubbanti","Entrée de stock":"Stock bu duggu","Produit archivé":"Mbir mi ñu dindi","Aucun mouvement enregistré.":"Dencuñu benn yëngu-yëngu.","Affichage limité aux 500 premières références : les totaux sont partiels.":"500 mbir yu njëkk rekk lañu wone : lim yi matuñu.","Vérifiez les quantités et le motif du comptage.":"Seetal lim yi ak sabab bi.","Synchronisez les opérations en attente avant de valider l’inventaire.":"Jokkoosal liggéey yi xaar bala ngay dëggal lim bi.","Inventaire enregistré avec succès.":"Denc nañu limu stock bi.","Inventaire avancé réservé à Business ou Premium.":"Business walla Premium rekk moo am saytu stock bu xóot.","Conflit de stock : recommencez le comptage après actualisation.":"Stock bi soppi na : yeesal ko te limaat."});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
