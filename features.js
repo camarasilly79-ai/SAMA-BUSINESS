@@ -403,9 +403,29 @@ async function getDailyReports() {
     throw new Error("Gateway sécurisé indisponible.");
   }
 
+  const businessId = getBusinessId();
   const reports = await readCachedBusinessData("get_daily_reports");
-
-  return reports || [];
+  if (!Array.isArray(reports) || !reports.length) return [];
+  let registers = [];
+  try {
+    registers = await readCachedBusinessData("get_cash_registers");
+  } catch (error) {
+    console.warn("Horaires des caisses indisponibles :", error);
+  }
+  if (getBusinessId() !== businessId) return [];
+  const byId = new Map((Array.isArray(registers) ? registers : [])
+    .filter(register => register.business_id === businessId && register.id)
+    .map(register => [register.id, register]));
+  return reports.filter(report => report.business_id === businessId).map(report => {
+    const snapshot = report.snapshot || {};
+    const register = byId.get(report.register_id);
+    return {
+      ...report,
+      opened_at: report.opened_at || snapshot.opened_at || register?.opened_at || null,
+      closed_at: report.closed_at || snapshot.closed_at || register?.closed_at || null,
+      opening_amount: report.opening_amount ?? snapshot.opening_amount ?? register?.opening_amount ?? null
+    };
+  });
 }
 
 
