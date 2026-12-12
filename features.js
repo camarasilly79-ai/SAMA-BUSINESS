@@ -304,9 +304,14 @@ async function getCashTotals(register) {
 
   let sales, expenses, returns;
   if(!navigator.onLine || register.local_pending) {
-    const sameDay=r=>r.sync_status!=="rejected" && (r.date||r.occurred_at) && businessDate(new Date(r.date||r.occurred_at))===register.business_date;
-    sales=(await all("sales")).filter(sameDay).map(r=>({total_amount:r.total,payment_method:r.payment,status:"completed"}));
-    expenses=(await all("expenses")).filter(sameDay).map(r=>({amount:r.amount,payment_method:r.payment}));
+    const start = Date.parse(period.start);
+    if (!Number.isFinite(start) || start >= endDate.getTime()) throw new Error("Période de caisse invalide.");
+    const inPeriod = r => {
+      const time = Date.parse(r.date || r.occurred_at);
+      return r.sync_status !== "rejected" && time >= start && time < endDate.getTime();
+    };
+    sales=(await all("sales")).filter(inPeriod).map(r=>({total_amount:r.total,payment_method:r.payment,status:"completed"}));
+    expenses=(await all("expenses")).filter(inPeriod).map(r=>({amount:r.amount,payment_method:r.payment}));
     const cached=await getLocalRecord("app_context","cash-returns:"+getBusinessId()+":"+register.business_date);
     returns=cached?.data||[];
     if(!cached && !register.local_new) throw new Error("Retours de vente non téléchargés : reconnecte-toi avant de clôturer.");
@@ -510,7 +515,7 @@ async function getDailyReports() {
     const pdfNumber = v => available(v) ? number(v) : tr("Non renseigné");
     const rawSnapshot = report.snapshot || {};
     const snapshot = rawSnapshot.snapshot || rawSnapshot;
-    const totals = rawSnapshot.totals || snapshot.totals || {
+    const totals = {
       sales_total: report.sales_total ?? report.total_sales ?? snapshot.sales_total,
       sales_count: report.sales_count ?? snapshot.sales_count,
       returns_total: report.returns_total ?? snapshot.returns_total,
@@ -521,7 +526,8 @@ async function getDailyReports() {
       cost_of_goods: report.cost_of_goods ?? snapshot.cost_of_goods,
       gross_profit: report.gross_profit ?? snapshot.gross_profit,
       net_profit: report.net_profit ?? snapshot.net_profit,
-      closed_days: report.closed_days ?? snapshot.closed_days
+      closed_days: report.closed_days ?? snapshot.closed_days,
+      ...Object.fromEntries(Object.entries(rawSnapshot.totals || snapshot.totals || {}).filter(([,value]) => value != null))
     };
     const stock = rawSnapshot.stock || snapshot.stock || {};
     const labels = { monthly:"mensuel", quarterly:"trimestriel", semiannual:"semestriel", annual:"annuel" };
@@ -545,6 +551,7 @@ async function getDailyReports() {
     const dailyCash = kind === "daily" ? [
       ["Ouverture", formatDate(report.opened_at || snapshot.opened_at)],
       ["Fermeture", formatDate(report.closed_at || snapshot.closed_at)],
+      ...(available(report.cash_purchases ?? snapshot.cash_purchases ?? totals.cash_purchases) ? [["Achats réglés en espèces", pdfMoney(report.cash_purchases ?? snapshot.cash_purchases ?? totals.cash_purchases)]] : []),
       ["Fond de caisse initial", pdfMoney(snapshot.opening_amount ?? report.opening_amount)],
       ["Espèces attendues", pdfMoney(report.cash_expected ?? snapshot.cash_expected)],
       ["Espèces comptées", pdfMoney(report.cash_counted ?? snapshot.cash_counted)],
@@ -1254,6 +1261,7 @@ async function refreshRegister() {
 /* FERMETURE DE CAISSE */
 
 async function closeRegister(registerId, countedAmount) {
+  if (countedAmount == null || String(countedAmount).trim() === "") throw new Error("Saisissez le montant compté.");
   const amount = Number(countedAmount);
 
   if (!registerId) {
@@ -1282,6 +1290,8 @@ async function closeRegister(registerId, countedAmount) {
   }
 
   if(!navigator.onLine || register.local_pending) {
+    if ((await all("sync_queue")).some(op => blocksClosing(op,getBusinessId(),register.business_date,true)))
+      throw new Error("Clôture bloquée : vérifiez les opérations en conflit.");
     if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="manager") throw new Error("Profil hors connexion non autorisé.");
     const now=new Date().toISOString(), totals=await getCashTotals(register);
     const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
