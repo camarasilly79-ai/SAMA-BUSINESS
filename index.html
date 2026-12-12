@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212periodic67">
+  <link rel="stylesheet" href="styles.css?v=20261212inventory68">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212periodic67" defer></script>
-<script src="app.js?v=20261212periodic67" defer></script>
+<script src="app.js?v=20261212inventory68" defer></script>
 
 <script>
 (function () {
@@ -564,6 +564,19 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </form>
         </div>
 
+        <section id="advancedInventory" class="business-analytics" hidden>
+          <header class="business-analytics-header"><div><span class="business-analytics-kicker">BUSINESS / PREMIUM</span><h2>Gestion avancée du stock</h2><p>Inventaire physique et mouvements confirmés</p></div><button type="button" class="secondary-button" id="inventoryRefresh">Actualiser</button></header>
+          <div class="inventory-body"><p id="inventoryStatus" role="status" class="muted"></p><div id="inventoryContent" hidden>
+          <div id="inventoryMetrics" class="business-analytics-metrics"></div>
+          <details class="inventory-section"><summary>Inventaire physique</summary><p class="muted">Renseignez uniquement les produits comptés. Les champs vides ne modifient pas le stock.</p>
+            <label for="inventorySearch">Rechercher un produit</label><input id="inventorySearch" type="search" autocomplete="off">
+            <div id="inventoryCountList" class="inventory-count-list"></div>
+            <label for="inventoryReason">Motif obligatoire</label><input id="inventoryReason" maxlength="200" minlength="5" placeholder="Ex. : inventaire physique, perte, casse...">
+            <button type="button" id="inventorySubmit" class="button primary">Valider le comptage</button><p class="muted">100 produits maximum par validation. Une modification simultanée annule toute la correction.</p>
+          </details>
+          <details class="inventory-section"><summary>Historique des mouvements</summary><p class="muted">100 derniers mouvements confirmés</p><div id="inventoryMovements"></div></details>
+          </div></div>
+        </section>
         <div class="panel">
           <h2>Liste des produits</h2>
           <div id="productsList"></div>
