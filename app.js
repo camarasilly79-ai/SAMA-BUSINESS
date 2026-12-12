@@ -902,7 +902,17 @@ async function syncExpensesFromCloud() {
    ============================================================ */
 
 
-function showAuth() {
+function showAuth(panel = "loginSection") {
+  for (const id of ["loginSection","signupSection","forgotPasswordForm","resetPasswordForm",
+                    "profileSelectionSection","profilePinSection"]) {
+    $(id)?.classList.toggle("hidden", id !== panel);
+  }
+  for (const id of ["loginPassword","authPassword","newPassword","confirmNewPassword"]) {
+    if ($(id)) $(id).value = "";
+  }
+  for (const id of ["loginMessage","signupMessage","forgotPasswordMessage","resetPasswordMessage"]) {
+    setMessage(id, "");
+  }
   const authScreen = $("authScreen");
   const appShell = $("appShell");
 
@@ -941,30 +951,8 @@ function showApp() {
 
 
 function switchAuthMode() {
-  const signupForm = $("signupForm");
-  const loginForm = $("loginForm");
-
-  if (!signupForm || !loginForm) return;
-
-  const showSignup = signupForm.hidden;
-
-  signupForm.hidden = !showSignup;
-  loginForm.hidden = showSignup;
-
-  if ($("authSwitchText")) {
-    $("authSwitchText").textContent = showSignup
-      ? "Déjà un compte ?"
-      : "Pas encore de compte ?";
-  }
-
-  if ($("authSwitch")) {
-    $("authSwitch").textContent = showSignup
-      ? "Se connecter"
-      : "Créer un compte";
-  }
-
-  setMessage("signupMessage", "");
-  setMessage("loginMessage", "");
+  showAuth("signupSection");
+  $("fullName")?.focus();
 }
 
 async function signup(event) {
@@ -996,14 +984,13 @@ async function signup(event) {
   setMessage("signupMessage", "Création de ton compte...");
 
   try {
-    localStorage.setItem("sama_pending_business", businessName);
-    localStorage.setItem("sama_pending_name", fullName);
-
     const { data, error } = await supabaseClient.auth.signUp({
       email,
       password,
       options: {
+        emailRedirectTo: location.origin + location.pathname,
         data: {
+          business_name: businessName,
           full_name: fullName
         }
       }
@@ -1011,6 +998,8 @@ async function signup(event) {
 
     if (error) throw error;
 
+    $("authPassword").value = "";
+    $("loginEmail").value = email;
     if (data.session) {
       currentUser = data.user;
 
@@ -1068,6 +1057,7 @@ async function login(event) {
     if (error) throw error;
 
     currentUser = data.user;
+    $("loginPassword").value = "";
 
     // Charger le commerce et les informations du compte.
     await loadUserBusiness();
@@ -1118,7 +1108,8 @@ async function finishOnboarding(businessName, fullName) {
   localStorage.removeItem("sama_pending_name");
 
   await loadSubscription();
-  await startApplication();
+  await saveCachedAccountContext();
+  await showProfileSelection();
 }
 
 
@@ -1165,11 +1156,9 @@ async function loadUserBusiness() {
       if (businessError) throw businessError;
       currentBusinessName = business.name;
     } else {
-      const pendingName = localStorage.getItem("sama_pending_business");
-      const fullName =
-        localStorage.getItem("sama_pending_name") ||
-        currentUser.user_metadata?.full_name ||
-        "";
+      const meta = currentUser.user_metadata || {};
+      const pendingName = typeof meta.business_name === "string" ? meta.business_name.trim() : "";
+      const fullName = typeof meta.full_name === "string" ? meta.full_name : "";
 
       if (!pendingName) {
         const name = window.prompt("Quel est le nom de ton entreprise ?");
@@ -6217,39 +6206,13 @@ function setupCashAndReports() {
    ============================================================ */
 
 function showForgotPassword() {
-  if ($("signupForm")) $("signupForm").hidden = true;
-  if ($("loginForm")) $("loginForm").hidden = true;
-  if ($("forgotPasswordForm")) {
-    $("forgotPasswordForm").hidden = false;
-  }
-  if ($("resetPasswordForm")) {
-    $("resetPasswordForm").hidden = true;
-  }
-
-  if ($("authSwitch")) $("authSwitch").hidden = true;
-
-  const loginEmail = $("loginEmail");
-
-  if (loginEmail?.value && $("forgotEmail")) {
-    $("forgotEmail").value = loginEmail.value;
-  }
+  showAuth("forgotPasswordForm");
+  $("forgotEmail").value = $("loginEmail").value.trim();
+  $("forgotEmail").focus();
 }
 
 function showResetPassword() {
-  showAuth();
-
-  if ($("signupForm")) $("signupForm").hidden = true;
-  if ($("loginForm")) $("loginForm").hidden = true;
-
-  if ($("forgotPasswordForm")) {
-    $("forgotPasswordForm").hidden = true;
-  }
-
-  if ($("resetPasswordForm")) {
-    $("resetPasswordForm").hidden = false;
-  }
-
-  if ($("authSwitch")) $("authSwitch").hidden = true;
+  showAuth("resetPasswordForm");
 }
 
 async function sendPasswordReset(event) {
@@ -6257,7 +6220,7 @@ async function sendPasswordReset(event) {
 
   const email = $("forgotEmail")?.value.trim();
   const message = $("forgotPasswordMessage");
-  const button = $("forgotPasswordSubmit");
+  const button = $("forgotPasswordSubmit").querySelector('button[type="submit"]');
 
   if (!email) {
     setMessage(
@@ -6304,7 +6267,7 @@ async function saveNewPassword(event) {
     $("confirmNewPassword")?.value || "";
 
   const message = $("resetPasswordMessage");
-  const button = $("resetPasswordSubmit");
+  const button = $("resetPasswordSubmit").querySelector('button[type="submit"]');
 
   if (message) message.textContent = "";
 
@@ -6334,19 +6297,13 @@ async function saveNewPassword(event) {
     if (error) throw error;
 
     passwordRecoveryMode = false;
-
-    if ($("newPassword")) $("newPassword").value = "";
-    if ($("confirmNewPassword")) {
-      $("confirmNewPassword").value = "";
+    $("resetPasswordSubmit").reset();
+    const result = await supabaseClient.auth.signOut({scope:"local"});
+    if (result.error) {
+      message.textContent = "Mot de passe modifié. Déconnexion impossible, vérifie ta connexion.";
+      return;
     }
-
-    if ($("resetPasswordForm")) {
-      $("resetPasswordForm").hidden = true;
-    }
-
-    if ($("loginForm")) $("loginForm").hidden = false;
-    if ($("authSwitch")) $("authSwitch").hidden = false;
-
+    showAuth();
     setMessage(
       "loginMessage",
       "Mot de passe modifié avec succès. Tu peux maintenant te connecter."
@@ -6693,6 +6650,9 @@ async function init() {
       );
     }
 
+    const linkParams = [location.search.slice(1),location.hash.slice(1)].map(p=>new URLSearchParams(p));
+    const recoveryToken = linkParams.find(p=>p.get("type")==="recovery")?.get("access_token");
+    const invalidLink = linkParams.some(p=>p.has("error") || p.has("error_code"));
     supabaseClient = window.supabase.createClient(
       SUPABASE_URL,
       SUPABASE_KEY
@@ -6729,12 +6689,12 @@ async function init() {
       showForgotPassword
     );
 
-    $("forgotPasswordForm")?.addEventListener(
+    $("forgotPasswordSubmit")?.addEventListener(
       "submit",
       sendPasswordReset
     );
 
-    $("resetPasswordForm")?.addEventListener(
+    $("resetPasswordSubmit")?.addEventListener(
       "submit",
       saveNewPassword
     );
@@ -6794,19 +6754,12 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
   }
 });
 
-    $("backToLogin")?.addEventListener("click", () => {
-      if ($("forgotPasswordForm")) {
-        $("forgotPasswordForm").hidden = true;
-      }
-
-      if ($("resetPasswordForm")) {
-        $("resetPasswordForm").hidden = true;
-      }
-
-      if ($("signupForm")) $("signupForm").hidden = true;
-      if ($("loginForm")) $("loginForm").hidden = false;
-      if ($("authSwitch")) $("authSwitch").hidden = false;
-    });
+    for (const id of ["backToLogin","authSwitchBack"]) {
+      $(id)?.addEventListener("click", () => {
+        showAuth();
+        $("loginEmail")?.focus();
+      });
+    }
 
     $("authSwitch")?.addEventListener(
       "click",
@@ -6933,6 +6886,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
         }
 
         if (event === "SIGNED_OUT") {
+          passwordRecoveryMode = false;
           currentUser = null;
           currentBusinessId = null;
           currentBusinessName = "";
@@ -6951,11 +6905,14 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     if (error) throw error;
 
-    const recoveryInUrl =
-      window.location.hash.includes("type=recovery") ||
-      window.location.search.includes("type=recovery");
-
-    if (passwordRecoveryMode || recoveryInUrl) {
+    if (invalidLink || (recoveryToken && recoveryToken !== data.session?.access_token) || (passwordRecoveryMode && !data.session?.user)) {
+      passwordRecoveryMode = false;
+      history.replaceState(null,"",location.pathname);
+      showAuth();
+      setMessage("loginMessage","Lien invalide ou expiré. Demande un nouveau lien ou connecte-toi.",true);
+      return;
+    }
+    if (passwordRecoveryMode || recoveryToken) {
       passwordRecoveryMode = true;
       showResetPassword();
       return;
