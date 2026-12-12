@@ -1212,7 +1212,7 @@ function renderSubscription() {
   const currentRank = rank[sub?.plan] || 0;
   const billingSelect = $("subscriptionBillingPeriod");
   if (billingSelect) {
-    billingSelect.disabled = upgradeOpen;
+    billingSelect.disabled = false;
     if (upgradeOpen) billingSelect.value = sub.billing_period || "monthly";
   }
   document.querySelectorAll("[data-unitech-plan]").forEach((button) => {
@@ -1227,11 +1227,11 @@ function renderSubscription() {
   });
   const help = $("subscriptionBillingHelp");
   if (help) help.textContent = "Les remises sont appliquées automatiquement au montant total.";
-  if (upgradeOpen && help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : le passage à un forfait supérieur est calculé au prorata de la période restante.";
+  if (upgradeOpen && help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : choisissez votre durée et consultez le montant à payer avant confirmation.";
   else if (active && help) help.textContent = renewalOpen ? "Le renouvellement du forfait actuel est disponible. Le délai de passage à un forfait supérieur est terminé." : "Le passage à un forfait supérieur est réservé aux 72 premières heures après l’achat. Le renouvellement est disponible 7 jours avant l’échéance.";
   updateSubscriptionPricing();
 }
-async function startUnitechPayCheckout(plan, button) {
+async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAmount) {
   const message = $("subscriptionPaymentMessage");
   if (!supabaseClient || !currentBusinessId) {
     if (message) message.textContent = "Session ou commerce introuvable. Reconnecte-toi.";
@@ -1274,7 +1274,8 @@ async function startUnitechPayCheckout(plan, button) {
         body: JSON.stringify({
           plan: plan,
           business_id: currentBusinessId,
-          billing_period: $("subscriptionBillingPeriod")?.value || "monthly"
+          billing_period: selectedPeriod || $("subscriptionBillingPeriod")?.value || "monthly",
+          confirmed_amount: confirmedAmount
         }),
         signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
       }
@@ -1385,6 +1386,80 @@ function updateSubscriptionPricing() {
   });
 }
 
+let subscriptionQuoteSequence = 0;
+function openSubscriptionCheckoutDialog(plan, sourceButton) {
+  if (window.SamaStaffSession?.getActiveProfile?.()?.role !== "owner") return;
+  const dialog = $("subscriptionCheckoutDialog");
+  if (!dialog || typeof dialog.showModal !== "function") {
+    setMessage("subscriptionPaymentMessage", "Navigateur incompatible avec la confirmation de paiement.", true);
+    return;
+  }
+  const prices = {starter:3000,business:5000,premium:10000};
+  const periods = [{id:"monthly",months:1,discount:0},{id:"quarterly",months:3,discount:.05},{id:"yearly",months:12,discount:.10}];
+  if (!prices[plan] || dialog.open) return;
+  const businessId = currentBusinessId;
+  const language = document.getElementById("language")?.value || "fr";
+  const copy = {
+    fr:{title:"Choisissez votre durée",monthly:"1 mois",quarterly:"3 mois",yearly:"12 mois",save:"Économie",loading:"Calcul sécurisé du montant…",credit:"Déduction appliquée",due:"Montant à payer",keep:"Votre échéance actuelle est conservée.",restart:"La nouvelle période commence à la confirmation du paiement.",pay:"Continuer vers le paiement",cancel:"Annuler",error:"Impossible de calculer le montant.",base:"Tarif de la formule",net:"Montant au prorata",remaining:"Seule la différence pour la période restante est facturée."},
+    en:{title:"Choose your billing period",monthly:"1 month",quarterly:"3 months",yearly:"12 months",save:"Savings",loading:"Calculating your secure quote…",credit:"Credit applied",due:"Amount due",keep:"Your current expiry date is retained.",restart:"The new period begins when payment is confirmed.",pay:"Continue to payment",cancel:"Cancel",error:"Unable to calculate the amount.",base:"Plan price",net:"Prorated amount",remaining:"Only the difference for the remaining period is charged."},
+    wo:{title:"Tànnal diiru abonmaa bi",monthly:"1 weer",quarterly:"3 weer",yearly:"12 weer",save:"Wàññi",loading:"Mi ngi xayma xaalis bi…",credit:"Xaalis bi ñu wàññi",due:"Xaalis bi war a fay",keep:"Bésu jeexital bi du soppi.",restart:"Diir bu bees bi dina tàmbali bu fay bi dëggalee.",pay:"Kontine ci fay bi",cancel:"Neenal",error:"Mëneesul xayma xaalis bi.",base:"Njëgu abonmaa bi",net:"Xaymab diir bi des",remaining:"Wuute bi ci diir bi des rekk ngay fay."}
+  }[language] || {};
+  const format = n => new Intl.NumberFormat(language==="en"?"en-GB":"fr-FR").format(n)+" FCFA";
+  const heading=$("subscriptionCheckoutTitle"), choices=$("subscriptionCheckoutChoices"), quote=$("subscriptionCheckoutQuote"), confirm=$("subscriptionCheckoutConfirm"), cancel=$("subscriptionCheckoutCancel");
+  heading.textContent = (plan.charAt(0).toUpperCase()+plan.slice(1))+" — "+copy.title;
+  confirm.textContent=copy.pay; cancel.textContent=copy.cancel;
+  confirm.disabled=true; quote.textContent="";
+  choices.replaceChildren();
+  let chosen=null, approvedAmount=null;
+  async function refreshQuote(period) {
+    const sequence=++subscriptionQuoteSequence;
+    chosen=period; approvedAmount=null; confirm.disabled=true; quote.textContent=copy.loading;
+    try {
+      if (!navigator.onLine) throw new Error(copy.error);
+      const {data,error}=await supabaseClient.auth.getSession();
+      if(error || !data?.session?.access_token) throw new Error(copy.error);
+      const response=await fetch(SUPABASE_URL+"/functions/v1/unitechpay-create-checkout",{
+        method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+data.session.access_token},
+        body:JSON.stringify({business_id:businessId,plan,billing_period:period,quote_only:true}),
+        signal:typeof AbortSignal.timeout==="function"?AbortSignal.timeout(20000):undefined
+      });
+      const result=await response.json();
+      if(!dialog.open || sequence!==subscriptionQuoteSequence || currentBusinessId!==businessId) return;
+      if(!response.ok || !result.success || !Number.isSafeInteger(result.amount) || result.amount<=0) throw new Error(result.error || copy.error);
+      quote.replaceChildren();
+      const line=(label,value)=>{const row=document.createElement("div");row.className="subscription-quote-line";const l=document.createElement("span"),v=document.createElement("strong");l.textContent=label;v.textContent=value;row.append(l,v);quote.append(row);};
+      if(result.is_upgrade && !result.upgrade_restarts_period) {
+        line(copy.net,format(result.amount));
+      } else {
+        line(copy.base,format(result.full_price));
+        if(result.is_upgrade) line(copy.credit,"− "+format(result.credit_amount));
+      }
+      line(copy.due,format(result.amount));
+      if(result.is_upgrade){const note=document.createElement("p");note.textContent=result.upgrade_restarts_period?copy.restart:copy.keep+" "+copy.remaining;quote.append(note);}
+      approvedAmount=result.amount;confirm.disabled=false;
+    } catch(error) {
+      if(dialog.open && sequence===subscriptionQuoteSequence) quote.textContent=error.message || copy.error;
+    }
+  }
+  for(const period of periods){
+    const label=document.createElement("label");label.className="subscription-duration-option";
+    const input=document.createElement("input");input.type="radio";input.name="subscription-checkout-period";input.value=period.id;
+    const info=document.createElement("span"),title=document.createElement("strong"),detail=document.createElement("small"),price=document.createElement("strong");
+    title.textContent=copy[period.id];detail.textContent=period.discount?copy.save+" "+format(Math.round(prices[plan]*period.months*period.discount)):"";
+    info.append(title,detail);price.textContent=format(Math.round(prices[plan]*period.months*(1-period.discount)));
+    label.append(input,info,price);choices.append(label);input.addEventListener("change",()=>refreshQuote(period.id));
+  }
+  cancel.onclick=()=>dialog.close();
+  dialog.onclose=()=>{subscriptionQuoteSequence++;confirm.disabled=true;};
+  confirm.onclick=()=>{
+    if(!chosen || approvedAmount===null || currentBusinessId!==businessId || sourceButton.disabled) return;
+    const period=chosen, amount=approvedAmount;
+    dialog.close();
+    startUnitechPayCheckout(plan,sourceButton,period,amount);
+  };
+  dialog.showModal();
+}
+
 function initUnitechPayUI() {
   const billingSelect = $("subscriptionBillingPeriod");
   if (billingSelect && !billingSelect.dataset.listenerReady) {
@@ -1398,7 +1473,7 @@ function initUnitechPayUI() {
     plans.addEventListener("click", (event) => {
       const button = event.target.closest("[data-unitech-plan]");
       if (!button || button.disabled) return;
-      startUnitechPayCheckout(button.dataset.unitechPlan, button);
+      openSubscriptionCheckoutDialog(button.dataset.unitechPlan, button);
     });
   }
 
