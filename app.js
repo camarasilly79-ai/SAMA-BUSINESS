@@ -5563,8 +5563,29 @@ async function showProfileSelection() {
 
 /* Préparer l'écran d'authentification du profil */
 
+// Temporary Starter policy; keep stored PINs for future reactivation.
+const STARTER_MANAGER_PIN_REQUIRED = false;
+
 async function openSelectedProfile(profile) {
   window.samaSelectedProfile = profile;
+  if (!STARTER_MANAGER_PIN_REQUIRED && profile.role === "manager" && isStarterSubscription()) {
+    if (!navigator.onLine) {
+      setMessage("profileSelectionMessage", "Connexion Internet requise pour ouvrir ce profil. Le mode hors connexion au démarrage reste en préparation.", true);
+      return;
+    }
+    if (window.__samaManagerLoginRunning) return;
+    window.__samaManagerLoginRunning = true;
+    try {
+      setMessage("profileSelectionMessage", "Ouverture de l’espace gestionnaire…");
+      await window.SamaStaffSession.loginManagerWithoutPin(profile.id);
+      await startApplication();
+    } catch (error) {
+      setMessage("profileSelectionMessage", error.message || "Ouverture du profil impossible.", true);
+    } finally {
+      window.__samaManagerLoginRunning = false;
+    }
+    return;
+  }
 
   $("profileSelectionSection")?.classList.add("hidden");
   $("profilePinSection")?.classList.remove("hidden");
@@ -6240,7 +6261,7 @@ async function authenticate(payload) {
     {
       body: {
         business_id: businessId,
-        ...(payload.action === "verify_pin" ? getDeviceInfo() : {}),
+        ...(["verify_pin", "login_manager_without_pin"].includes(payload.action) ? getDeviceInfo() : {}),
         ...payload
       }
     }
@@ -6293,6 +6314,10 @@ async function authenticate(payload) {
       identity: "owner",
       pin: String(pin)
     });
+  }
+
+  async function loginManagerWithoutPin(staffId) {
+    return authenticate({ action: "login_manager_without_pin", staff_id: staffId });
   }
 
   async function loginStaff(staffId, pin) {
@@ -6364,6 +6389,7 @@ async function authenticate(payload) {
   return {
     loginOwner,
     loginStaff,
+    loginManagerWithoutPin,
     loginViewer,
     loginCashier,
     getActiveProfile,
