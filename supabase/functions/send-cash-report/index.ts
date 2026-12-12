@@ -238,9 +238,9 @@ Deno.serve(async (req: Request) => {
 
     const resendResponse = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json" },
+      headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json", "Idempotency-Key": "daily-"+reportId },
       body: JSON.stringify({
-        from: "SAMA BUSINESS <onboarding@resend.dev>",
+        from: Deno.env.get("SAMA_REPORT_FROM") || "SAMA BUSINESS <onboarding@resend.dev>",
         to: [recipient], subject, html,
       }),
     });
