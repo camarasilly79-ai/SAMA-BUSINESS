@@ -217,6 +217,24 @@ window.SamaFeatures = window.SamaFeatures || {};
 
 /* CAISSE DU JOUR */
 
+async function readCachedBusinessData(action, filters) {
+  const businessId = getBusinessId();
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  if (!businessId || !["owner", "manager"].includes(profile?.role)) {
+    return window.SamaGateway.call(action, filters);
+  }
+  const key = "offline-read:" + businessId + ":" + profile.role + ":" + action + ":" + JSON.stringify(filters || {});
+  if (navigator.onLine) {
+    const data = await window.SamaGateway.call(action, filters);
+    try { await put("app_context", { id: key, data, cached_at: new Date().toISOString() }); }
+    catch (error) { console.warn("Cache local indisponible :", error); }
+    return data;
+  }
+  const cached = (await all("app_context")).find(item => item.id === key);
+  if (!cached) throw new Error("Données non disponibles hors connexion. Connecte-toi pour les télécharger.");
+  return cached.data;
+}
+
 async function getTodayRegister() {
   if (!getBusinessId()) {
     throw new Error("Entreprise introuvable.");
@@ -226,9 +244,7 @@ async function getTodayRegister() {
     throw new Error("Gateway sécurisé indisponible.");
   }
 
-  const registers = await window.SamaGateway.call(
-    "get_cash_registers"
-  );
+  const registers = await readCachedBusinessData("get_cash_registers");
 
   const today = businessDate();
 
@@ -387,9 +403,7 @@ async function getDailyReports() {
     throw new Error("Gateway sécurisé indisponible.");
   }
 
-  const reports = await window.SamaGateway.call(
-    "get_daily_reports"
-  );
+  const reports = await readCachedBusinessData("get_daily_reports");
 
   return reports || [];
 }
@@ -420,7 +434,7 @@ async function getDailyReports() {
      ============================================================ */
 
   async function getPeriodicReports() {
-    currentPeriodicReports = await window.SamaGateway.call("get_periodic_reports") || [];
+    currentPeriodicReports = await readCachedBusinessData("get_periodic_reports") || [];
     return currentPeriodicReports;
   }
 
@@ -553,7 +567,7 @@ async function getDailyReports() {
       throw new Error("Entreprise introuvable.");
     }
 
-    const data = await window.SamaGateway.call("get_weekly_reports");
+    const data = await readCachedBusinessData("get_weekly_reports");
 
     currentWeeklyReports = data || [];
 
