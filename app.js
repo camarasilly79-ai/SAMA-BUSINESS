@@ -524,6 +524,25 @@ function isPermanentSyncFailure(error) {
     (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
 }
 
+function deferredReport(business,profile,kind,key) {
+  const weekly=kind==="weekly_report";
+  return {
+    id:weekly?"weekly-generate:"+business+":"+key:"report-send:"+key,
+    business_id:business,operator_id:profile.id,operator_role:profile.role,entity:kind,
+    action:weekly?"generate_weekly_report":"send_cash_report",
+    payload:weekly?{business_id:business,week_end:key}:{report_id:key},
+    createdAt:new Date().toISOString(),attempts:0,status:"pending"
+  };
+}
+async function postponeReport(operation,error) {
+  const status=getHttpStatus(error);
+  const attempts=Number(operation.attempts||0)+1;
+  const blocked=attempts>=6 || (isPermanentSyncFailure(error) && status!==403);
+  await put("sync_queue",{...operation,status:blocked?"blocked":"pending",attempts,
+    lastError:String(error?.message||"Envoi différé").slice(0,250),
+    nextAttemptAt:new Date(Date.now()+Math.min(900000,30000*2**(attempts-1))).toISOString()});
+  return !blocked;
+}
 async function refreshConnectionStatus() {
   const el=$("samaConnectionStatus"); if(!el) return;
   let pending=0, blocked=0, needsManager=false;
@@ -639,30 +658,26 @@ async function syncPendingOperations() {
         // et on poursuit avec les opérations indépendantes suivantes.
         continue;
       }
-      if (syncProfile.role === "cashier" && operation.entity !== "sale" && !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) {
-        if (["weekly_report","report_delivery"].includes(operation.entity)) continue;
-        break; // Attendre le gestionnaire sans rejeter ses opérations.
-      }
-      if (operation.nextAttemptAt && new Date(operation.nextAttemptAt).getTime() > Date.now()) {
-        if(["weekly_report","report_delivery"].includes(operation.entity)) continue;
-        break;
-      }
-
-      if(operation.entity==="weekly_report") {
+      if (["weekly_report","report_delivery"].includes(operation.entity)) {
+        if (syncProfile.role!=="owner" && operation.operator_id && operation.operator_id!==syncProfile.id) continue;
+        if (syncProfile.role==="cashier" && operation.operator_id!==syncProfile.id) continue;
+        if (Date.parse(operation.nextAttemptAt)>Date.now()) continue;
+        const weekly=operation.entity==="weekly_report";
         try {
-          const {data,error}=await supabaseClient.functions.invoke("generate-weekly-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload});
-          if(error || !data?.success) throw error||new Error(data?.error||"Rapport hebdomadaire différé");
+          const {data,error}=await supabaseClient.functions.invoke(weekly?"generate-weekly-report":"send-cash-report",{
+            headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload
+          });
+          if(error || !(data?.success===true || (!weekly && data?.skipped===true)))
+            throw error||new Error(data?.error||"Envoi non confirmé");
           await deleteLocal("sync_queue",operation.id);
         } catch(error) {
-          const attempts=Number(operation.attempts||0)+1;
-          await put("sync_queue",{...operation,attempts,lastError:String(error?.message||error).slice(0,500),nextAttemptAt:new Date(Date.now()+Math.min(900000,30000*2**Math.min(attempts,5))).toISOString()});
+          await postponeReport(operation,error);
         }
         continue;
       }
-      if(operation.entity==="report_delivery") {
-        try { const {data,error}=await supabaseClient.functions.invoke("send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload});if(error || data?.success===false)throw error||new Error(data.error||"Envoi différé");await deleteLocal("sync_queue",operation.id); } catch(error){console.warn("Rapport en attente",error);const attempts=Number(operation.attempts||0)+1;await put("sync_queue",{...operation,attempts,lastError:String(error?.message||error).slice(0,500),nextAttemptAt:new Date(Date.now()+Math.min(900000,30000*2**Math.min(attempts,5))).toISOString()});}
-        continue;
-      }
+      if (syncProfile.role==="cashier" && operation.entity!=="sale" &&
+          !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
+      if (Date.parse(operation.nextAttemptAt)>Date.now()) break;
       const supported =
         (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
         (operation.entity === "sale" && ["create_sale_idempotent","create_cart_sale"].includes(operation.action)) ||
@@ -685,8 +700,8 @@ async function syncPendingOperations() {
             const response = Array.isArray(result) ? result[0] : result;
             const report = response?.report || response?.data || response;
             const reportId = typeof report==="string" ? report : report?.report_id || report?.daily_report_id || report?.id;
-            if(reportId) await put("sync_queue",{id:"report-send:"+reportId,business_id:syncBusiness,entity:"report_delivery",action:"send_cash_report",payload:{report_id:reportId},status:"pending",attempts:0,createdAt:new Date().toISOString()});
-            if(new Date(day+"T12:00:00Z").getUTCDay()===0) await put("sync_queue",{id:"weekly-generate:"+syncBusiness+":"+day,business_id:syncBusiness,entity:"weekly_report",action:"generate_weekly_report",payload:{business_id:syncBusiness,week_end:day},status:"pending",attempts:0,createdAt:new Date().toISOString()});
+            if(reportId) await put("sync_queue",deferredReport(syncBusiness,syncProfile,"report_delivery",reportId));
+            if(new Date(day+"T12:00:00Z").getUTCDay()===0) await put("sync_queue",deferredReport(syncBusiness,syncProfile,"weekly_report",day));
             await deleteLocal("app_context",key);
           } else if(local?.register?.status==="open") {
             await deleteLocal("app_context",key);
@@ -6058,6 +6073,7 @@ function setupCashAndReports() {
         );
       }
 
+      const closingBusiness=currentBusinessId, closer=window.SamaStaffSession.getActiveProfile();
       const reportResult = await features.closeRegister(
         register.id,
         $("countedAmount")?.value
@@ -6107,11 +6123,11 @@ function setupCashAndReports() {
           "Caisse clôturée. Rapport journalier enregistré.";
       }
 
-      await refreshCashInterface();
-
-      if (features.loadReports && canCurrentProfileViewReports()) {
-        await features.loadReports();
-      }
+      try {
+        await refreshCashInterface();
+        if (features.loadReports && canCurrentProfileViewReports()) await features.loadReports();
+      } catch(refreshError) {console.warn("Actualisation après clôture différée",refreshError);}
+      if (closingBusiness!==currentBusinessId || closer!==window.SamaStaffSession.getActiveProfile()) return;
 
       if (!reportId) {
         if (message) {
@@ -6170,10 +6186,14 @@ function setupCashAndReports() {
           emailError
         );
 
-        if (message) {
-          message.textContent =
-            "Caisse clôturée et rapport enregistré, mais l'email n'a pas pu être envoyé. Tu peux réessayer depuis les rapports.";
+        let queued=false;
+        if(!isPermanentSyncFailure(emailError)){
+          try {queued=await postponeReport(deferredReport(closingBusiness,closer,"report_delivery",reportId),emailError);}
+          catch(queueError){console.warn("Envoi différé indisponible",queueError);}
         }
+        if(message) message.textContent=queued ?
+          "Caisse clôturée. Rapport enregistré, nouvel essai automatique en attente." :
+          "Caisse clôturée. Rapport enregistré, envoi non confirmé. Vérifie les rapports.";
 
       } finally {
         if (features.loadReports && canCurrentProfileViewReports()) {
