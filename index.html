@@ -20,37 +20,38 @@
 
 <script>
 (function () {
-  function showError(title, details) {
+  // Un événement opaque ne permet pas d'identifier le script responsable.
+  // Conserver le diagnostic natif du navigateur sans afficher de détails privés.
+  function notify() {
     function display() {
-      var box = document.createElement("div");
-      box.style.cssText =
-        "position:fixed;z-index:999999;top:0;left:0;" +
-        "width:100%;padding:20px;background:#fff0f0;" +
-        "color:#a00000;font:14px monospace;" +
-        "white-space:pre-wrap;overflow-wrap:anywhere;" +
-        "max-height:90vh;overflow:auto;";
-      box.textContent = title + "\n\n" + details;
+      if (document.getElementById("sbIssue")) return;
+      const box = document.createElement("aside");
+      box.id = "sbIssue";
+      box.setAttribute("role","status");
+      box.style.cssText = "position:fixed;z-index:9999;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;right:12px;max-width:440px;margin:auto;padding:12px;border:1px solid #d7b563;border-radius:14px;background:#fff8e6;color:#123c32;font:14px/1.45 system-ui;display:flex;align-items:center;gap:12px";
+      const lang = document.getElementById("language")?.value;
+      const [message,label] = lang === "en"
+        ? ["An unexpected error occurred. Check the result before trying again.","Close"]
+        : lang === "wo" ? ["Njuumte am na. Seetal li am bala ngay jéemaat.","Tëj"]
+        : ["Une erreur est survenue. Vérifiez le résultat avant de réessayer.","Fermer"];
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = label;
+      close.style.cssText = "width:auto;min-height:44px;padding:8px 12px;background:#123c32;color:white;border:0;border-radius:9px";
+      close.onclick = () => box.remove();
+      box.append(message,close);
       document.body.appendChild(box);
     }
-
-    if (document.body) {
-      display();
-    } else {
-      document.addEventListener("DOMContentLoaded", display);
-    }
+    if (document.body) display();
+    else document.addEventListener("DOMContentLoaded",display,{once:true});
   }
-
-  window.addEventListener("error", function (e) {
-    showError("ERREUR JAVASCRIPT", 
-      e.message + "\nFichier : " + e.filename +
-      "\nLigne : " + e.lineno);
+  window.addEventListener("error", event => {
+    if (/^script error\.?$/i.test((event.message || "").trim()) &&
+        !event.filename && !event.lineno && !event.error) return;
+    notify();
   });
-
-  window.addEventListener("unhandledrejection", function (e) {
-    showError("ERREUR ASYNCHRONE", String(e.reason));
-  });
-})();
-</script>
+  window.addEventListener("unhandledrejection",notify);
+})();</script>
 
 
 <script>
