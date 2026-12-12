@@ -2035,23 +2035,28 @@ async function loadStaffSettings() {
     const validProfiles = profiles.filter(item =>
       ["manager", "cashier", "viewer"].includes(item.role)
     );
-    const labels = {manager:"Manager", cashier:"Caissier", viewer:"Consultation"};
-    list.innerHTML = validProfiles.length ? validProfiles.map(item =>
-      '<div class="settings-staff-row" data-staff-row="' + escapeSettingsText(item.id) + '">' +
+    const labels = {manager:"Gestionnaire", cashier:"Caissier", viewer:"Consultation"};
+    const active = validProfiles.filter(p=>p.is_active !== false).length;
+    list.innerHTML = validProfiles.length ? 
+      '<div class="teamTotals"><span>Actifs <b>'+active+'</b></span><span>Désactivés <b>'+(validProfiles.length-active)+'</b></span></div>' +
+      validProfiles.map(item =>
+      '<details class="teamCard" data-staff-row="'+escapeSettingsText(item.id)+'"><summary>'+
+      '<span class="teamName"><strong>'+escapeSettingsText(item.full_name || "Sans nom")+'</strong><small>'+labels[item.role]+'</small></span>'+
+      '<span class="staff-status" data-active="' + String(item.is_active !== false) + '">' + (item.is_active === false ? "Désactivé" : "Actif") + '</span>' +
+      '<span class="teamManage">Gérer</span></summary><div class="teamEdit">'+
       '<label>Nom complet<input type="text" maxlength="100" data-staff-name value="' + escapeSettingsText(item.full_name || "") + '"></label>' +
       '<label>Rôle<select data-staff-role>' +
-      '<option value="manager"' + (item.role === "manager" ? " selected" : "") + '>Manager</option>' +
+      '<option value="manager"' + (item.role === "manager" ? " selected" : "") + '>Gestionnaire</option>' +
       (isStarterSubscription()
         ? (item.role === "manager" ? "" : '<option value="' + escapeSettingsText(item.role) + '" selected disabled>' + (item.role === "cashier" ? "Caissier — indisponible en Starter" : "Consultation — indisponible en Starter") + '</option>')
         : '<option value="cashier"' + (item.role === "cashier" ? " selected" : "") + '>Caissier</option>' +
           '<option value="viewer"' + (item.role === "viewer" ? " selected" : "") + '>Consultation</option>') +
       '</select></label>' +
-      '<span class="staff-status" data-active="' + String(item.is_active !== false) + '">' + (item.is_active === false ? "Désactivé" : "Actif") + '</span>' +
       '<button type="button" class="secondary-button" data-staff-update>Enregistrer les modifications</button>' +
       '<button type="button" class="secondary-button" data-staff-toggle' +
         (isStarterSubscription() && item.role !== "manager" && item.is_active === false ? ' disabled title="Disponible à partir du forfait Business"' : '') + '>' +
         (isStarterSubscription() && item.role !== "manager" && item.is_active === false ? "Indisponible en Starter" : (item.is_active === false ? "Réactiver" : "Désactiver")) + '</button>' +
-      '</div>'
+      '<button type="button" class="teamRemove" data-remove>Supprimer de l’équipe</button></div></details>'
     ).join("") : '<p class="muted">Aucun collaborateur enregistré pour le moment.</p>';
   } catch (error) {
     list.textContent = error.message || "Impossible de charger les profils.";
@@ -2084,6 +2089,45 @@ function setupTeamSettings() {
     const updateButton = event.target.closest("[data-staff-update]");
     const toggleButton = event.target.closest("[data-staff-toggle]");
 
+    if (event.target.closest("[data-remove]")) {
+      if (window.SamaStaffSession?.getActiveProfile?.()?.role !== "owner") return;
+      const dialog = $("teamConfirm");
+      dialog.querySelector("strong").textContent = row.querySelector(".teamName strong").textContent;
+      dialog.querySelector("form").reset();
+      dialog.querySelector("[role=alert]").textContent = "";
+      const business = currentBusinessId;
+      const form = dialog.querySelector("form");
+      form.onsubmit = async e => {
+        e.preventDefault();
+        if (business !== currentBusinessId || window.SamaStaffSession?.getActiveProfile?.()?.role !== "owner") return dialog.close();
+        const btn = form.querySelector("[type=submit]");
+        btn.disabled = true;
+        dialog.oncancel = e=>e.preventDefault();
+        form.querySelector("[type=button]").disabled = true;
+        try {
+          await window.SamaStaff.removeMember(staffId, form.elements.pin.value);
+          dialog.close();
+          if (business !== currentBusinessId) return;
+          const cleanup = await Promise.allSettled([
+            deleteLocal("staff_profiles",staffId), window.SamaStaffSession.clearRemoved(staffId)
+          ]);
+          setMessage("staffSettingsMessage",cleanup.some(r=>r.status==="rejected") ?
+            "Profil retiré. Actualisez les profils avant de travailler hors ligne." : "Collaborateur retiré de l’équipe.");
+          await loadStaffSettings();
+        } catch(err) {
+          dialog.querySelector("[role=alert]").textContent = err.message;
+        } finally {
+          form.reset();
+          btn.disabled = false;
+          form.querySelector("[type=button]").disabled = false;
+          dialog.oncancel = null;
+        }
+      };
+      form.querySelector("[type=button]").onclick = ()=>dialog.close();
+      dialog.onclose = ()=>form.reset();
+      dialog.showModal();
+      return;
+    }
     if (updateButton || toggleButton) {
       const profile = window.SamaStaffSession?.getActiveProfile?.();
       if (!profile || profile.role !== "owner") {
@@ -7017,6 +7061,9 @@ window.SamaStaff = (() => {
 
   return {
 
+    removeMember(staff_id,current_pin) {
+      return call("remove_staff",{staff_id,current_pin});
+    },
     // Enregistrer le PIN du propriétaire
     setOwnerPin(pin) {
       return call("set_owner_pin", { pin: String(pin) });
@@ -7398,6 +7445,7 @@ async function authenticate(payload) {
     reconnectOfflineManager,
     loginViewer,
     loginCashier,
+    clearRemoved: id=>deleteLocal("app_context",offlineManagerKey(id)),
     getActiveProfile,
     getDeviceId,
     getSessionToken,
