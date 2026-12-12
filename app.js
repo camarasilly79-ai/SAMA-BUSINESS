@@ -800,6 +800,7 @@ async function syncProductsFromCloud() {
 /* SYNCHRONISATION DES VENTES */
 
 async function syncSalesFromCloud() {
+  if (window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer") return;
   const sourceBusiness = currentBusinessId, sourceProfile = window.SamaStaffSession?.getActiveProfile?.();
   if (!currentBusinessId) return;
 
@@ -3215,7 +3216,7 @@ async function render() {
   if(!business || !profile)return;
   const cashier=profile.role==="cashier";
   const products = await all("products");
-  const sales = await all("sales");
+  const sales = profile.role==="viewer" ? [] : await all("sales");
   const expenses = cashier ? [] : await all("expenses");
   if (business!==currentBusinessId || profile!==window.SamaStaffSession.getActiveProfile())return;
 
@@ -4484,9 +4485,16 @@ function updateProfileAccessUI() {
     $("recent")?.replaceChildren();
     $("expenseForm")?.reset();
   }
-  for (const id of ["expenses","profit"]) {
+  for (const id of ["revenue","expenses","profit"]) {
     const card=$(id)?.closest(".metric-card");
-    if(card){card.hidden=cashier;card.classList.toggle("hidden",cashier);}
+    const hide=(cashier && id!=="revenue") || (isViewer && id!=="expenses");
+    if(card){card.hidden=hide;card.classList.toggle("hidden",hide);}
+  }
+  const trend=$("samaTrendChart")?.closest(".sama-trend-panel");
+  if(trend){trend.hidden=isViewer;trend.style.display=isViewer?"none":"";}
+  if(isViewer) {
+    $("salesList")?.replaceChildren();
+    $("recent")?.replaceChildren();
   }
   const canManageProducts = ["owner", "manager"].includes(role);
 
