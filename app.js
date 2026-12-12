@@ -2041,6 +2041,7 @@ function escapeSettingsText(value) {
 function setupTeamSettings() {
   setupBusinessAnalytics();
   setupAdvancedInventory();
+  setupPurchases();
   setupInventoryReports();
   $("teamActivityPeriod")?.addEventListener("change",loadTeamActivity);
   $("teamActivityRefresh")?.addEventListener("click",loadTeamActivity);
@@ -3307,7 +3308,30 @@ function setupAdvancedInventory(){
   document.querySelector('[data-view="products"]')?.addEventListener("click",()=>loadAdvancedInventory());
 }
 
+let purchaseCatalog=[],purchaseRows=[],purchaseKey=null,purchaseBusy=false,purchaseHistoryRows=[];
+function purchaseAllowed(){return canViewBusinessAnalytics();}
+function refreshPurchaseAccess(){const allowed=purchaseAllowed();for(const id of ["purchaseHub","purchaseHistory"])if($(id))$(id).hidden=!allowed;if(!allowed){if($("purchasePanel"))$("purchasePanel").hidden=true;purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];$("purchaseHistoryList")?.replaceChildren();}}
+function drawPurchaseLines(){const list=$("purchaseLines");if(!list)return;list.innerHTML=purchaseRows.map((r,i)=>'<div class="purchase-line"><label>Produit<select data-purchase-field="product_id" data-index="'+i+'" required><option value="">Choisir un produit</option>'+purchaseCatalog.map(p=>'<option value="'+escapeHTML(p.id)+'"'+(p.id===r.product_id?' selected':'')+'>'+escapeHTML(p.name)+'</option>').join("")+'</select></label><div class="purchase-line-fields"><label>Quantité<input type="number" min="1" max="1000000" step="1" required data-purchase-field="quantity" data-index="'+i+'" value="'+escapeHTML(r.quantity)+'"></label><label>Prix d’achat unitaire<input type="number" min="0" max="1000000000" step="1" required data-purchase-field="unit_cost" data-index="'+i+'" value="'+escapeHTML(r.unit_cost)+'"></label></div><button type="button" class="button secondary" data-purchase-remove="'+i+'">Retirer</button></div>').join("");updatePurchaseTotal();}
+function updatePurchaseTotal(){$("purchaseTotal").textContent=formatMoney(purchaseRows.reduce((n,r)=>n+(Number(r.quantity)||0)*(Number(r.unit_cost)||0),0));}
+function openPurchase(id=""){if(!purchaseAllowed())return;if(!navigator.onLine){alert("Connexion Internet nécessaire.");return;}if(purchaseRows.length&& !$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
+async function loadPurchaseHistory(){if(!purchaseAllowed()||!navigator.onLine)return;const business=currentBusinessId;try{const rows=await window.SamaGateway.call("get_purchases");if(business!==currentBusinessId||!purchaseAllowed())return;purchaseHistoryRows=rows||[];$("purchaseSuppliers").innerHTML=[...new Set(purchaseHistoryRows.map(r=>r.supplier_name))].map(n=>'<option value="'+escapeHTML(n)+'"></option>').join("");$("purchaseHistoryList").innerHTML=purchaseHistoryRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.payment_method==="credit"?"À crédit":r.payment_method)+'</small></span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></summary><div class="reports-archive-body">'+r.lines.map(l=>'<div class="report-line"><span>'+escapeHTML(l.name)+' × '+escapeHTML(l.quantity)+'</span><strong>'+escapeHTML(formatMoney(l.subtotal))+'</strong></div>').join("")+'<button type="button" class="button secondary" data-purchase-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button></div></details>').join("")||'<p class="muted">Aucun approvisionnement enregistré.</p>';}catch(e){$("purchaseHistoryList").textContent=e.message||"Historique indisponible.";}}
+function printPurchase(r){if(!r||!purchaseAllowed())return;const p=window.open("","_blank");if(!p)return;const esc=escapeHTML;p.document.write('<!doctype html><meta charset="utf-8"><title>Bon d’approvisionnement</title><style>body{font:14px Arial;margin:30px;color:#123c32}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}@page{size:A4;margin:15mm}</style><h1>SAMA BUSINESS</h1><h2>Bon d’approvisionnement</h2><p>'+esc(r.supplier_name)+' · '+esc(inventoryReportDate(r.created_at))+'</p><p>'+esc(r.invoice_reference||r.id)+' · '+esc(r.payment_method)+'</p><table><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th>Total</th></tr>'+r.lines.map(l=>'<tr>'+[l.name,l.quantity,formatMoney(l.unit_cost),formatMoney(l.subtotal)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</table><h2>'+esc(formatMoney(r.total))+'</h2>');p.document.close();p.print();}
+function setupPurchases(){
+$("purchaseOpen")?.addEventListener("click",()=>openPurchase());
+$("purchaseCancel")?.addEventListener("click",()=>{if(purchaseBusy)return;if(confirm("Fermer le bon d’approvisionnement ?")){$("purchasePanel").hidden=true;purchaseRows=[];purchaseKey=null;}});
+$("purchaseAdd")?.addEventListener("click",()=>{if(purchaseBusy||purchaseRows.length>=100)return;purchaseRows.push({product_id:"",quantity:"1",unit_cost:""});purchaseKey=null;drawPurchaseLines();});
+$("purchaseLines")?.addEventListener("input",e=>{const field=e.target.dataset.purchaseField,i=Number(e.target.dataset.index);if(!field||!purchaseRows[i])return;purchaseRows[i][field]=e.target.value;purchaseKey=null;if(field==="product_id"){purchaseRows[i].unit_cost=String(purchaseCatalog.find(p=>p.id===e.target.value)?.cost??"");drawPurchaseLines();}else updatePurchaseTotal();});
+$("purchaseLines")?.addEventListener("click",e=>{const b=e.target.closest("[data-purchase-remove]");if(b&&!purchaseBusy&&purchaseRows.length>1){purchaseRows.splice(Number(b.dataset.purchaseRemove),1);purchaseKey=null;drawPurchaseLines();}});
+$("purchaseForm")?.addEventListener("input",e=>{if(!e.target.dataset.purchaseField)purchaseKey=null;});
+$("purchaseForm")?.addEventListener("submit",async e=>{e.preventDefault();if(purchaseBusy||!purchaseAllowed()||!navigator.onLine)return;const status=$("purchaseStatus");const lines=purchaseRows.map(r=>({product_id:r.product_id,quantity:Number(r.quantity),unit_cost:Number(r.unit_cost)}));if(!lines.length||new Set(lines.map(r=>r.product_id)).size!==lines.length||lines.some(r=>!r.product_id||!Number.isSafeInteger(r.quantity)||r.quantity<1||!Number.isSafeInteger(r.unit_cost)||r.unit_cost<0)){status.textContent="Vérifiez les produits, quantités et prix.";return;}if(!confirm("Valider cet approvisionnement ?"))return;purchaseBusy=true;const button=$("purchaseSubmit");button.disabled=true;purchaseKey=purchaseKey||crypto.randomUUID();const business=currentBusinessId;try{await window.SamaGateway.call("submit_purchase",{id:purchaseKey,supplier:$("purchaseSupplier").value.trim(),invoice:$("purchaseInvoice").value.trim(),payment:$("purchasePayment").value,lines});if(business!==currentBusinessId)return;purchaseRows=[];purchaseKey=null;$("purchaseForm").reset();drawPurchaseLines();status.textContent="Approvisionnement enregistré avec succès.";await syncProductsFromCloud();await render();inventoryData=null;await loadAdvancedInventory(true);await refreshCashInterface();await loadPurchaseHistory();}catch(err){status.textContent=err.message||"Enregistrement impossible.";}finally{purchaseBusy=false;button.disabled=false;}});
+$("purchaseRefresh")?.addEventListener("click",loadPurchaseHistory);$("purchaseHistory")?.addEventListener("toggle",()=>{if($("purchaseHistory").open)loadPurchaseHistory();});$("purchaseHistoryList")?.addEventListener("click",e=>{const b=e.target.closest("[data-purchase-pdf]");if(b)printPurchase(purchaseHistoryRows.find(r=>r.id===b.dataset.purchasePdf));});
+$("catalogSearch")?.addEventListener("input",()=>{const q=$("catalogSearch").value.toLowerCase();document.querySelectorAll("#productsList .product-record").forEach(el=>{el.hidden=!el.textContent.toLowerCase().includes(q);});});
+$("purchaseHub")?.addEventListener("click",e=>{const b=e.target.closest("[data-product-jump]");if(!b)return;const t=$(b.dataset.productJump);if(t){const details=t.closest("details");if(details)details.open=true;t.scrollIntoView({behavior:"smooth",block:"start"});}});
+window.addEventListener("sama:profile-changed",()=>{purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];purchaseCatalog=[];$("purchasePanel").hidden=true;$("purchaseForm").reset();$("purchaseHistoryList").replaceChildren();refreshPurchaseAccess();});
+}
+
 function renderProducts(products) {
+  purchaseCatalog=products;refreshPurchaseAccess();
   if(!canViewBusinessAnalytics())clearAdvancedInventory();else if($('view-products')?.classList.contains('active'))void loadAdvancedInventory();
   const target = $("productsList");
 
@@ -3348,8 +3372,8 @@ ${!canManageProducts ? "" : `
         <button
           type="button"
           class="button secondary"
-          data-adjust-stock-toggle="${escapeHTML(product.id)}"
-        >Corriger le stock</button>
+          ${purchaseAllowed()?'data-purchase-product':'data-adjust-stock-toggle'}="${escapeHTML(product.id)}"
+        >${purchaseAllowed()?"Réapprovisionner":"Corriger le stock"}</button>
 
         <button
           type="button"
@@ -3368,6 +3392,7 @@ ${!canManageProducts ? "" : `
     </div>
   `).join("");
 
+  target.querySelectorAll("[data-purchase-product]").forEach(button=>button.addEventListener("click",()=>openPurchase(button.dataset.purchaseProduct)));
   target.querySelectorAll("[data-adjust-stock-toggle]").forEach((button) => {
     button.addEventListener("click", () => {
       const productId = button.getAttribute("data-adjust-stock-toggle");
