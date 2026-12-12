@@ -2039,6 +2039,7 @@ function escapeSettingsText(value) {
 }
 
 function setupTeamSettings() {
+  setupBusinessAnalytics();
   $("teamActivityPeriod")?.addEventListener("change",loadTeamActivity);
   $("teamActivityRefresh")?.addEventListener("click",loadTeamActivity);
   window.addEventListener("sama:profile-changed",clearTeamActivity);
@@ -2958,6 +2959,76 @@ async function renderSaleProductResults(query = "", products = null) {
    TABLEAU DE BORD
    ============================================================ */
 
+let businessAnalyticsRequest=0;
+let businessAnalyticsLastKey="";
+let businessAnalyticsLastTime=0;
+function canViewBusinessAnalytics(){
+  return ["owner","manager"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role) && ["business","premium"].includes(getEffectiveSubscriptionPlan()) && subscriptionAllowsNewWrites(currentSubscription);
+}
+function clearBusinessAnalytics(){
+  businessAnalyticsRequest++;businessAnalyticsLastKey="";businessAnalyticsLastTime=0;
+  if($("businessAnalytics"))$("businessAnalytics").hidden=true;
+  if($("businessAnalyticsBody"))$("businessAnalyticsBody").hidden=true;
+  for(const id of ["businessAnalyticsMetrics","businessAnalyticsTop","businessAnalyticsPayments","businessAnalyticsChart","businessAnalyticsChartDetail","businessAnalyticsStatus","businessAnalyticsRange"])if($(id))$(id).textContent="";
+}
+function getBusinessAnalyticsBounds(mode,day=getDakarDateKey()){
+  const end=new Date(day+"T00:00:00Z");end.setUTCDate(end.getUTCDate()+1);
+  const start=new Date(day+"T00:00:00Z");
+  if(mode==="month")start.setUTCDate(1);else start.setUTCDate(start.getUTCDate()-(mode==="30"?29:6));
+  return {from:start.toISOString(),to:end.toISOString()};
+}
+function businessAnalyticsDelta(current,previous){
+  const a=Number(current),b=Number(previous);
+  return Number.isFinite(a)&&Number.isFinite(b)&&b>0?(a-b)/b*100:null;
+}
+async function loadBusinessAnalytics(force=false){
+  const panel=$("businessAnalytics"),body=$("businessAnalyticsBody"),status=$("businessAnalyticsStatus");
+  if(!panel||!body||!status)return;
+  if(!canViewBusinessAnalytics()){clearBusinessAnalytics();return;}
+  panel.hidden=false;
+  if(!navigator.onLine){clearBusinessAnalytics();panel.hidden=false;status.textContent="Connectez-vous à Internet pour consulter les analyses avancées.";return;}
+  const mode=$("businessAnalyticsPeriod")?.value||"7",bounds=getBusinessAnalyticsBounds(mode),businessId=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
+  const key=[businessId,profile.id,mode,bounds.from,bounds.to].join(":");
+  if(!force&&key===businessAnalyticsLastKey&&Date.now()-businessAnalyticsLastTime<15000)return;
+  const request=++businessAnalyticsRequest;businessAnalyticsLastKey=key;businessAnalyticsLastTime=Date.now();
+  body.hidden=true;status.textContent="Chargement des analyses…";
+  try{
+    const data=await window.SamaGateway.call("get_business_dashboard",bounds);
+    if(request!==businessAnalyticsRequest||currentBusinessId!==businessId||!canViewBusinessAnalytics()||window.SamaStaffSession.getActiveProfile()?.id!==profile.id)return;
+    if(!data?.periods?.current||!data?.periods?.previous)throw new Error("Analyses indisponibles.");
+    const current=data.periods.current,previous=data.periods.previous;
+    const locale=$("language")?.value==="en"?"en-GB":"fr-FR";
+    const numberFormat=new Intl.NumberFormat(locale,{maximumFractionDigits:1});
+    const dateFormat=new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",year:"numeric",timeZone:"Africa/Dakar"});
+    $("businessAnalyticsRange").textContent=dateFormat.format(new Date(bounds.from))+" – "+dateFormat.format(new Date(Date.parse(bounds.to)-86400000));
+    const margin=Number(current.net)>0?Number(current.profit)/Number(current.net)*100:null;
+    const average=Number(current.sales_count)>0?Number(current.gross)/Number(current.sales_count):null;
+    const metrics=[["Chiffre d'affaires net",formatMoney(current.net),businessAnalyticsDelta(current.net,previous.net)],["Bénéfice net",formatMoney(current.profit),businessAnalyticsDelta(current.profit,previous.profit)],["Dépenses",formatMoney(current.expenses),businessAnalyticsDelta(current.expenses,previous.expenses)],["Nombre de ventes",numberFormat.format(current.sales_count),businessAnalyticsDelta(current.sales_count,previous.sales_count)],["Panier moyen brut",average===null?"—":formatMoney(average),null],["Marge nette",margin===null?"—":numberFormat.format(margin)+" %",null]];
+    $("businessAnalyticsMetrics").innerHTML=metrics.map(([label,value,delta])=>'<article><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value)+'</strong>'+(delta===null?'':'<span class="business-analytics-delta">'+escapeHTML((delta>0?"+":"")+numberFormat.format(delta)+" %")+'</span>')+'</article>').join("");
+    const chart=$("businessAnalyticsChart"),detail=$("businessAnalyticsChartDetail"),days=Array.isArray(data.days)?data.days:[],peak=Math.max(1,...days.map(d=>Math.abs(Number(d.net)||0)));
+    chart.replaceChildren();detail.textContent="";
+    for(const [i,d] of days.entries()){
+      const amount=Number(d.net)||0,date=new Date(d.date+"T12:00:00Z"),btn=document.createElement("button");btn.type="button";btn.className="business-chart-day";btn.title=dateFormat.format(date)+" : "+formatMoney(amount);btn.setAttribute("aria-label",btn.title);
+      const track=document.createElement("span");track.className="business-chart-track";
+      const bar=document.createElement("span");bar.className="business-chart-bar";bar.dataset.negative=String(amount<0);bar.style.height=Math.abs(amount)/peak*48+"%";track.append(bar);
+      const label=document.createElement("small");label.textContent=days.length<=7||i===0||i===days.length-1||i%7===0?String(date.getUTCDate()):"";
+      btn.append(track,label);btn.addEventListener("click",()=>{chart.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b===btn)));detail.textContent=btn.title;});btn.setAttribute("aria-pressed","false");chart.append(btn);
+    }
+    const renderRows=(id,rows,display)=>{const target=$(id);target.innerHTML=rows.length?rows.map(display).join(""):'<p class="muted">Aucune donnée disponible</p>';};
+    const tops=Array.isArray(data.top_products)?data.top_products:[],topPeak=Math.max(1,...tops.map(r=>Number(r.amount)||0));
+    renderRows("businessAnalyticsTop",tops,r=>'<div class="business-analytics-row"><div><strong>'+escapeHTML(r.name||"Produit")+'</strong><strong>'+escapeHTML(formatMoney(r.amount))+'</strong></div><small>'+escapeHTML(numberFormat.format(r.quantity))+' <span>unités vendues</span></small><div class="business-analytics-meter"><span style="width:'+Math.max(0,Math.min(100,Number(r.amount)/topPeak*100))+'%"></span></div></div>');
+    const payments=Array.isArray(data.payments)?data.payments:[],payTotal=payments.reduce((n,r)=>n+Number(r.amount||0),0),labels={cash:"Espèces",wave:"Wave",orange_money:"Orange Money",other:"Autre"};
+    renderRows("businessAnalyticsPayments",payments,r=>{const share=payTotal>0?Number(r.amount)/payTotal*100:0;return '<div class="business-analytics-row"><div><strong>'+escapeHTML(labels[r.payment_method]||"Autre")+'</strong><strong>'+escapeHTML(formatMoney(r.amount))+'</strong></div><small>'+escapeHTML(numberFormat.format(share))+' %</small><div class="business-analytics-meter"><span style="width:'+Math.max(0,Math.min(100,share))+'%"></span></div></div>';});
+    status.textContent="";body.hidden=false;
+  }catch(error){if(request===businessAnalyticsRequest){businessAnalyticsLastKey="";status.textContent=error.message||"Analyses indisponibles.";}}
+}
+function setupBusinessAnalytics(){
+  $("businessAnalyticsPeriod")?.addEventListener("change",()=>loadBusinessAnalytics(true));
+  $("businessAnalyticsRefresh")?.addEventListener("click",()=>loadBusinessAnalytics(true));
+  window.addEventListener("sama:profile-changed",clearBusinessAnalytics);
+  window.addEventListener("offline",()=>loadBusinessAnalytics(true));
+}
+
 function renderSamaDashboardVisuals(sales) {
   const now=new Date(), lang=$("language")?.value||"fr";
   const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Dakar",hour:"2-digit",hourCycle:"h23"}).format(now));
@@ -3052,6 +3123,7 @@ async function render() {
   }
 
   renderSamaDashboardVisuals(acceptedSales);
+  void loadBusinessAnalytics();
   renderProducts(products);
   renderSales(acceptedSales);
   renderExpenses(acceptedExpenses);
@@ -5119,6 +5191,8 @@ Object.assign(translations.wo,{"Conflit de prix : vérification manuelle nécess
 window.samaTranslateLabel=(label,code)=>translations[code||$("language")?.value||"fr"]?.[label]||label;
 Object.assign(translations.en,{"Activité de l’équipe":"Team activity","Suivi des opérations confirmées par le serveur.":"Track transactions confirmed by the server.","Aujourd’hui":"Today","7 derniers jours":"Last 7 days","30 derniers jours":"Last 30 days","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Unsynchronized offline transactions are excluded. Transactions without an assigned profile are grouped separately.","Chargement de l’activité…":"Loading activity…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Connect to the internet to view team activity.","Ventes confirmées":"Confirmed sales","Sans profil attribué / propriétaire":"Unassigned / owner","Ouvertures de caisse":"Cash register openings","Clôtures de caisse":"Cash register closures","Dernière activité":"Last activity","Activité de l’équipe indisponible.":"Team activity unavailable.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Team activity is restricted to Business or Premium owners."});
 Object.assign(translations.wo,{"Activité de l’équipe":"Liggéeyu ekip bi","Suivi des opérations confirmées par le serveur.":"Saytu liggéey yi serveur bi dëggal.","Aujourd’hui":"Tey","7 derniers jours":"7 fan yi weesu","30 derniers jours":"30 fan yi weesu","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Liggéey yi ñu jokkoowul bokkuñu ci. Yi amul profil ñu boole leen.","Chargement de l’activité…":"Mi ngi yeb liggéey yi…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Jokkoo ak internet ngir xool liggéeyu ekip bi.","Ventes confirmées":"Jaay yi ñu dëggal","Sans profil attribué / propriétaire":"Amul profil / boroom","Ouvertures de caisse":"Ubbi kes yi","Clôtures de caisse":"Tëj kes yi","Dernière activité":"Liggéey bu mujj","Activité de l’équipe indisponible.":"Liggéeyu ekip bi amul léegi.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Boroom Business walla Premium rekk moo man a xool liggéeyu ekip bi."});
+Object.assign(translations.en,{"Analyse des performances":"Performance analytics","Indicateurs confirmés par le serveur":"Server-confirmed metrics","Ce mois-ci":"This month","Période analysée":"Analysis period","Comparaison avec la période précédente de même durée":"Compared with the preceding period of equal length","Évolution du chiffre d'affaires net":"Net revenue trend","Classement par chiffre d'affaires brut":"Ranked by gross revenue","Ventes brutes, hors remboursements":"Gross sales before refunds","Les opérations en attente de synchronisation ne sont pas incluses. Les montants d'aujourd'hui peuvent encore évoluer.":"Pending transactions are excluded. Today's amounts may still change.","Connectez-vous à Internet pour consulter les analyses avancées.":"Connect to the internet to view advanced analytics.","Chargement des analyses…":"Loading analytics…","Analyses indisponibles.":"Analytics unavailable.","Panier moyen brut":"Gross average basket","Marge nette":"Net margin","unités vendues":"units sold","Tableau de bord avancé réservé à Business ou Premium.":"Advanced dashboard requires Business or Premium."});
+Object.assign(translations.wo,{"Analyse des performances":"Saytug doxalinu jaay yi","Indicateurs confirmés par le serveur":"Màndarga yi serveur bi dëggal","Ce mois-ci":"Weer wii","Période analysée":"Diir bi ñu seet","Comparaison avec la période précédente de même durée":"Méngale ak diir bi ko jiitu te tollook moom","Évolution du chiffre d'affaires net":"Doxalinu xaalisu jaay yi ginnaaw wàññi","Classement par chiffre d'affaires brut":"Tëral ci xaalisu jaay yi bala wàññi","Ventes brutes, hors remboursements":"Jaay yi bala delloo xaalis","Les opérations en attente de synchronisation ne sont pas incluses. Les montants d'aujourd'hui peuvent encore évoluer.":"Liggéey yi ñu jokkoowul bokkuñu ci. Xaalisu tey mën na soppeeku.","Connectez-vous à Internet pour consulter les analyses avancées.":"Jokkoo ak internet ngir xool saytu bu xóot.","Chargement des analyses…":"Mi ngi yeb saytu yi…","Analyses indisponibles.":"Saytu yi amuñu léegi.","Panier moyen brut":"Xaalisu jaay bu digg doomu","Marge nette":"Tolluwaayu njariñ bu des","unités vendues":"mbir yi ñu jaay","Tableau de bord avancé réservé à Business ou Premium.":"Business walla Premium rekk moo am tabloo bu xóot."});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
