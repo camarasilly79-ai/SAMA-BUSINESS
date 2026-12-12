@@ -550,7 +550,7 @@ async function getDailyReports() {
     ].map(([label,value]) => "<tr><td>" + escapeHTML(tr(label)) + "</td><td>" + escapeHTML(value) + "</td></tr>").join("") : "";
     const paymentSnapshot = snapshot.payments || {};
     const salesPaymentTotals = paymentSnapshot.sales || report.payment_totals || snapshot.payment_totals || paymentSnapshot || {};
-    const expensePaymentTotals = snapshot.expense_payment_totals || report.expense_payment_totals || paymentSnapshot.expenses || {};
+    const expensePaymentTotals = snapshot.expense_payment_totals || snapshot.expense_payments || report.expense_payment_totals || paymentSnapshot.expenses || {};
     const payments = Object.entries(salesPaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
       "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
     const expenses = Object.entries(expensePaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
@@ -590,25 +590,30 @@ async function getDailyReports() {
   function renderPeriodicReports() {
     const target = $("periodicReportsList");
     if (!target) return;
-    const labels = { monthly: "Mensuel", quarterly: "Trimestriel", semiannual: "Semestriel", annual: "Annuel" };
+    const labels = { monthly: "Rapport mensuel", quarterly: "Rapport trimestriel", semiannual: "Rapport semestriel", annual: "Rapport annuel" };
+    const plan=typeof getEffectiveSubscriptionPlan==="function"?getEffectiveSubscriptionPlan():"starter";
+    if(!["business","premium"].includes(plan)){target.replaceChildren();return;}
+    const visibleReports=currentPeriodicReports.filter(r=>plan==="premium"||["monthly","quarterly"].includes(r.report_type));
     target.innerHTML = `
       <section class="panel periodic-reports-section">
         <h2>Rapports périodiques</h2>
         <p class="muted">Archives générées automatiquement selon votre abonnement.</p>
-        ${currentPeriodicReports.length ? currentPeriodicReports.map((report) => {
+        ${visibleReports.length ? visibleReports.map((report) => {
           const t = report.snapshot?.totals || {};
           const stock = report.snapshot?.stock || {};
           return `
             <article class="record report-record periodic-report-record">
               <div class="report-record-header">
-                <div><strong>Rapport ${labels[report.report_type] || escapeHTML(report.report_type)}</strong>
+                <div><strong>${labels[report.report_type] || escapeHTML(report.report_type)}</strong>
                   <small class="muted">Du ${escapeHTML(report.period_start)} au ${escapeHTML(report.period_end)}</small>
-                  <small class="muted">Généré automatiquement le ${formatDate(report.generated_at)}</small>
+                  <small class="muted"><span>Généré automatiquement le</span> ${escapeHTML(formatDate(report.generated_at))}</small>
+                  <small class="muted"><span>Dernière mise à jour</span> : ${escapeHTML(formatDate(report.updated_at||report.generated_at))}</small>
                 </div>
                 <div class="report-record-total"><strong>${money(t.net_sales_total ?? (number(t.sales_total)-number(t.returns_total)))}</strong><small class="muted">Chiffre d'affaires net</small></div>
               </div>
               <div class="report-record-actions"><button type="button" class="button secondary" data-export-periodic="${escapeHTML(report.id)}">Exporter PDF</button></div>
-              <div class="report-detail">
+              <details class="periodic-report-details"><summary>Voir le rapport</summary><div class="report-detail">
+                <div class="periodic-report-kpis"><div><small>Bénéfice net</small><strong>${money(t.net_profit)}</strong></div><div><small>Marge nette</small><strong>${number(t.net_sales_total)>0?escapeHTML((number(t.net_profit)/number(t.net_sales_total)*100).toFixed(1))+" %":"—"}</strong></div></div>
                 <div class="report-line"><span>Nombre de ventes</span><strong>${number(t.sales_count)}</strong></div>
                 <div class="report-line"><span>Chiffre d'affaires brut</span><strong>${money(t.sales_total)}</strong></div>
                 <div class="report-line"><span>Retours et remboursements</span><strong>${money(t.returns_total)} · ${number(t.returns_count)} retour(s)</strong></div>
@@ -620,7 +625,13 @@ async function getDailyReports() {
                 <div class="report-line"><span>Bénéfice net</span><strong>${money(t.net_profit)}</strong></div>
                 <div class="report-line"><span>Valeur du stock (coût)</span><strong>${money(stock.stock_value_cost)}</strong></div>
                 <div class="report-line"><span>Produits en stock bas / rupture</span><strong>${number((stock.low_stock || []).length)}</strong></div>
-              </div>
+                <p class="muted"><span>Stock observé à la génération du rapport</span> : ${escapeHTML(formatDate(stock.observed_at||report.generated_at))}</p>
+                <h4>Répartition des paiements</h4>${paymentRows(report.snapshot?.payments||{})}
+                <h4>Dépenses par moyen de paiement</h4>${paymentRows(report.snapshot?.expense_payment_totals||report.snapshot?.expense_payments||{})}
+                <h4>Produits les plus vendus</h4>${(report.snapshot?.top_products||[]).map(p=>`<div class="report-line"><span>${escapeHTML(p.name||"Produit")}</span><strong>${money(p.revenue)} · ${number(p.quantity)}</strong></div>`).join("")||"—"}
+                <h4>Clôtures de caisse</h4><div class="report-line"><span>Jours clôturés</span><strong>${number(report.snapshot?.cash_closures?.closures_count)}</strong></div><div class="report-line"><span>Écart de caisse</span><strong>${money(report.snapshot?.cash_closures?.cash_difference_total)}</strong></div>
+                <p class="muted">Transmission automatique par email non configurée.</p>
+              </div></details>
             </article>`;
         }).join("") : '<p class="muted">Aucun rapport périodique disponible pour votre forfait pour le moment.</p>'}
       </section>`;
