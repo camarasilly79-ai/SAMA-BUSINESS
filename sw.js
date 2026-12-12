@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-v48";
+const CACHE = "sama-business-shell-v49";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -8,7 +8,7 @@ const CORE_FILES = [
   "./index.html",
   "./styles.css?v=20261211brand1",
   "./features.js?v=20261211pdfwolof1",
-  "./app.js?v=20261211offlineprofilecache1",
+  "./app.js?v=20261212offline1",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/sama-business-logo.svg",
@@ -25,7 +25,8 @@ self.addEventListener("install", (event) => {
           cache: "reload"
         }));
       } catch (error) {
-        console.warn("Fichier essentiel non mis en cache :", file, error);
+        console.error("Installation annulée : fichier essentiel indisponible :", file, error);
+        throw error;
       }
     }
 
