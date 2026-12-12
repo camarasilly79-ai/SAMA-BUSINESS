@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212team65">
+  <link rel="stylesheet" href="styles.css?v=20261212analytics66">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212sync64" defer></script>
-<script src="app.js?v=20261212team65" defer></script>
+<script src="app.js?v=20261212analytics66" defer></script>
 
 <script>
 (function () {
@@ -453,6 +453,17 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <div id="samaTrendChart" class="sama-trend-chart" aria-label="Évolution des ventes sur sept jours"></div>
           <p class="sama-trend-note muted">Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.</p>
         </article>
+        <section id="businessAnalytics" class="business-analytics" hidden>
+          <header class="business-analytics-header"><div><span class="business-analytics-kicker">BUSINESS / PREMIUM</span><h2>Analyse des performances</h2><p>Indicateurs confirmés par le serveur</p></div><div class="business-analytics-controls"><label for="businessAnalyticsPeriod">Période</label><select id="businessAnalyticsPeriod"><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="month">Ce mois-ci</option></select><button type="button" id="businessAnalyticsRefresh">Actualiser</button></div></header>
+          <p id="businessAnalyticsStatus" class="business-analytics-status" role="status"></p>
+          <div id="businessAnalyticsBody" hidden>
+            <p class="business-analytics-range"><span>Période analysée</span> : <strong id="businessAnalyticsRange"></strong> · <span>Comparaison avec la période précédente de même durée</span></p>
+            <div id="businessAnalyticsMetrics" class="business-analytics-metrics"></div>
+            <article class="business-analytics-chart-panel"><h3>Évolution du chiffre d'affaires net</h3><div id="businessAnalyticsChart" class="business-analytics-chart" role="group" aria-label="Évolution du chiffre d'affaires net"></div><p id="businessAnalyticsChartDetail" class="business-analytics-chart-detail" aria-live="polite"></p></article>
+            <div class="business-analytics-panels"><article><h3>Produits les plus vendus</h3><p class="muted">Classement par chiffre d'affaires brut</p><div id="businessAnalyticsTop"></div></article><article><h3>Répartition des paiements</h3><p class="muted">Ventes brutes, hors remboursements</p><div id="businessAnalyticsPayments"></div></article></div>
+            <p class="muted business-analytics-note">Les opérations en attente de synchronisation ne sont pas incluses. Les montants d'aujourd'hui peuvent encore évoluer.</p>
+          </div>
+        </section>
         <div class="dashboard-panels">
           <article class="panel">
             <h2>Alertes de stock</h2>
