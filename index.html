@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212inventory69">
+  <link rel="stylesheet" href="styles.css?v=20261212reports70">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=20261212periodic67" defer></script>
-<script src="app.js?v=20261212inventory69" defer></script>
+   <script src="features.js?v=20261212reports70" defer></script>
+<script src="app.js?v=20261212reports70" defer></script>
 
 <script>
 (function () {
@@ -668,19 +668,24 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
       <!-- RAPPORTS -->
       <section id="view-reports" class="view hidden">
-        <div class="page-heading">
-          <div>
-            <h1>Rapports journaliers</h1>
-            <p>Historique des clôtures et résultats de votre commerce</p>
-          </div>
-        </div>
-
-        <div class="panel">
-          <p id="reportsMessage" class="message" aria-live="polite"></p>
-          <div id="reportsList"></div>
-          <div id="periodicReportsList"></div>
-          <section id="inventoryReportsPanel" class="panel" hidden><div class="inventory-report-heading"><div><span class="team-activity-kicker">BUSINESS / PREMIUM</span><h2>Rapports d’inventaire</h2><p class="muted">Archives des comptages validés</p></div><button type="button" class="secondary-button" id="inventoryReportsRefresh">Actualiser</button></div><p id="inventoryReportsStatus" role="status" class="muted"></p><div id="inventoryReportsList"></div><button id="inventoryReportsMore" type="button" class="secondary-button" hidden>Charger les rapports précédents</button></section>
-        </div>
+        <header class="reports-hero"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M8 15v-4m5 4V6m5 9v-7"/></svg></span><div><h1>Rapports</h1><p>Analysez et gérez vos données</p></div><svg class="reports-hero-decoration" viewBox="0 0 100 70" aria-hidden="true"><rect x="7" y="43" width="17" height="27" rx="5"/><rect x="32" y="29" width="17" height="41" rx="5"/><rect x="57" y="15" width="17" height="55" rx="5"/><rect x="82" y="0" width="17" height="70" rx="5"/></svg></header>
+        <p id="reportsMessage" class="message" aria-live="polite"></p>
+        <section id="reportsLatestCard" class="reports-surface">
+          <div class="reports-section-heading"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><div><h2>Rapport du jour</h2><p id="reportsLatestDescription">Synthèse des ventes et de la caisse</p></div></div>
+          <div id="reportsLatestActions" class="reports-latest-actions"></div>
+        </section>
+        <section class="reports-surface"><div class="reports-section-heading"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/></svg></span><h2>Accès rapide</h2></div><div class="reports-shortcuts">
+          <button type="button" data-report-shortcut="daily"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><span>Journalier</span><span class="reports-shortcut-arrow" aria-hidden="true">›</span></button>
+          <button type="button" data-report-shortcut="weekly" hidden><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2"/></svg></span><span>Hebdomadaire</span><span class="reports-shortcut-arrow" aria-hidden="true">›</span></button>
+          <button type="button" data-report-shortcut="periodic" hidden><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></span><span>Périodique</span><span class="reports-shortcut-arrow" aria-hidden="true">›</span></button>
+          <button type="button" data-report-shortcut="inventory" hidden><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5v9l-9 5-9-5V8l9-5ZM3 8l9 5 9-5m-9 5v9"/></svg></span><span>Inventaire</span><span class="reports-shortcut-arrow" aria-hidden="true">›</span></button>
+        </div></section>
+        <section class="reports-surface reports-archives"><div class="reports-section-heading"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></svg></span><h2>Archives des rapports</h2></div>
+          <details class="reports-archive" data-report-archive="daily"><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><span class="reports-archive-copy"><strong>Rapports journaliers</strong><small>Historique des clôtures</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div id="reportsList"></div></div></details>
+          <details class="reports-archive" data-report-archive="weekly" hidden><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2"/></svg></span><span class="reports-archive-copy"><strong>Rapports hebdomadaires</strong><small>Synthèse du lundi au dimanche</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div id="weeklyReportsList"></div></div></details>
+          <details class="reports-archive" data-report-archive="periodic" hidden><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></span><span class="reports-archive-copy"><strong>Rapports périodiques</strong><small>Archives selon votre abonnement</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><div id="periodicReportsList"></div></div></details>
+          <details class="reports-archive" data-report-archive="inventory" hidden><summary><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5v9l-9 5-9-5V8l9-5ZM3 8l9 5 9-5m-9 5v9"/></svg></span><span class="reports-archive-copy"><strong>Rapports d’inventaire</strong><small>Comptages et stocks validés</small></span><span class="reports-chevron" aria-hidden="true"></span></summary><div class="reports-archive-body"><section id="inventoryReportsPanel" class="inventory-report-content" hidden><div class="reports-inline-tools"><button type="button" class="secondary-button" id="inventoryReportsRefresh">Actualiser</button></div><p id="inventoryReportsStatus" role="status" class="muted"></p><div id="inventoryReportsList"></div><button id="inventoryReportsMore" type="button" class="secondary-button" hidden>Charger les rapports précédents</button></section></div></details>
+        </section>
       </section>
 
       <!-- PARAMÈTRES GÉNÉRAUX -->
