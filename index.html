@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
   <link rel="apple-touch-icon" href="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png">
-  <link rel="stylesheet" href="styles.css?v=20261212design62">
+  <link rel="stylesheet" href="styles.css?v=20261212team65">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=20261212sync64" defer></script>
-<script src="app.js?v=20261212sync64" defer></script>
+<script src="app.js?v=20261212team65" defer></script>
 
 <script>
 (function () {
@@ -744,6 +744,14 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <section class="settings-panel" data-settings-content="team" hidden>
               <h2>Équipe et accès</h2>
               <p class="muted">Créez les profils, modifiez les informations, les rôles et les autorisations de vos collaborateurs.</p>
+              <section id="businessTeamActivity" class="team-activity-panel" hidden>
+                <div class="team-activity-heading"><div><span class="team-activity-kicker">BUSINESS / PREMIUM</span><h3>Activité de l’équipe</h3><p class="muted">Suivi des opérations confirmées par le serveur.</p></div></div>
+                <div class="team-activity-controls"><label for="teamActivityPeriod">Période</label><select id="teamActivityPeriod"><option value="1">Aujourd’hui</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option></select><button type="button" class="secondary-button" id="teamActivityRefresh">Actualiser</button></div>
+                <p id="teamActivityStatus" class="muted" aria-live="polite"></p>
+                <div id="teamActivitySummary" class="team-activity-summary"></div>
+                <div id="teamActivityList" class="team-activity-list"></div>
+                <p class="muted team-activity-note">Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.</p>
+              </section>
               <form id="staffCreateForm" class="staff-create-form">
                 <label for="staffFullName">Nom complet</label>
                 <input id="staffFullName" type="text" maxlength="100" required placeholder="Nom du collaborateur">
