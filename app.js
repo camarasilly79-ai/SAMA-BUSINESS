@@ -1183,10 +1183,52 @@ async function loadSubscription() {
   currentSubscription = data;
 }
 
+/* Free trial reminders: informational only, never start a payment. */
+function trialCountdownState(subscription, now = Date.now()) {
+  if (subscription?.status !== "trial") return null;
+  const end = Date.parse(subscription.trial_ends_at);
+  if (!Number.isFinite(end)) return null;
+  const remaining = Math.max(0, end - now);
+  const day = 86400000;
+  return { end, remaining, days: Math.ceil(remaining/day),
+    hours: Math.ceil(remaining/3600000),
+    percent: Math.min(100, Math.max(0, (1-remaining/(7*day))*100)),
+    state: remaining===0?"expired":remaining<=day?"urgent":remaining<=3*day?"warning":"active" };
+}
+
+function renderTrialReminder() {
+  const panel = $("trialReminder");
+  if (!panel) return;
+  const profile = window.SamaStaffSession?.getActiveProfile?.();
+  const trial = trialCountdownState(currentSubscription);
+  if (!profile || !currentBusinessId) {
+    panel.hidden=true; return;
+  }
+  // Once the server marks an expired trial past_due, don't confuse a paid subscription
+  // with a trial: retain the reminder only if there has never been a paid period.
+  const expiredTrial = !trial && currentSubscription?.status==="past_due" &&
+    !currentSubscription.plan_started_at && !currentSubscription.current_period_end &&
+    Date.parse(currentSubscription.trial_ends_at)<=Date.now();
+  const state=trial || (expiredTrial?{state:"expired",end:Date.parse(currentSubscription.trial_ends_at),remaining:0,days:0,hours:0,percent:100}:null);
+  if (!state) { panel.hidden=true; return; }
+  panel.dataset.trialBusiness=currentBusinessId;
+  panel.hidden=false; panel.dataset.state=state.state;
+  const count=$("trialRemaining"), detail=$("trialReminderText"), date=$("trialEndsAt"), progress=$("trialProgress"), fill=$("trialProgressFill"), button=$("trialChoosePlan");
+  const nextCount=state.state==="expired"?"Essai terminé":state.remaining<=86400000?String(state.hours)+" h":String(state.days)+" / 7";
+  const nextDetail=state.state==="expired"?"Choisissez un abonnement pour reprendre les nouvelles opérations.":state.state==="urgent"?"Dernier rappel : votre essai se termine dans moins de 24 heures.":state.state==="warning"?"Votre essai se termine dans les 3 prochains jours.":"Profitez de votre essai gratuit Starter.";
+  if(count && count.dataset.last!==nextCount){count.dataset.last=nextCount;count.textContent=nextCount;}
+  if(detail && detail.dataset.last!==nextDetail){detail.dataset.last=nextDetail;detail.textContent=nextDetail;}
+  if(date){const value=new Intl.DateTimeFormat("fr-FR",{timeZone:"Africa/Dakar",dateStyle:"medium",timeStyle:"short"}).format(new Date(state.end));if(date.textContent!==value)date.textContent=value;}
+  if(progress)progress.setAttribute("aria-valuenow",String(Math.round(state.percent)));
+  if(fill)fill.style.width=state.percent+"%";
+  if(button){button.hidden=profile.role!=="owner";button.onclick=()=>{if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="owner")return;$("subscriptionTab")?.click();};}
+}
+
 function renderSubscription() {
   const target = $("subscriptionInfo");
   const banner = $("subscriptionBanner");
   const statusCard = $("subscriptionStatusCard");
+  renderTrialReminder();
   if (!target || !banner) return;
 
   banner.classList.remove("hidden");
@@ -3898,6 +3940,8 @@ function updateReportsNavigation() {
    ============================================================ */
 
 function setupNavigation() {
+  setInterval(renderTrialReminder, 60000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)renderTrialReminder();});
   const initial =
     document.querySelector("[data-view].active")?.dataset.view ||
     "dashboard";
@@ -4958,6 +5002,8 @@ function translateSubscriptionStatus(source, code) {
 
 Object.assign(translations.en, {"Tarifs et économies":"Prices and savings","1 mois":"1 month","3 mois":"3 months","12 mois":"12 months","Sans remise":"No discount","économisés":"saved","Grille tarifaire":"Pricing table","Les tarifs ci-dessous sont consultables même lorsque le changement de durée est temporairement indisponible.":"Prices below remain visible even when changing the billing period is temporarily unavailable."});
 Object.assign(translations.wo, {"Tarifs et économies":"Njëg yi ak wàññi yi","1 mois":"1 weer","3 mois":"3 weer","12 mois":"12 weer","Sans remise":"Amul wàññi","économisés":"ñu wàññi","Grille tarifaire":"Limug njëg yi","Les tarifs ci-dessous sont consultables même lorsque le changement de durée est temporairement indisponible.":"Mën nga xool njëg yii doonte mënuloo soppi diiru abonmaa bi léegi."});
+Object.assign(translations.en, {"ESSAI GRATUIT STARTER":"STARTER FREE TRIAL","Temps restant":"Time remaining","Fin de l’essai (heure de Dakar)":"Trial ends (Dakar time)","Choisir mon abonnement":"Choose my subscription","Essai terminé":"Trial ended","Choisissez un abonnement pour reprendre les nouvelles opérations.":"Choose a subscription to resume new transactions.","Dernier rappel : votre essai se termine dans moins de 24 heures.":"Final reminder: your trial ends in less than 24 hours.","Votre essai se termine dans les 3 prochains jours.":"Your trial ends within the next 3 days.","Profitez de votre essai gratuit Starter.":"Enjoy your free Starter trial.","Progression de l’essai":"Trial progress"});
+Object.assign(translations.wo, {"ESSAI GRATUIT STARTER":"STARTER LU AMUL FAY","Temps restant":"Diir bi des","Fin de l’essai (heure de Dakar)":"Jeexitalu nattu bi (waxtu Ndakaaru)","Choisir mon abonnement":"Tànnal sama abonmaa","Essai terminé":"Nattu bi jeex na","Choisissez un abonnement pour reprendre les nouvelles opérations.":"Tànnal abonmaa ngir tambaliwaat say liggéey.","Dernier rappel : votre essai se termine dans moins de 24 heures.":"Fàttaliku bu mujj : nattu bi dina jeex ci lu matul 24 waxtu.","Votre essai se termine dans les 3 prochains jours.":"Sa nattu bi dina jeex ci 3 fan yii di ñëw.","Profitez de votre essai gratuit Starter.":"Jëfandikool Starter bi amul fay.","Progression de l’essai":"Doxalinu nattu bi"});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
