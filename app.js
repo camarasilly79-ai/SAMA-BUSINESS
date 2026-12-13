@@ -545,15 +545,19 @@ async function postponeReport(operation,error) {
 }
 async function refreshConnectionStatus() {
   const el=$("samaConnectionStatus"); if(!el) return;
-  let pending=0, blocked=0, needsManager=false;
+  let pending=0, blocked=0, needsManager=false, sellerNeeded="";
   if(db && currentBusinessId) {
     try { const queue=(await all("sync_queue")).filter(o=>o.business_id===currentBusinessId);
       const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
+      const activeId=window.SamaStaffSession?.getActiveProfile?.()?.id;
+      const firstSale=queue.filter(o=>o.entity==="sale" && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
+      if(activeId && firstSale?.operator_id && firstSale.operator_id!==activeId)
+        sellerNeeded="Reprendre avec le profil "+(firstSale.operator_name||"ayant enregistré la vente");
       needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
       pending=queue.filter(o=>o.status!=="blocked").length;blocked=queue.length-pending; } catch(_){}
   }
   el.dataset.state=!navigator.onLine?"offline":blocked?"error":window.__samaSyncRunning?"syncing":pending?"pending":"online";
-  el.textContent=(!navigator.onLine?"Hors connexion — travail local":blocked?"Erreur de synchronisation":window.__samaSyncRunning?"Synchronisation en cours":needsManager?"Synchronisation en attente du gestionnaire":pending?"En ligne — synchronisation en attente":"En ligne")+(pending?" · "+pending:"")+(blocked?" · "+blocked+" bloquée(s)":"");
+  el.textContent=(!navigator.onLine?"Hors connexion — travail local":blocked?"Erreur de synchronisation":window.__samaSyncRunning?"Synchronisation en cours":sellerNeeded?sellerNeeded:needsManager?"Synchronisation en attente du gestionnaire":pending?"En ligne — synchronisation en attente":"En ligne")+(pending?" · "+pending:"")+(blocked?" · "+blocked+" bloquée(s)":"");
 }
 window.addEventListener("offline",()=>refreshConnectionStatus());
 window.addEventListener("online",()=>refreshConnectionStatus());
@@ -675,6 +679,8 @@ async function syncPendingOperations() {
         }
         continue;
       }
+      // Preserve stock and cash ordering until the original seller reconnects.
+      if (operation.entity==="sale" && operation.operator_id && operation.operator_id!==syncProfile.id) break;
       if (syncProfile.role==="cashier" && operation.entity!=="sale" &&
           !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
       if (Date.parse(operation.nextAttemptAt)>Date.now()) break;
@@ -3121,7 +3127,7 @@ function printPosTicket(sale){if(!sale||sale.business_id!==currentBusinessId||!p
 async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCart.size||!requireCurrentSubscriptionWrite("posStatus"))return;const total=posTotal(),payment=$("posPayment").value,received=$("posReceived").value;const tender=posPaymentState(total,payment,received);if(!tender.valid){setMessage("posStatus","Montant ou paiement invalide.",true);return;}
 const profile=window.SamaStaffSession.getActiveProfile();
 const sameSession=()=>currentBusinessId===business&&profile===window.SamaStaffSession.getActiveProfile();
-posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,received:tender.received,change:tender.change,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
+posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,received:tender.received,change:tender.change,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,operator_id:profile.id,operator_role:profile.role,operator_name:profile.full_name,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
 let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);tx.objectStore("sync_queue").put(operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});
   saved=true;
   if(!sameSession())return;
@@ -4527,6 +4533,7 @@ async function addSale(event) {
     setMessage("saleMessage", "Le service sécurisé n'est pas disponible.", true);
     return;
   }
+  const saleBusiness=currentBusinessId;
   const saleProfile = window.SamaStaffSession.getActiveProfile?.();
   if (!["owner", "manager", "cashier"].includes(saleProfile?.role)) {
     setMessage("saleMessage", "Ce profil n'est pas autorisé à enregistrer une vente.", true);
@@ -4548,6 +4555,7 @@ async function addSale(event) {
     return;
   }
 
+  if (currentBusinessId!==saleBusiness || saleProfile!==window.SamaStaffSession.getActiveProfile()) return;
   const saleId = uuid();
   const occurredAt = new Date().toISOString();
   const sale = {
@@ -4574,6 +4582,9 @@ async function addSale(event) {
   const operation = {
     id: uuid(),
     business_id: currentBusinessId,
+    operator_id: saleProfile.id,
+    operator_role: saleProfile.role,
+    operator_name: saleProfile.full_name,
     entity: "sale",
     action: "create_sale_idempotent",
     payload,
@@ -6649,6 +6660,19 @@ async function saveNewPassword(event) {
 
 async function showProfileSelection() {
   drawOutletPicker();
+  const hint=$("pendingSellerHint");
+  if(hint){
+    hint.hidden=true;
+    const shop=currentBusinessId;
+    all("sync_queue").then(rows=>{
+      if(!shop||shop!==currentBusinessId)return;
+      const next=rows.filter(o=>o.business_id===shop && o.entity==="sale" && o.status!=="blocked")
+        .sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
+      if(!next?.operator_id)return;
+      hint.textContent="Ventes en attente · Pour synchroniser, reconnectez "+(next.operator_name||"le profil ayant enregistré la vente")+".";
+      hint.hidden=false;
+    }).catch(()=>{});
+  }
   const sections = [
     "loginSection",
     "signupSection",
@@ -7361,7 +7385,13 @@ window.SamaStaff = (() => {
 
   return {
 
-    removeMember(staff_id,current_pin) {
+    async removeMember(staff_id,current_pin) {
+      const business=currentBusinessId, owner=window.SamaStaffSession.getActiveProfile();
+      const pending=await all("sync_queue");
+      if(currentBusinessId!==business || owner!==window.SamaStaffSession.getActiveProfile() || owner?.role!=="owner")
+        throw Error("Profil propriétaire requis.");
+      if(pending.some(op=>op.business_id===business && op.entity==="sale" && op.operator_id===staff_id && op.status!=="blocked"))
+        throw Error("Synchronisez les ventes en attente avec ce profil avant de le supprimer.");
       return call("remove_staff",{staff_id,current_pin});
     },
     // Enregistrer le PIN du propriétaire
