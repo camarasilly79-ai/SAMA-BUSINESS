@@ -14,7 +14,9 @@ Deno.serve(async req=>{
   if(authError||authorized!==true)return reply({error:"forbidden"},403);
   const resend=Deno.env.get("RESEND_API_KEY");
   if(!resend)return reply({error:"configuration"},503);
-  if(Deno.env.get("SAMA_COMMERCIAL_EMAIL_ENABLED")!=="true")return reply({enabled:false});
+  const {data:config,error:configError}=await db.from("sama_email_dispatch_config").select("enabled").eq("singleton",true).single();
+  if(configError)return reply({error:"dispatch_config"},503);
+  if(config?.enabled!==true || Deno.env.get("SAMA_COMMERCIAL_EMAIL_ENABLED")==="false")return reply({enabled:false});
   const {data:jobs,error}=await db.from("sama_email_outbox").select("id,payment_id,attempts,kind").eq("status","pending").eq("kind","payment_receipt").lte("next_attempt_at",new Date().toISOString()).order("created_at").limit(10);
   if(error)return reply({error:"queue_read"},500);
   let sent=0,review=0;
