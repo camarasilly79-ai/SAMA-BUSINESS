@@ -1860,15 +1860,13 @@ async function saveSecurityPassword(event) {
   const button = $("securityPasswordButton");
   if (button) button.disabled = true;
   try {
-    let email = currentUser?.email || "";
-    if (!email) {
-      const { data, error } = await supabaseClient.auth.getUser();
-      if (error) throw error;
-      email = data?.user?.email || "";
-    }
-    if (!email) throw new Error("Adresse e-mail du compte introuvable.");
+    const {data: account, error: accountError} = await supabaseClient.auth.getUser();
+    if (accountError || !account.user || account.user.id !== currentUser?.id)
+      throw new Error("Session expirée.");
+    const {email, phone} = account.user;
+    if (!email && !phone) throw new Error("Identifiant du compte introuvable.");
     const { error: loginError } = await supabaseClient.auth.signInWithPassword({
-      email, password: currentPassword
+      ...(email ? {email} : {phone}), password: currentPassword
     });
     if (loginError) throw new Error("Le mot de passe actuel est incorrect.");
     const { error: updateError } = await supabaseClient.auth.updateUser({ password: newPassword });
@@ -6735,6 +6733,7 @@ async function init() {
     setupSettingsNavigation();
     setupTeamSettings();
     setupSecuritySettings();
+    setupAccountPhone();
     $("businessSettingsForm")?.addEventListener("submit", saveBusinessSettings);
 
     $("activeProfileButton")?.addEventListener("click", toggleActiveProfilePanel);
@@ -7787,3 +7786,220 @@ if (document.readyState === "loading") {
 
 
 
+
+// V90 — phone authentication. Keep recovery sessions out of the shared device session.
+function accountPhone(raw) {
+  let n = raw.trim().replace(/[ ().-]/g, "").replace(/^00/, "+");
+  if (/^\d{9}$/.test(n)) n = "+221" + n;
+  if (/^221\d{9}$/.test(n)) n = "+" + n;
+  if (!/^\+[1-9]\d{7,14}$/.test(n) || (n.startsWith("+221") && n.length !== 13))
+    throw new Error("Saisis 9 chiffres au Sénégal ou le numéro complet avec son indicatif international.");
+  return n;
+}
+
+function setupAccountPhone() {
+  const auth = supabaseClient.auth;
+  const dialog = document.createElement("dialog");
+  dialog.id = "accountSms";
+  dialog.setAttribute("aria-labelledby","smsTitle");
+  dialog.innerHTML = `<form><h2 id="smsTitle">Vérification par SMS</h2>
+    <p id="smsInfo"></p>
+    <label>Code reçu<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required></label>
+    <label hidden>Nouveau mot de passe<input name="newPass" type="password" minlength="8" autocomplete="new-password" disabled required></label>
+    <p role="status" id="smsStatus"></p>
+    <button type="submit">Valider</button>
+    <button type="button" id="smsAgain">Renvoyer le code</button>
+    <button type="button" id="smsCancel">Annuler</button></form>`;
+  document.body.append(dialog);
+  const style = document.createElement("style");
+  style.textContent = `
+    .sb-method {display:flex;gap:4px;padding:4px;background:#eef4f0;border-radius:15px;margin:12px 0}
+    .sb-method button[type=button],#accountSms button[type=button]{background:transparent;color:#164738;flex:1;border:0;min-height:44px;border-radius:11px;padding:8px;font-weight:650}
+    .sb-method button[aria-pressed=true]{background:#123c32;color:white;box-shadow:inset 0 -3px #d5ae54}
+    #accountSms{width:min(92vw,390px);padding:22px;border:0;border-radius:18px;color:#123c32}
+    #accountSms::backdrop{background:#081f19aa}
+    #accountSms form,#accountSms label:not([hidden]){display:grid;gap:10px}
+    #accountSms input,#accountSms button,.sb-phone input{min-height:46px;font-size:16px;width:100%;min-width:0}
+    #accountSms input{border:1px solid #91afa3;border-radius:10px;padding:10px}
+    #accountSms button[type=submit]{background:#123c32;color:white;border-radius:10px}
+    #smsStatus{color:#963622}
+    .sb-phone small{display:block;margin:5px 0 10px;color:#496158}
+  `;
+  document.head.append(style);
+  const form = dialog.querySelector("form");
+  const {otp,newPass} = form.elements;
+  let pending, timer;
+  const owner = () => window.SamaStaffSession?.getActiveProfile?.()?.role === "owner";
+  function check(result) {
+    if (result.error) throw result.error;
+    return result.data;
+  }
+  function message(e) {
+    if (e.status === 429) return "Trop de tentatives. Patiente avant de réessayer.";
+    if (e.code === "otp_expired") return "Code incorrect ou expiré. Demande un nouveau code.";
+    if (e.code === "invalid_credentials") return "Numéro ou mot de passe incorrect.";
+    if (e.code === "phone_not_confirmed") return "Numéro non confirmé. Utilise Mot de passe oublié pour recevoir un code.";
+    if (e.code === "weak_password") return "Choisis un mot de passe plus robuste.";
+    if (e.code === "phone_exists" || e.code === "user_already_exists") return "Numéro indisponible. Essaie de te connecter.";
+    return "Opération indisponible. Vérifie ta connexion ou utilise ton adresse e-mail.";
+  }
+  async function available() {
+    const r = await fetch(SUPABASE_URL+"/auth/v1/settings",{headers:{apikey:SUPABASE_KEY},cache:"no-store"});
+    if (!r.ok) throw new Error();
+    const cfg = await r.json();
+    return cfg.external?.phone === true && cfg.sms_autoconfirm === false;
+  }
+  function cooldown() {
+    clearInterval(timer);
+    const until = Date.now()+60000;
+    const tick = () => {
+      const left = Math.ceil((until-Date.now())/1000);
+      $("smsAgain").disabled = left>0;
+      $("smsAgain").textContent = left>0 ? "Renvoyer dans "+left+" s" : "Renvoyer le code";
+      if (left<=0) clearInterval(timer);
+    };
+    timer=setInterval(tick,1000);
+    tick();
+  }
+  function challenge(mode,phone,client=auth) {
+    pending={mode,phone,client,userId:currentUser?.id};
+    form.reset();
+    newPass.disabled = newPass.parentElement.hidden = mode!=="reset";
+    $("smsInfo").textContent="Saisis le code envoyé au "+phone+".";
+    $("smsStatus").textContent="";
+    dialog.showModal();
+    cooldown();
+    otp.focus();
+  }
+  let checking=false;
+  dialog.oncancel=e=>{if(checking)e.preventDefault()};
+  $("smsCancel").onclick=()=>dialog.close();
+  dialog.onclose=()=>{clearInterval(timer);pending=null;form.reset()};
+  async function verify(resend) {
+    if (!pending || checking || (resend && pending.verified)) return;
+    checking=true;
+    const {mode,phone,client,userId}=pending;
+    const link=mode==="link";
+    const type=link?"phone_change":"sms";
+    for(const b of form.querySelectorAll("button")) b.disabled=true;
+    $("smsStatus").textContent="Vérification…";
+    try {
+      if(link && (!owner() || currentUser?.id!==userId)) throw new Error();
+      if(resend) {
+        check(mode==="reset" ? await client.signInWithOtp({phone,options:{shouldCreateUser:false}}) :
+          await client.resend({phone,type}));
+        cooldown();
+        $("smsStatus").textContent="Nouveau code demandé.";
+        return;
+      }
+      if(!pending.verified) {
+        const data=check(await client.verifyOtp({phone,token:otp.value.trim(),type}));
+        if(link && data.user?.id!==userId) throw new Error();
+        if(!link && !data.session) throw new Error();
+        pending.verified=true;
+      }
+      if(mode==="reset") {
+        check(await client.updateUser({password:newPass.value}));
+        await client.signOut({scope:"local"});
+        $("loginPassword").value="";
+        setMessage("loginMessage","Mot de passe modifié. Connecte-toi avec ton numéro.");
+      } else if(link) {
+        currentUser=check(await auth.getUser()).user;
+        setMessage("securityPasswordMessage","Numéro associé au compte.");
+      } else {
+        currentUser=check(await auth.getUser()).user;
+        await loadUserBusiness();
+      }
+      dialog.close();
+    } catch(e) {
+      $("smsStatus").textContent=message(e);
+    } finally {
+      checking=false;
+      $("smsCancel").disabled=form.querySelector("[type=submit]").disabled=false;
+      $("smsAgain").disabled=!!pending?.verified || $("smsAgain").textContent!=="Renvoyer le code";
+    }
+  }
+  form.onsubmit=e=>{e.preventDefault();verify(false)};
+  $("smsAgain").onclick=()=>verify(true);
+  const phoneMarkup=id=>`<div class="sb-phone"><label for="${id}">Numéro de téléphone</label>
+    <input id="${id}" type="tel" autocomplete="tel" placeholder="+221 77 000 00 00" required>
+    <small>Sénégal (+221) par défaut. Autre pays, indique le préfixe international.</small></div>`;
+  let busy=false;
+  async function run(mode,field,password,button,target) {
+    if(busy)return;
+    let phone;
+    try {phone=accountPhone(field.value)} catch(e){setMessage(target,e.message,true);field.focus();return}
+    const secret=password.value;
+    if(mode==="reset") password.value="";
+    busy=button.disabled=true;
+    setMessage(target,"Connexion au service…");
+    try {
+      if(mode==="login") {
+        const data=check(await auth.signInWithPassword({phone,password:secret}));
+        currentUser=data.user;
+        password.value="";
+        await loadUserBusiness();
+        return;
+      }
+      if(!await available()) {
+        setMessage(target,"La vérification SMS n’est pas activée. Utilise l’adresse e-mail.",true);
+        return;
+      }
+      if(mode==="signup") {
+        const full_name=$("fullName").value.trim(),business_name=$("businessName").value.trim();
+        if(!full_name || !business_name) return setMessage(target,"Indique ton nom et celui du commerce.",true);
+        const data=check(await auth.signUp({phone,password:secret,options:{channel:"sms",data:{full_name,business_name}}}));
+        password.value="";
+        if(data.session){await auth.signOut({scope:"local"});throw new Error()}
+        challenge(mode,phone);
+      } else if(mode==="reset") {
+        const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{
+          persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"sama-sms-recovery"
+        }}).auth;
+        check(await client.signInWithOtp({phone,options:{shouldCreateUser:false}}));
+        challenge(mode,phone,client);
+      } else {
+        if(!owner() || !currentUser?.email || currentUser.phone || !secret)
+          return setMessage(target,"Compte e-mail sans numéro et mot de passe actuel requis.",true);
+        const data=check(await auth.signInWithPassword({email:currentUser.email,password:secret}));
+        password.value="";
+        if(data.user.id!==currentUser.id || data.user.phone || !owner()) throw new Error();
+        check(await auth.updateUser({phone}));
+        challenge(mode,phone);
+      }
+      setMessage(target,"");
+    } catch(e){setMessage(target,message(e),true)}
+    finally {busy=button.disabled=false}
+  }
+  for(const mode of ["login","signup"]) {
+    const f=$(mode+"Form"), mail=$(mode==="login"?"loginEmail":"authEmail");
+    const password=$(mode==="login"?"loginPassword":"authPassword");
+    const label=f.querySelector('label[for="'+mail.id+'"]');
+    f.insertAdjacentHTML("beforebegin",`<div class="sb-method" role="group" aria-label="Identifiant">
+      <button type="button" aria-pressed="true">E-mail</button>
+      <button type="button" aria-pressed="false">Téléphone</button></div>`);
+    mail.insertAdjacentHTML("afterend",phoneMarkup(mode+"Phone"));
+    const field=$(mode+"Phone"), buttons=f.previousElementSibling.querySelectorAll("button");
+    function select(phone) {
+      if(busy)return;
+      mail.hidden=mail.disabled=label.hidden=phone;
+      field.disabled=field.parentElement.hidden=!phone;
+      buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(Boolean(i)===phone)));
+      setMessage(mode+"Message","");
+    }
+    select(false);
+    buttons.forEach((b,i)=>b.onclick=()=>{select(Boolean(i));(i?field:mail).focus()});
+    function intercept(e,action,button) {
+      if(field.disabled)return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      run(action,field,password,button,mode+"Message");
+    }
+    f.addEventListener("submit",e=>intercept(e,mode,$(mode+"Button")),true);
+    if(mode==="login") $("forgotPasswordButton").addEventListener("click",e=>intercept(e,"reset",e.currentTarget),true);
+  }
+  $("securityPasswordForm").insertAdjacentHTML("beforeend",phoneMarkup("accountLinkPhone")+
+    '<button type="button" id="linkPhone">Associer ce numéro avec mon mot de passe actuel</button>');
+  $("accountLinkPhone").required=false;
+  $("linkPhone").onclick=e=>run("link",$("accountLinkPhone"),$("securityCurrentPassword"),e.currentTarget,"securityPasswordMessage");
+}
