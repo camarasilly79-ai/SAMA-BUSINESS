@@ -12,7 +12,7 @@ const icon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="
 function mount({founder,send,identity}){
   const host=document.createElement('div');
   document.body.append(host);
-  const root=host.attachShadow({mode:'closed'});
+  const root=host.attachShadow({mode:'open'});
   root.innerHTML=`<style>
   *{box-sizing:border-box}dialog{width:min(94vw,620px);max-height:90vh;max-height:90dvh;padding:0;border:none;border-radius:20px;background:#f5f8f7;color:#133e34;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden;box-shadow:0 20px 80px #041f2940}
   dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#03271f99}
