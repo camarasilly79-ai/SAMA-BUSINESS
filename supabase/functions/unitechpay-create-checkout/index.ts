@@ -199,7 +199,7 @@ Deno.serve(async (req: Request) => {
     }
     if (insertError) throw insertError;
 
-    const appUrl = "https://camarasilly79-ai.github.io/SAMA-BUSINESS/";
+    const appUrl = "https://sama.elcamorgroup.com/";
     const checkoutResponse = await fetch("https://api.unitech.sn/api?action=create_checkout", {
       method: "POST",
       headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
