@@ -7802,7 +7802,7 @@ function setupAccountPhone() {
   const dialog = document.createElement("dialog");
   dialog.id = "accountSms";
   dialog.setAttribute("aria-labelledby","smsTitle");
-  dialog.innerHTML = `<form><h2 id="smsTitle">Vérification par SMS</h2>
+  dialog.innerHTML = `<form><h2 id="smsTitle">Vérification par WhatsApp</h2>
     <p id="smsInfo"></p>
     <label>Code reçu<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required></label>
     <label hidden>Nouveau mot de passe<input name="newPass" type="password" minlength="8" autocomplete="new-password" disabled required></label>
@@ -7844,6 +7844,8 @@ function setupAccountPhone() {
     return "Opération indisponible. Vérifie ta connexion ou utilise ton adresse e-mail.";
   }
   async function available() {
+    const status = await fetch(SUPABASE_URL+"/functions/v1/sama-whatsapp-otp",{cache:"no-store",signal:AbortSignal.timeout(6000)});
+    if (!status.ok || (await status.json()).enabled !== true) return false;
     const r = await fetch(SUPABASE_URL+"/auth/v1/settings",{headers:{apikey:SUPABASE_KEY},cache:"no-store"});
     if (!r.ok) throw new Error();
     const cfg = await r.json();
@@ -7865,7 +7867,7 @@ function setupAccountPhone() {
     pending={mode,phone,client,userId:currentUser?.id};
     form.reset();
     newPass.disabled = newPass.parentElement.hidden = mode!=="reset";
-    $("smsInfo").textContent="Saisis le code envoyé au "+phone+".";
+    $("smsInfo").textContent="Saisis le code envoyé par WhatsApp au "+phone+".";
     $("smsStatus").textContent="";
     dialog.showModal();
     cooldown();
@@ -7880,12 +7882,14 @@ function setupAccountPhone() {
     checking=true;
     const {mode,phone,client,userId}=pending;
     const link=mode==="link";
+    // Supabase uses the "sms" OTP type for phone tokens even with a custom delivery hook.
     const type=link?"phone_change":"sms";
     for(const b of form.querySelectorAll("button")) b.disabled=true;
     $("smsStatus").textContent="Vérification…";
     try {
       if(link && (!owner() || currentUser?.id!==userId)) throw new Error();
       if(resend) {
+        if(!await available()) throw new Error();
         check(mode==="reset" ? await client.signInWithOtp({phone,options:{shouldCreateUser:false}}) :
           await client.resend({phone,type}));
         cooldown();
@@ -7921,9 +7925,9 @@ function setupAccountPhone() {
   }
   form.onsubmit=e=>{e.preventDefault();verify(false)};
   $("smsAgain").onclick=()=>verify(true);
-  const phoneMarkup=id=>`<div class="sb-phone"><label for="${id}">Numéro de téléphone</label>
+  const phoneMarkup=id=>`<div class="sb-phone"><label for="${id}">Numéro WhatsApp</label>
     <input id="${id}" type="tel" autocomplete="tel" placeholder="+221 77 000 00 00" required>
-    <small>Sénégal (+221) par défaut. Autre pays, indique le préfixe international.</small></div>`;
+    <small>Sénégal (+221) par défaut. Les codes de vérification arrivent sur WhatsApp. Connexion avec ton mot de passe.</small></div>`;
   let busy=false;
   async function run(mode,field,password,button,target) {
     if(busy)return;
@@ -7942,19 +7946,19 @@ function setupAccountPhone() {
         return;
       }
       if(!await available()) {
-        setMessage(target,"La vérification SMS n’est pas activée. Utilise l’adresse e-mail.",true);
+        setMessage(target,"La vérification WhatsApp n’est pas activée. Utilise ton adresse e-mail ou réessaie plus tard.",true);
         return;
       }
       if(mode==="signup") {
         const full_name=$("fullName").value.trim(),business_name=$("businessName").value.trim();
         if(!full_name || !business_name) return setMessage(target,"Indique ton nom et celui du commerce.",true);
-        const data=check(await auth.signUp({phone,password:secret,options:{channel:"sms",data:{full_name,business_name}}}));
+        const data=check(await auth.signUp({phone,password:secret,options:{data:{full_name,business_name}}}));
         password.value="";
         if(data.session){await auth.signOut({scope:"local"});throw new Error()}
         challenge(mode,phone);
       } else if(mode==="reset") {
         const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{
-          persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"sama-sms-recovery"
+          persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"sama-wa-recovery"
         }}).auth;
         check(await client.signInWithOtp({phone,options:{shouldCreateUser:false}}));
         challenge(mode,phone,client);
@@ -7977,7 +7981,7 @@ function setupAccountPhone() {
     const label=f.querySelector('label[for="'+mail.id+'"]');
     f.insertAdjacentHTML("beforebegin",`<div class="sb-method" role="group" aria-label="Identifiant">
       <button type="button" aria-pressed="true">E-mail</button>
-      <button type="button" aria-pressed="false">Téléphone</button></div>`);
+      <button type="button" aria-pressed="false">WhatsApp</button></div>`);
     mail.insertAdjacentHTML("afterend",phoneMarkup(mode+"Phone"));
     const field=$(mode+"Phone"), buttons=f.previousElementSibling.querySelectorAll("button");
     function select(phone) {
