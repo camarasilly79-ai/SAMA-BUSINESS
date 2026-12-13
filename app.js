@@ -1182,6 +1182,7 @@ async function drawOutlets(action="list",name=null,shop=null){
       if(revision!==outletRevision)return;
       if(result.error)throw Error("Enregistré. Rechargez pour actualiser la liste.");
       outletDirectory=result.data;
+      void loadGroup(true);
     }
     msg.textContent=(data.changed?"Boutique enregistrée. ":"")+"Pour changer de boutique, revenez à la sélection du profil.";
     for(const row of data.shops){
@@ -3266,7 +3267,78 @@ async function loadBusinessAnalytics(force=false){
     status.textContent="";body.hidden=false;
   }catch(error){if(request===businessAnalyticsRequest){businessAnalyticsLastKey="";status.textContent=error.message||"Analyses indisponibles.";}}
 }
+
+let groupRequest=0, groupStamp=0;
+function clearGroup(){
+  groupRequest++;groupStamp=0;
+  $("groupReport").hidden=true;
+  $("groupResults").replaceChildren();
+  $("groupNotice").textContent="";
+}
+function groupAllowed(){
+  return outletDirectory.length>1 && currentBusinessId && canViewBusinessAnalytics()
+    && getEffectiveSubscriptionPlan()==="premium" && window.SamaStaffSession.getActiveProfile()?.role==="owner"
+    && !outletDirectory.some(r=>r.business_id===currentBusinessId && r.managed);
+}
+function showGroupReport(report){
+  const area=$("groupResults"),totals=report.totals;
+  const add=(parent,tag,value,cls="")=>{
+    const el=document.createElement(tag);el.textContent=value;el.className=cls;parent.append(el);return el;
+  };
+  const money=n=>Number(n).toLocaleString("fr-FR")+" "+(report.currency==="XOF"?"FCFA":report.currency||"");
+  const change=(a,b)=>b>0?((a-b)>0?"+":"")+((a-b)*100/b).toFixed(1).replace(".",",")+" %":"Sans base de comparaison";
+  const day=v=>v.split("-").reverse().join("/");
+  const included=report.shops.filter(s=>!s.excluded);
+  const missing=report.shops.length-included.length;
+  $("groupNotice").textContent=(missing?"Total partiel · ":"")+included.length+" / "+report.shops.length+" boutiques · "+day(report.start)+" au "+day(report.end)+" · Données synchronisées";
+  const grid=add(area,"div","","groupGrid");
+  for(const [label,value] of [["CA net",money(totals.net)],["Bénéfice net",money(totals.profit)],["Dépenses",money(totals.expenses)],["Ventes",totals.sales],["Stocks faibles",totals.alerts],["Évolution du CA",change(totals.net,totals.previous)]]){
+    const card=add(grid,"div","");add(card,"small",label);add(card,"strong",value);
+  }
+  add(area,"p","Évolution par rapport à la période précédente de même durée. Les alertes reflètent le stock actuel.");
+  for(const shop of [...included.sort((a,b)=>b.current.net-a.current.net),...report.shops.filter(s=>s.excluded)]){
+    const box=add(area,"details","");
+    const heading=add(box,"summary",shop.name+(shop.main?" · Siège":""));
+    add(heading,"strong",shop.excluded?"Exclue · "+shop.excluded:money(shop.current.net));
+    if(shop.excluded){add(box,"p","Cette boutique ne figure pas dans les totaux.");continue}
+    const c=shop.current;
+    add(box,"p",c.sales_count+" ventes · CA net "+change(c.net,shop.previous.net)+" · Bénéfice "+money(c.profit));
+    add(box,"p","Dépenses "+money(c.expenses)+" · Coût des marchandises "+money(c.cost)+" · Retours "+money(c.refunds));
+    add(box,"b","Stock faible · "+shop.alerts+(shop.alerts>5?" (5 plus faibles affichés)":""));
+    for(const item of shop.items||[])add(box,"p",item.name+" · "+item.qty+" en stock");
+  }
+}
+async function loadGroup(force=false){
+  if(!groupAllowed()){clearGroup();return}
+  if(!force && Date.now()-groupStamp<60000)return;
+  clearGroup();
+  const request=groupRequest,root=currentBusinessId;
+  $("groupReport").hidden=false;
+  const note=$("groupNotice");
+  if(!navigator.onLine){note.textContent="Revenez en ligne pour consulter les totaux.";return}
+  groupStamp=Date.now();
+  note.textContent="Calcul des résultats…";
+  try{
+    const {data,error}=await supabaseClient.rpc("sama_group_report",{p_root:root,p_token:checkoutOwnerSession(),p_period:$("groupPeriod").value});
+    if(request!==groupRequest || root!==currentBusinessId || !groupAllowed())return;
+    if(data?.child){clearGroup();return}
+    if(error || !data?.shops?.length)throw Error();
+    showGroupReport(data);
+  }catch{
+    if(request!==groupRequest)return;
+    $("groupResults").replaceChildren();
+    note.textContent="Données indisponibles. Vérifiez votre connexion et votre accès Premium depuis la boutique principale.";
+  }
+}
+function setupGroup(){
+  $("groupPeriod").addEventListener("change",()=>loadGroup(true));
+  $("groupRefresh").addEventListener("click",()=>loadGroup(true));
+  window.addEventListener("sama:profile-changed",clearGroup);
+  for(const event of ["online","offline"])window.addEventListener(event,()=>loadGroup(true));
+}
+
 function setupBusinessAnalytics(){
+  setupGroup();
   $("businessAnalyticsPeriod")?.addEventListener("change",()=>loadBusinessAnalytics(true));
   $("businessAnalyticsRefresh")?.addEventListener("click",()=>loadBusinessAnalytics(true));
   window.addEventListener("sama:profile-changed",clearBusinessAnalytics);
@@ -3372,6 +3444,7 @@ async function render() {
 
   renderSamaDashboardVisuals(acceptedSales);
   void loadBusinessAnalytics();
+  void loadGroup();
   renderProducts(products);
   renderSales(acceptedSales);
   renderExpenses(acceptedExpenses);

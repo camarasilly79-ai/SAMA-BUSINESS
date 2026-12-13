@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=release85" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=release91" defer></script>
+<script src="app.js?v=release92" defer></script>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -93,6 +93,16 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 #outletBody form,#outletBody p{display:grid;gap:10px;border-top:1px solid #c4dfd5;padding:12px 0;grid-template-columns:minmax(0,1fr)}
 #shopPicker select,#outletBody input,#outletBody button{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:10px;border:1px solid #97bdb0;border-radius:10px;background:white;color:#133f35;font-size:16px;margin-top:6px}
 #outletBody button{background:#075343;color:white;font-weight:650}
+#groupReport[hidden]{display:none!important}
+#groupReport{border-top:4px solid #c79d48;overflow-wrap:anywhere}
+#groupReport p{font-size:14px;line-height:1.5;color:#415d54}
+.groupGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.groupGrid>div{background:#eaf6ef;color:#064e3b;padding:13px;border-radius:14px}
+.groupGrid>div:first-child{background:#084b39;color:white}
+.groupGrid strong,#groupReport summary strong{display:block;margin-top:5px;font-size:16px}
+#groupReport details{border-top:1px solid #c5ddd5;padding:14px 0;color:#124838}
+#groupReport summary{cursor:pointer;font-weight:600;min-height:44px}
+@media(max-width:620px){.groupGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.groupGrid>div{padding:10px}}
 </style></head>
 
 <body>
@@ -505,7 +515,12 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <div id="samaTrendChart" class="sama-trend-chart" aria-label="Évolution des ventes sur sept jours"></div>
           <p class="sama-trend-note muted">Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.</p>
         </article>
-        <section id="businessAnalytics" class="business-analytics" hidden>
+        <section id="groupReport" class="business-analytics" hidden>
+ <header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · PROPRIÉTAIRE</span><h2>Toutes mes boutiques</h2></div>
+ <div class="business-analytics-controls"><label for="groupPeriod">Période</label><select id="groupPeriod"><option value="today">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="month">Ce mois-ci</option></select><button type="button" id="groupRefresh">Actualiser</button></div></header>
+ <p id="groupNotice" role="status"></p><div id="groupResults"></div>
+</section>
+<section id="businessAnalytics" class="business-analytics" hidden>
           <header class="business-analytics-header"><div><span class="business-analytics-kicker">BUSINESS / PREMIUM</span><h2>Analyse des performances</h2><p>Indicateurs confirmés par le serveur</p></div><div class="business-analytics-controls"><label for="businessAnalyticsPeriod">Période</label><select id="businessAnalyticsPeriod"><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="month">Ce mois-ci</option></select><button type="button" id="businessAnalyticsRefresh">Actualiser</button></div></header>
           <p id="businessAnalyticsStatus" class="business-analytics-status" role="status"></p>
           <div id="businessAnalyticsBody" hidden>
