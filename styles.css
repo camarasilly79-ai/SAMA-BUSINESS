@@ -2214,3 +2214,9 @@ textarea:focus-visible {
 @media (max-width: 700px) and (max-height: 600px), (max-width: 374px) {
   #appShell .main-navigation {position:static}
 }
+/* Keep extra room for the longest destination without adding a row. */
+@media (min-width:375px) and (max-width:700px) {
+  #appShell .main-navigation button {flex-basis:calc(23% - 4px)}
+  #appShell .main-navigation #subscriptionTab {flex-basis:calc(28% - 4px)}
+  #appShell .main-navigation #reportSettingsTab {flex-basis:calc(26% - 4px)}
+}
