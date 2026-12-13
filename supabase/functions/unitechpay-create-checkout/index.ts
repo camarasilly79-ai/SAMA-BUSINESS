@@ -97,30 +97,33 @@ Deno.serve(async (req: Request) => {
       if (requestedRank > currentRank) {
         const upgradeDeadline = sub?.upgrade_window_ends_at ? new Date(sub.upgrade_window_ends_at).getTime() : 0;
         const start = sub?.plan_started_at ? new Date(sub.plan_started_at).getTime() : 0;
-        if (!upgradeDeadline || now >= upgradeDeadline || !start || periodEnd <= start) {
-          return json({ error: "Le délai de 72 heures pour passer à un forfait supérieur est terminé." }, 409);
-        }
-        const months = Number(sub.period_months || 1);
-        const oldPeriod = String(sub.billing_period || "monthly");
-        const oldDiscount = oldPeriod === "quarterly" ? 0.05 : oldPeriod === "yearly" ? 0.10 : 0;
-        const newTotal = periodPrice(plan, months, oldDiscount);
-        const oldTotal = periodPrice(currentPlan, months, oldDiscount);
-        const remainingRatio = Math.max(0, Math.min(1, (periodEnd - now) / (periodEnd - start)));
         isUpgrade = true;
         previousPlan = currentPlan;
-        if (billingPeriod === oldPeriod) {
-          creditAmount = Math.max(0, newTotal - oldTotal);
-          amount = Math.max(1, Math.ceil(creditAmount * remainingRatio));
-          appliedCredit = Math.max(0, newTotal - amount);
-          effectivePeriod = { months, discount: oldDiscount };
-          effectiveBillingPeriod = oldPeriod;
-        } else {
+        if (!upgradeDeadline || now >= upgradeDeadline || !start || periodEnd <= start) {
+          // Standard purchase: the new period starts on confirmed payment.
           upgradeRestartsPeriod = true;
-          const newPeriodTotal = periodPrice(plan, effectivePeriod.months, effectivePeriod.discount);
-          creditAmount = Math.floor(oldTotal * remainingRatio);
-          appliedCredit = creditAmount;
-          amount = newPeriodTotal - creditAmount;
-          if (amount < 1) return json({error:"Le crédit restant couvre cette durée. Choisissez une durée plus longue ou conservez votre période actuelle."}, 409);
+          amount = periodPrice(plan, effectivePeriod.months, effectivePeriod.discount);
+        } else {
+          const months = Number(sub.period_months || 1);
+          const oldPeriod = String(sub.billing_period || "monthly");
+          const oldDiscount = oldPeriod === "quarterly" ? 0.05 : oldPeriod === "yearly" ? 0.10 : 0;
+          const newTotal = periodPrice(plan, months, oldDiscount);
+          const oldTotal = periodPrice(currentPlan, months, oldDiscount);
+          const remainingRatio = Math.max(0, Math.min(1, (periodEnd - now) / (periodEnd - start)));
+          if (billingPeriod === oldPeriod) {
+            creditAmount = Math.max(0, newTotal - oldTotal);
+            amount = Math.max(1, Math.ceil(creditAmount * remainingRatio));
+            appliedCredit = Math.max(0, newTotal - amount);
+            effectivePeriod = { months, discount: oldDiscount };
+            effectiveBillingPeriod = oldPeriod;
+          } else {
+            upgradeRestartsPeriod = true;
+            const newPeriodTotal = periodPrice(plan, effectivePeriod.months, effectivePeriod.discount);
+            creditAmount = Math.floor(oldTotal * remainingRatio);
+            appliedCredit = creditAmount;
+            amount = newPeriodTotal - creditAmount;
+            if (amount < 1) return json({error:"Le crédit restant couvre cette durée. Choisissez une durée plus longue ou conservez votre période actuelle."}, 409);
+          }
         }
       } else if (requestedRank === currentRank) {
         if (periodEnd - now > 7 * 24 * 60 * 60 * 1000) {

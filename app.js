@@ -1409,7 +1409,8 @@ function renderSubscription() {
       target.textContent = "Abonnement " + (planNames[effectivePlan] || effectivePlan) +
         " actif jusqu'au " + new Date(sub.current_period_end).toLocaleDateString("fr-FR") + ".";
       if (sub.plan !== "premium" && sub.upgrade_window_ends_at && new Date(sub.upgrade_window_ends_at).getTime() > now) {
-        target.textContent += " Passage à un forfait supérieur possible jusqu’au " + new Date(sub.upgrade_window_ends_at).toLocaleString("fr-FR") + " avec calcul au prorata.";
+        const locale=$("language")?.value;
+        target.textContent += (locale==="en"?" Prorated pricing ends on ":locale==="wo"?" Xaymab diir bi des day jeex ci ":" Le tarif au prorata s’applique jusqu’au ") + new Date(sub.upgrade_window_ends_at).toLocaleString("fr-FR") + ".";
       }
       if (sub.promo_plan && sub.promo_started_at && new Date(sub.promo_started_at).getTime() > now) {
         target.textContent += " Ensuite : 7 jours gratuits " +
@@ -1443,15 +1444,24 @@ function renderSubscription() {
     const defaultLabels = { starter: "Choisir Starter →", business: "Choisir Business →", premium: "Choisir Premium →" };
     button.textContent = defaultLabels[button.dataset.unitechPlan] || "Choisir →";
     if (!active) { button.disabled = false; return; }
-    button.disabled = upgradeOpen ? targetRank <= currentRank :
-      renewalOpen ? targetRank !== currentRank : true;
+    button.disabled = !(targetRank > currentRank || (targetRank === currentRank && renewalOpen));
+    if (!upgradeOpen && targetRank > currentRank) {
+      const name = button.dataset.unitechPlan === "premium" ? "Premium" : "Business";
+      button.textContent = ($("language")?.value==="en" ? "Upgrade to " : $("language")?.value==="wo" ? "Dem ci " : "Passer à ") + name + " →";
+    }
     if (upgradeOpen && targetRank > currentRank) button.textContent = "Passer à " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " au prorata →";
     else if (button.dataset.unitechPlan === sub.plan && renewalOpen) button.textContent = "Renouveler " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " →";
   });
   const help = $("subscriptionBillingHelp");
   if (help) help.textContent = "Les remises sont appliquées automatiquement au montant total.";
   if (upgradeOpen && help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : choisissez votre durée et consultez le montant à payer avant confirmation.";
-  else if (active && help) help.textContent = renewalOpen ? "Le renouvellement du forfait actuel est disponible. Le délai de passage à un forfait supérieur est terminé." : "Le passage à un forfait supérieur est réservé aux 72 premières heures après l’achat. Le renouvellement est disponible 7 jours avant l’échéance.";
+  else if (active && help) {
+    const lang=$("language")?.value;
+    help.textContent=lang==="en" ? "You can upgrade now at the standard price. No credit for the remaining days." :
+      lang==="wo" ? "Mën nga dem ci abonmaa bu gën a kaw ci njëgam. Bés yi des duñu leen wàññi." :
+      "Passez à une formule supérieure au tarif normal. Les jours restants ne sont pas déduits.";
+    if(renewalOpen) help.textContent+=lang==="en"?" Renewal is also available.":lang==="wo"?" Mën nga yeesal itam.":" Vous pouvez aussi renouveler votre forfait actuel.";
+  }
   if(active && sub.plan==="premium" && help) help.textContent=renewalOpen ?
     "Tu peux renouveler Premium dès maintenant." : "Premium est le forfait le plus complet. Renouvellement disponible 7 jours avant l’échéance.";
   updateSubscriptionPricing();
@@ -1657,10 +1667,12 @@ function openSubscriptionCheckoutDialog(plan, sourceButton) {
         line(copy.net,format(result.amount));
       } else {
         line(copy.base,format(result.full_price));
-        if(result.is_upgrade) line(copy.credit,"− "+format(result.credit_amount));
+        if(result.is_upgrade && result.credit_amount>0) line(copy.credit,"− "+format(result.credit_amount));
       }
       line(copy.due,format(result.amount));
-      if(result.is_upgrade){const note=document.createElement("p");note.textContent=result.upgrade_restarts_period?copy.restart:copy.keep+" "+copy.remaining;quote.append(note);}
+      if(result.is_upgrade){const note=document.createElement("p");note.textContent=result.upgrade_restarts_period?copy.restart:copy.keep+" "+copy.remaining;
+        if(result.upgrade_restarts_period && result.credit_amount===0)note.textContent+=" "+(language==="en"?"The new plan replaces your current plan without credit for unused days.":language==="wo"?"Abonmaa bu bees bi mooy wuutu bu léegi bi. Bés yi des duñu leen wàññi.":"Le nouveau forfait remplace le forfait actuel sans déduction des jours restants.");
+        quote.append(note);}
       approvedAmount=result.amount;confirm.disabled=false;
     } catch(error) {
       if(dialog.open && sequence===subscriptionQuoteSequence) quote.textContent=error.message || copy.error;
