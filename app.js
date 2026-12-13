@@ -1182,6 +1182,7 @@ async function drawOutlets(action="list",name=null,shop=null){
       if(revision!==outletRevision)return;
       if(result.error)throw Error("Enregistré. Rechargez pour actualiser la liste.");
       outletDirectory=result.data;
+      transferAccess();
       void loadGroup(true);
     }
     msg.textContent=(data.changed?"Boutique enregistrée. ":"")+"Pour changer de boutique, revenez à la sélection du profil.";
@@ -3445,6 +3446,7 @@ async function render() {
   renderSamaDashboardVisuals(acceptedSales);
   void loadBusinessAnalytics();
   void loadGroup();
+  transferAccess();
   renderProducts(products);
   renderSales(acceptedSales);
   renderExpenses(acceptedExpenses);
@@ -3617,7 +3619,128 @@ async function submitAdvancedInventory(){
   }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
   finally{inventoryBusy=false;button.disabled=false;}
 }
+
+let transferVersion=0;
+function transferAllowed(){
+ return outletDirectory.length>1 && canViewBusinessAnalytics() && getEffectiveSubscriptionPlan()==="premium" && window.SamaStaffSession.getActiveProfile()?.role==="owner";
+}
+function resetTransfers(){
+ transferVersion++;
+ $("transferBox").hidden=true;
+ $("transferContent").replaceChildren();
+ $("transferStatus").textContent="";
+ $("transferOpen").disabled=false;
+}
+function transferAccess(){
+ if(!transferAllowed())resetTransfers();
+ else $("transferBox").hidden=false;
+}
+function setupTransfers(){
+ $("transferOpen").onclick=()=>openTransfers();
+ window.addEventListener("sama:profile-changed",resetTransfers);
+ window.addEventListener("offline",()=>{resetTransfers();transferAccess();if(transferAllowed())$("transferStatus").textContent="Connexion requise.";});
+}
+async function openTransfers(notice=""){
+ if(!transferAllowed())return resetTransfers();
+ const version=++transferVersion, business=currentBusinessId, profile=window.SamaStaffSession.getActiveProfile();
+ const valid=()=>version===transferVersion && currentBusinessId===business && transferAllowed() && profile===window.SamaStaffSession.getActiveProfile();
+ const area=$("transferContent"),status=$("transferStatus"),open=$("transferOpen");
+ area.replaceChildren();status.textContent="Chargement…";open.disabled=true;
+ async function call(args){
+   if(!navigator.onLine || !valid())throw Error("Connexion et profil propriétaire requis.");
+   const {data,error}=await supabaseClient.rpc("sama_transfer",{p_business:business,p_token:checkoutOwnerSession(),...args});
+   if(error)throw error;
+   return data;
+ }
+ let data;
+ try{data=await call({});}
+ catch(e){if(valid())status.textContent=notice+" "+e.message;return}
+ finally{if(valid())open.disabled=false}
+ if(!valid())return;
+ status.textContent=notice||"Stock serveur · Les transferts nécessitent une connexion.";
+ function add(parent,tag,value=""){
+   const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
+ }
+ function select(parent,title,rows){
+   const input=add(add(parent,"label",title),"select");
+   input.required=true;input.add(new Option("Choisir…",""));
+   for(const r of rows)input.add(new Option(r.name+(r.sku?" · "+r.sku:"")+(r.stock!=null?" · Stock "+r.stock:""),r.id));
+   return input;
+ }
+ function amount(parent,title,min,max){
+   const q=add(add(parent,"label",title),"input");
+   Object.assign(q,{type:"number",inputMode:"numeric",min:String(min),max:String(max),required:true,step:"1"});return q;
+ }
+ let busy=false;
+ async function save(args,question,form){
+   if(busy||!valid()||!confirm(question))return;
+   busy=true;open.disabled=true;
+   const msg=form.querySelector('[role="status"]');
+   msg.textContent="Vérification…";
+   let done=false;
+   try{
+     if(window.__samaSyncRunning||(await all("sync_queue")).some(o=>o.business_id===business))throw Error("Terminez la synchronisation de cette boutique.");
+     await call(args);done=true;
+     if(!valid())return;
+     area.replaceChildren();status.textContent="Transfert enregistré. Mise à jour du stock…";
+     await syncProductsFromCloud();
+     if(!valid())return;
+     await render();
+     if(valid()){void loadGroup(true);await openTransfers("Transfert enregistré · Stock actualisé.");}
+   }catch(e){
+     if(!valid())return;
+     if(done)status.textContent="Transfert enregistré. Synchronisez le stock avant toute vente.";
+     else msg.textContent=e.code==="P0001"||e.message?.startsWith("Terminez")?e.message:"Vérifiez l’historique avant de réessayer. "+e.message;
+   }finally{busy=false;if(valid())open.disabled=false}
+ }
+ function submit(form,text,action){
+   add(form,"button",text).type="submit";
+   add(form,"p").setAttribute("role","status");
+   form.onsubmit=e=>{e.preventDefault();action()};
+ }
+ if(data.peers.length){
+   const section=add(area,"details");add(section,"summary","Nouvel envoi");
+   const form=add(section,"form"),destination=select(form,"Boutique destinataire",data.peers);
+   const list=add(form,"div"),rows=[],key=crypto.randomUUID();
+   const more=add(form,"button","+ Ajouter un produit");more.type="button";
+   function row(){
+     if(rows.length>=50)return;
+     const line=add(list,"fieldset"),product=select(line,"Produit à expédier",data.products.filter(p=>p.stock>=1)),q=amount(line,"Quantité",1,99999999);
+     product.onchange=()=>q.max=String(Math.floor(data.products.find(p=>p.id===product.value)?.stock||0));
+     const entry={product,q};rows.push(entry);
+     const remove=add(line,"button","Retirer");remove.type="button";
+     remove.onclick=()=>{if(rows.length>1){rows.splice(rows.indexOf(entry),1);line.remove()}};
+   }
+   row();more.onclick=row;
+   add(form,"p","Le stock de départ diminue dès l’envoi. La réception se confirme dans la boutique destinataire.");
+   submit(form,"Confirmer l’envoi",()=>save({p_action:"send",p_id:key,p_target:destination.value,p_items:rows.map(r=>({id:r.product.value,qty:Number(r.q.value)}))},"Expédier vers "+destination.selectedOptions[0].text+" ?\n"+rows.map(r=>r.product.selectedOptions[0].text+" × "+r.q.value).join("\n"),form));
+ }else add(area,"p","Aucune autre boutique Premium active.");
+ add(area,"h3","Historique · "+data.history.length+" / 100");
+ if(!data.history.length)add(area,"p","Aucun transfert enregistré.");
+ for(const t of data.history){
+   const entry=add(area,"details"),date=v=>new Date(v).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"});
+   const gaps=t.receipt?.some(r=>r.qty!==t.lines.find(l=>l.id===r.source)?.qty);
+   add(entry,"summary",(t.incoming?"De ":"Vers ")+t.partner+" · "+(t.received_at?(gaps?"Reçu avec écart":"Reçu"):t.incoming?"À réceptionner":"En transit"));
+   add(entry,"small",date(t.sent_at)+" · "+t.id.slice(0,8));
+   for(const l of t.lines){
+     const r=t.receipt?.find(v=>v.source===l.id);
+     add(entry,"p",l.name+" × "+l.qty+(r?" → "+r.name+" × "+r.qty+" · Manque "+(l.qty-r.qty):""));
+   }
+   if(t.received_at)add(entry,"p","Réception le "+date(t.received_at)+(t.note?" · "+t.note:""));
+   if(!t.incoming||t.received_at)continue;
+   const form=add(entry,"form");
+   add(form,"p","Associez chaque article à un produit existant ici. Créez les produits manquants avant la réception. Seules les unités reçues seront ajoutées.");
+   const rows=t.lines.map(l=>{
+     const line=add(form,"fieldset");add(line,"legend",l.name+" · "+l.qty+" envoyés");
+     return {source:l.id,product:select(line,"Produit dans cette boutique",data.products),q:amount(line,"Quantité reçue",0,l.qty)};
+   });
+   const note=add(add(form,"label","Motif obligatoire en cas de manque"),"textarea");note.maxLength=300;
+   submit(form,"Clôturer la réception",()=>save({p_action:"receive",p_id:t.id,p_items:rows.map(r=>({source:r.source,id:r.product.value,qty:Number(r.q.value)})),p_note:note.value.trim()},"Réception définitive. Les unités manquantes resteront en écart.\n"+rows.map(r=>r.product.selectedOptions[0].text+" + "+r.q.value).join("\n"),form));
+ }
+}
+
 function setupAdvancedInventory(){
+  setupTransfers();
   $("inventoryRefresh")?.addEventListener("click",()=>loadAdvancedInventory(true));
   $("inventorySearch")?.addEventListener("input",renderInventoryCountRows);
   $("inventoryCountList")?.addEventListener("input",event=>{const id=event.target.dataset.countProduct;if(!id)return;const value=event.target.value;if(value==="")inventoryDraft.delete(id);else inventoryDraft.set(id,value);updateInventoryDelta(id);});

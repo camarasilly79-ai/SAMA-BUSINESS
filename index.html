@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=release85" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=release92" defer></script>
+<script src="app.js?v=release93" defer></script>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -103,6 +103,17 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 #groupReport details{border-top:1px solid #c5ddd5;padding:14px 0;color:#124838}
 #groupReport summary{cursor:pointer;font-weight:600;min-height:44px}
 @media(max-width:620px){.groupGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.groupGrid>div{padding:10px}}
+#transferBox[hidden]{display:none!important}
+#transferBox{border-top:4px solid #c59a4a;color:#184b3a;overflow-wrap:anywhere}
+#transferBox details{border-top:1px solid #cee5db;padding:12px 0}
+#transferBox summary{font-weight:700;min-height:44px;padding:10px 0;cursor:pointer}
+#transferBox fieldset,#transferBox form{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px;margin:10px 0}
+#transferBox fieldset{border:1px solid #b5d9ca;border-radius:14px;background:#f3faf6;padding:12px}
+#transferBox :is(select,textarea,input,button){display:block;min-height:46px;font-size:16px;box-sizing:border-box;min-width:0;max-width:100%;width:100%;border-radius:10px;padding:9px;margin-top:5px;border:1px solid #91b9aa;color:#123f33;background:white}
+#transferBox button{background:#075343;color:white;font-weight:650}
+#transferBox fieldset button{background:white;color:#93382f}
+#transferBox p{font-size:14px;line-height:1.5}
+#transferBox button:disabled{opacity:.6}
 </style></head>
 
 <body>
@@ -635,7 +646,11 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </form>
         </div>
 
-        <section id="advancedInventory" class="business-analytics" hidden>
+        <section id="transferBox" class="business-analytics" hidden>
+<header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · STOCK</span><h2>Transferts entre boutiques</h2></div><button type="button" id="transferOpen">Ouvrir / actualiser</button></header>
+<p id="transferStatus" role="status"></p><div id="transferContent"></div>
+</section>
+<section id="advancedInventory" class="business-analytics" hidden>
           <header class="business-analytics-header"><div><span class="business-analytics-kicker">BUSINESS / PREMIUM</span><h2>Gestion avancée du stock</h2><p>Inventaire physique et mouvements confirmés</p></div><button type="button" class="secondary-button" id="inventoryRefresh">Actualiser</button></header>
           <div class="inventory-body"><p id="inventoryStatus" role="status" class="muted"></p><div id="inventoryContent" hidden>
           <div id="inventoryMetrics" class="business-analytics-metrics"></div>
