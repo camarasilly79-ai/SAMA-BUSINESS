@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=release85" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=release88b" defer></script>
+<script src="app.js?v=release91" defer></script>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -85,6 +85,14 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 #view-reports .sb-report-filters label{display:grid;gap:6px;flex:1 1 170px;min-width:0;color:#123c32;font-size:14px;font-weight:600;margin:0}
 #view-reports .sb-report-filters :is(select,input,button){box-sizing:border-box;min-width:0;width:100%;min-height:44px;margin:0;font-size:16px}
 #view-reports .sb-report-filters button{flex:0 1 auto;width:auto}
+</style><style>
+#shopPicker[hidden],#outletPanel[hidden]{display:none!important}
+#shopPicker,#outletPanel{margin:12px 0 20px;padding:16px;border:1px solid #c4dfd5;border-radius:16px;background:#f4fbf8;color:#104f42;min-width:0;overflow-wrap:anywhere;text-align:left}
+#outletPanel h3{margin:0 0 8px;color:#075343}
+#outletPanel p,#outletPanel small{font-size:14px;line-height:1.5;color:#365e54}
+#outletBody form,#outletBody p{display:grid;gap:10px;border-top:1px solid #c4dfd5;padding:12px 0;grid-template-columns:minmax(0,1fr)}
+#shopPicker select,#outletBody input,#outletBody button{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:10px;border:1px solid #97bdb0;border-radius:10px;background:white;color:#133f35;font-size:16px;margin-top:6px}
+#outletBody button{background:#075343;color:white;font-weight:650}
 </style></head>
 
 <body>
@@ -193,6 +201,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   </div>
 
   <a href="guide.html" class="sb-start-link">Guide de démarrage</a>
+  <div id="shopPicker" hidden><label>Boutique active<select id="shopSelect"></select></label></div>
   <div id="staffProfilesList" class="profile-choice-grid"></div>
 
   <p id="profileSelectionMessage" class="message" aria-live="polite"></p>
@@ -412,7 +421,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 </section>
                 <ul class="subscription-feature-list">
                   <li>Tout ce qui est inclus dans Business</li>
-                  <li>Rapports semestriels et annuels</li>
+                  <li>Rapports semestriels et annuels</li><li>Gestion de plusieurs boutiques</li>
                   <li>Indicateurs de performance avancés <em>(V2 — en préparation)</em></li>
                   <li>Analyses approfondies de l’activité <em>(V2 — en préparation)</em></li>
                   <li>Prévisions et recommandations par IA <em>(V2 — en préparation)</em></li>
@@ -780,6 +789,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <section class="settings-panel active" data-settings-content="business">
               <h2>Identité du commerce</h2>
               <p class="muted">Ces informations identifient votre établissement dans SAMA BUSINESS et pourront être reprises sur les reçus.</p>
+              <section id="outletPanel" hidden><h3>Mes boutiques</h3><p id="outletMessage" role="status"></p><div id="outletBody"></div></section>
               <form id="businessSettingsForm" class="business-settings-form">
                 <div class="business-settings-grid">
                   <label for="businessSettingName">Nom du commerce <span class="required-mark">*</span>

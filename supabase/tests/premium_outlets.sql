@@ -1,0 +1,33 @@
+begin;
+do $$
+declare u uuid:=(select id from auth.users limit 1); a uuid; b uuid; c uuid; t text:=gen_random_uuid()::text; denied boolean:=false;
+begin
+perform set_config('request.jwt.claim.sub',u::text,true);
+insert into public.businesses(name,created_by) values(t,u) returning id into a;
+insert into public.business_members(business_id,user_id,role) values(a,u,'owner');
+insert into public.business_owner_pin_credentials(business_id,owner_user_id,pin_hash) values(a,u,t);
+insert into public.business_staff_sessions(business_id,owner_user_id,role,token_hash,expires_at) values(a,u,'owner',encode(extensions.digest(t,'sha256'),'hex'),now()+interval '1 hour');
+insert into public.subscriptions(business_id,plan,status,current_period_end) values(a,'premium','active',now()+interval '1 day');
+begin perform public.sama_outlets(a,'wrong'); exception when raise_exception then denied:=true; end;
+assert denied; denied:=false;
+b:=(public.sama_outlets(a,t,'create',t||' B')->>'changed')::uuid;
+assert exists(select from public.subscriptions where business_id=b and status='active');
+assert exists(select from public.sama_directory() where business_id=b and managed);
+begin insert into public.subscription_payments(business_id) values(b); exception when raise_exception then denied:=true; end;
+assert denied; denied:=false;
+assert not exists(select from public.business_staff where business_id=b);
+begin perform public.sama_outlets(b,t); exception when raise_exception then denied:=true; end;
+assert denied; denied:=false;
+insert into public.businesses(name,created_by) values(t||' C',u) returning id into c;
+begin perform public.sama_outlets(a,t,'link',null,c); exception when raise_exception then denied:=true; end;
+assert denied; denied:=false;
+insert into public.business_members(business_id,user_id,role) values(c,u,'owner');
+perform public.sama_outlets(a,t,'link',null,c);
+assert jsonb_array_length(public.sama_outlets(a,t)->'shops')>=2;
+update public.subscriptions set plan='business' where business_id=a;
+assert exists(select from public.subscriptions where business_id=b and status='past_due');
+begin perform public.sama_outlets(a,t); exception when raise_exception then denied:=true; end;
+assert denied;
+end $$;
+select 'ok' as tests;
+rollback;

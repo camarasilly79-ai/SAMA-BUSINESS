@@ -947,6 +947,7 @@ function showAuth(panel = "loginSection") {
 }
 
 function showApp() {
+  drawOutlets();
   const authScreen = $("authScreen");
   const appShell = $("appShell");
 
@@ -1130,7 +1131,83 @@ async function finishOnboarding(businessName, fullName) {
 }
 
 
+
+let outletDirectory = [];
+function outletKey(){return "sama.shop."+currentUser.id}
+function preferredOutlet(rows){
+  let key;
+  try { key=localStorage.getItem(outletKey()); } catch {}
+  return rows.find(row=>row.business_id===key) || rows[0];
+}
+function drawOutletPicker(){
+  const box=$("shopPicker"), pick=$("shopSelect");
+  box.hidden=true;
+  if(!navigator.onLine || outletDirectory.length<2 || !outletDirectory.some(r=>r.business_id===currentBusinessId))return;
+  pick.replaceChildren();
+  for(const row of outletDirectory)pick.add(new Option(row.name,row.business_id,false,row.business_id===currentBusinessId));
+  box.hidden=false;
+  pick.onchange=async()=>{
+    const next=pick.value; pick.value=currentBusinessId;
+    if(next===currentBusinessId)return;
+    pick.disabled=true;
+    try {
+      if(!navigator.onLine || window.__samaSyncRunning || (await all("sync_queue")).some(o=>o.business_id===currentBusinessId))
+        throw Error("Terminez la synchronisation avant de changer de boutique.");
+      const {data,error}=await supabaseClient.rpc("sama_directory");
+      if(error || !data?.some(r=>r.business_id===next))throw Error("Accès indisponible. Actualisez la liste.");
+      localStorage.setItem(outletKey(),next);
+      window.SamaStaffSession.logoutProfile();
+      location.reload();
+    }catch(e){setMessage("profileSelectionMessage",e.message,true);pick.disabled=false}
+  };
+}
+let outletRevision=0;
+async function drawOutlets(action="list",name=null,shop=null){
+  const box=$("outletPanel"), body=$("outletBody"), msg=$("outletMessage");
+  const revision=++outletRevision;
+  box.hidden=true;body.replaceChildren();
+  if(window.SamaStaffSession?.getActiveProfile()?.role!=="owner" || !currentBusinessId)return;
+  const managed=outletDirectory.some(r=>r.business_id===currentBusinessId && r.managed);
+  if(!managed && getEffectiveSubscriptionPlan()!=="premium")return;
+  box.hidden=false;
+  if(managed){msg.textContent="Abonnement géré par la boutique principale. Pour changer de boutique, revenez aux profils.";return}
+  msg.textContent="Chargement…";
+  try{
+    const {data,error}=await supabaseClient.rpc("sama_outlets",{p_root:currentBusinessId,p_token:checkoutOwnerSession(),p_action:action,p_name:name,p_shop:shop});
+    if(revision!==outletRevision)return;
+    if(error)throw error;
+    if(data.parent){msg.textContent="Boutique rattachée. Revenez aux profils pour changer de boutique.";return}
+    if(data.changed){
+      const result=await supabaseClient.rpc("sama_directory");
+      if(revision!==outletRevision)return;
+      if(result.error)throw Error("Enregistré. Rechargez pour actualiser la liste.");
+      outletDirectory=result.data;
+    }
+    msg.textContent=(data.changed?"Boutique enregistrée. ":"")+"Pour changer de boutique, revenez à la sélection du profil.";
+    for(const row of data.shops){
+      const line=document.createElement("p");
+      line.textContent=row.name+" · "+(row.managed?"Premium inclus":row.linked?"Abonnement distinct":"Non rattachée");
+      if(!row.linked){
+        const btn=document.createElement("button");btn.type="button";btn.textContent="Rattacher";
+        btn.onclick=()=>{if(confirm("Rattacher "+row.name+" en conservant son abonnement et son équipe ?"))drawOutlets("link",null,row.id)};
+        line.append(btn);
+      }
+      body.append(line);
+    }
+    const form=document.createElement("form");
+    form.innerHTML='<label>Nouvelle boutique<input required minlength="2" maxlength="80" placeholder="Ex. Boutique Médina"></label><small>Premium inclus. Le code propriétaire initial est celui du siège. Les équipes et les stocks sont distincts.</small><button>Créer la boutique</button>';
+    form.onsubmit=e=>{e.preventDefault();drawOutlets("create",form.querySelector("input").value.trim())};
+    body.append(form);
+  }catch(e){
+    if(revision!==outletRevision)return;
+    msg.textContent=e.message||"Connexion indisponible.";
+    const retry=document.createElement("button");retry.type="button";retry.textContent="Actualiser";retry.onclick=()=>drawOutlets();body.append(retry);
+  }
+}
+window.addEventListener("sama:profile-changed",()=>drawOutlets());
+
 async function loadUserBusiness() {
+  outletDirectory=[];
   // Supabase conserve la session sur cet appareil. En cas de coupure réseau,
   // le contexte local restaure l'écran des profils sans redemander l'email.
   if (!currentUser?.id) {
@@ -1154,16 +1231,13 @@ async function loadUserBusiness() {
 
   try {
     if (!navigator.onLine) throw new Error("Hors connexion");
-    const { data: memberships, error } = await supabaseClient
-      .from("business_members")
-      .select("business_id")
-      .eq("user_id", currentUser.id)
-      .limit(1);
+    const {data:memberships,error}=await supabaseClient.rpc("sama_directory");
+    outletDirectory=memberships||[];
 
     if (error) throw error;
 
     if (memberships && memberships.length > 0) {
-      currentBusinessId = memberships[0].business_id;
+      currentBusinessId = preferredOutlet(memberships).business_id;
       const { data: business, error: businessError } = await supabaseClient
         .from("businesses")
         .select("name")
@@ -1382,6 +1456,7 @@ function checkoutOwnerSession() {
 }
 async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAmount) {
   const message = $("subscriptionPaymentMessage");
+  if(outletDirectory.some(r=>r.business_id===currentBusinessId && r.managed)){message.textContent="Paiement depuis la boutique principale uniquement.";return}
   if (!supabaseClient || !currentBusinessId) {
     if (message) message.textContent = "Session ou commerce introuvable. Reconnecte-toi.";
     return;
@@ -6377,6 +6452,7 @@ async function saveNewPassword(event) {
    ============================================================ */
 
 async function showProfileSelection() {
+  drawOutletPicker();
   const sections = [
     "loginSection",
     "signupSection",
