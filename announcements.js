@@ -66,13 +66,13 @@
       ${founder?'<details><summary>Messages automatiques</summary><p>Bienvenue pendant les 7 premiers jours du commerce. Rappel pendant les 3 derniers jours d’essai ou les 7 derniers jours d’abonnement. Ces messages sont calculés à l’ouverture de l’application et ne figurent pas dans cet historique.</p></details>':'<p>La lecture est partagée entre le propriétaire et les gestionnaires du commerce.</p>'}
       <select aria-label="Filtrer les annonces" id="filter">${options(founder?{all:'Toutes les annonces',active:'Publiées',removed:'Retirées'}:{all:'Toutes les annonces',new:'Non lues'},filter)}</select>
       ${subset.map(x=>`<button class="card ${!founder&&!x.opened?'new':''}" data-do="detail" data-id="${safe(x.id)}">${meta(x)}<b>${safe(x.title)}</b>
-        <small>${founder?(x.withdrawn?'Retirée · ':'')+safe(x.audience)+' · '+x.opened+' / '+x.total+' commerces ayant ouvert':x.opened?'Lue':'● Non lue'}</small></button>`).join('')||'<article>Aucune annonce dans cette liste.</article>'}</div>`;
+        <small>${founder?(x.withdrawn?'Retirée · ':'')+safe(x.audience)+' · Ouvertures '+x.opened+' / '+x.total:x.opened?'Lue':'● Non lue'}</small></button>`).join('')||'<article>Aucune annonce dans cette liste.</article>'}</div>`;
       $('#filter').onchange=e=>{filter=e.target.value;list()};
     }
     function detail(x){
       if(!x){list();return}
       main.innerHTML=`<div class="stack">${back}<article>${content(x)}</article>
-      ${founder?`<article><b>${safe(x.audience)}</b><p>${x.opened} commerce(s) sur ${x.total} ont ouvert cette annonce.</p>
+      ${founder?`<article><b>${safe(x.audience)}</b><p>Ouvertures par commerce · ${x.opened} sur ${x.total}</p>
       ${x.withdrawn?'<small>Retirée le '+date(x.withdrawn)+'</small>':'<button class="danger" data-do="withdraw" data-id="'+safe(x.id)+'">Retirer cette annonce</button>'}</article>`:''}</div>`;
     }
     function compose(){
@@ -81,7 +81,7 @@
       <label>Type<select name="category">${options({news:'Annonce',promotion:'Promotion',maintenance:'Maintenance'},d.category)}</select></label>
       <label>Destinataires<select name="audience">${options(groups,d.audience)}</select></label>
       <label id="recipient">Commerce<select name="business"><option value="">Sélectionner un commerce</option>
-      ${stores().map(x=>`<option value="${x.id}" ${x.id===d.business?'selected':''}>${safe(x.name)} · ${safe(x.city||'')} · ${safe(x.id.slice(0,6))}</option>`).join('')}</select></label>
+      ${stores().map(x=>`<option value="${x.id}" ${x.id===d.business?'selected':''}>${safe(x.name)}${x.city?' · '+safe(x.city):''} · ${safe(x.id.slice(0,6))}</option>`).join('')}</select></label>
       <p id="scope"></p><label>Titre<input name="title" minlength="3" maxlength="100" required value="${safe(d.title)}"></label>
       <label>Message<textarea name="body" minlength="3" rows="5" maxlength="2000" required>${safe(d.body)}</textarea></label>
       <p>Visible dans l’application uniquement. Une promotion annoncée ne modifie ni les tarifs ni les droits.</p>
@@ -105,8 +105,8 @@
     }
     function preview(r){
       draft.fingerprint=r.fingerprint;
-      main.innerHTML=`<div class="stack"><h2>Aperçu avant publication</h2><div class="notice"><b>${safe(r.label)}</b> · ${r.total} commerce(s)</div><article>${content(draft)}</article>
-      <button data-do="publish" class="primary" ${r.total?'':'disabled'}>Publier pour ${r.total} commerce(s)</button><button data-do="edit">Modifier</button>${back}</div>`;
+      main.innerHTML=`<div class="stack"><h2>Aperçu avant publication</h2><div class="notice"><b>${safe(r.label)}</b> · ${r.total} commerce${r.total>1?'s':''}</div><article>${content(draft)}</article>
+      <button data-do="publish" class="primary" ${r.total?'':'disabled'}>Publier pour ${r.total} commerce${r.total>1?'s':''}</button><button data-do="edit">Modifier</button>${back}</div>`;
     }
     async function run(payload){
       if(busy||!key||identity()!==key)return;
