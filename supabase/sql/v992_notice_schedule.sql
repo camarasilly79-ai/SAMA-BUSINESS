@@ -1,0 +1,3 @@
+select cron.schedule('sama-subscription-notices-v992','*/15 * * * *',$job$
+select net.http_post(url:='https://pumazxowmymwmfthlbqw.supabase.co/functions/v1/sama-subscription-notifier',headers:=jsonb_build_object('Content-Type','application/json','x-sama-dispatch-token',(select decrypted_secret from vault.decrypted_secrets where name='sama_email_dispatcher_token' limit 1)),body:='{}'::jsonb,timeout_milliseconds:=120000) where exists(select 1 from vault.secrets where name='sama_email_dispatcher_token');
+$job$) as job_id;
