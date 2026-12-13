@@ -5,11 +5,16 @@ const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 Deno.serve(async req=>{
   if(req.method!=="POST")return reply({error:"method"},405);
   const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if(!key||req.headers.get("Authorization")!=="Bearer "+key)return reply({error:"forbidden"},403);
-  const resend=Deno.env.get("RESEND_API_KEY"),url=Deno.env.get("SUPABASE_URL");
-  if(!resend||!url)return reply({error:"configuration"},503);
-  if(Deno.env.get("SAMA_COMMERCIAL_EMAIL_ENABLED")!=="true")return reply({enabled:false});
+  const url=Deno.env.get("SUPABASE_URL");
+  const token=req.headers.get("x-sama-dispatch-token")??"";
+  if(!key||!url)return reply({error:"configuration"},503);
+  if(!/^[a-f0-9]{64}$/.test(token))return reply({error:"forbidden"},403);
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:authorized,error:authError}=await db.rpc("sama_verify_dispatch_token_v99",{candidate:token});
+  if(authError||authorized!==true)return reply({error:"forbidden"},403);
+  const resend=Deno.env.get("RESEND_API_KEY");
+  if(!resend)return reply({error:"configuration"},503);
+  if(Deno.env.get("SAMA_COMMERCIAL_EMAIL_ENABLED")!=="true")return reply({enabled:false});
   const {data:jobs,error}=await db.from("sama_email_outbox").select("id,payment_id,attempts,kind").eq("status","pending").eq("kind","payment_receipt").lte("next_attempt_at",new Date().toISOString()).order("created_at").limit(10);
   if(error)return reply({error:"queue_read"},500);
   let sent=0,review=0;
