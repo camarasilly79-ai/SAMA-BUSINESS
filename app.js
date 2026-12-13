@@ -3465,6 +3465,7 @@ async function render() {
   renderSamaDashboardVisuals(acceptedSales);
   void loadBusinessAnalytics();
   void loadGroup();
+  window.dispatchEvent(new Event("sama:performance"));
   transferAccess();
   renderProducts(products);
   renderSales(acceptedSales);

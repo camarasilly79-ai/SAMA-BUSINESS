@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=release85" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=release96" defer></script>
+<script src="app.js?v=release97" defer></script>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -116,7 +116,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 #transferBox button:disabled{opacity:.6}
 </style><link rel="stylesheet" href="network-team.css?v=95">
 <script defer src="network-team.js?v=95"></script>
-</head>
+<link rel="stylesheet" href="performance.css?v=97">
+<script defer src="performance.js?v=97"></script></head>
 
 <body>
   <div id="authScreen" class="auth-screen">
@@ -446,7 +447,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <ul class="subscription-feature-list">
                   <li>Tout ce qui est inclus dans Business</li>
                   <li>Rapports semestriels et annuels</li><li>Gestion de plusieurs boutiques</li>
-                  <li>Indicateurs de performance avancés <em>(V2 — en préparation)</em></li>
+                  <li>Indicateurs de performance avancés et objectifs mensuels</li>
                   <li>Analyses approfondies de l’activité <em>(V2 — en préparation)</em></li>
                   <li>Prévisions et recommandations par IA <em>(V2 — en préparation)</em></li>
                   <li>Alertes intelligentes <em>(V2 — en préparation)</em></li>
@@ -529,7 +530,19 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <div id="samaTrendChart" class="sama-trend-chart" aria-label="Évolution des ventes sur sept jours"></div>
           <p class="sama-trend-note muted">Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.</p>
         </article>
-        <section id="groupReport" class="business-analytics" hidden>
+        <section id="performance97" hidden aria-labelledby="kTitle">
+ <div class="kHead"><div><small>PREMIUM · <span id="kShop"></span></small><h2 id="kTitle">Performances</h2></div><button type="button" id="kRefresh" aria-label="Actualiser les performances">↻</button></div>
+ <div class="kPeriods" role="group" aria-label="Période des performances"><button data-window="today" type="button">Aujourd’hui</button><button data-window="7" type="button">7 j</button><button data-window="30" type="button">30 j</button><button type="button" data-window="month" aria-pressed="true">Ce mois</button></div>
+ <p id="kStatus" role="status"></p>
+ <div id="kBody" hidden>
+ <div class="kHero"><span>Chiffre d’affaires net</span><strong id="kRevenue"></strong><span id="kGrowth"></span><div id="kGraph"></div></div>
+ <div class="kGrid"><div>Panier moyen<b id="kBasket"></b></div><div>Marge brute<b id="kMargin"></b></div><div>Marge / CA<b id="kRate"></b></div><div>Taux de marge<b id="kMarkup"></b></div></div>
+ <section class="kGoal"><strong id="kMonth"></strong><p id="kGoalText"></p><progress id="kBar" max="100" value="0" aria-label="Objectif de ventes mensuel"></progress><p id="kGap"></p>
+ <details id="kEdit"><summary id="kEditLabel">Fixer un objectif</summary><form id="kForm"><label id="kLabel" for="kAmount">Objectif mensuel en FCFA</label><input type="text" inputmode="numeric" id="kAmount" required maxlength="15" placeholder="Ex. 500 000"><button>Enregistrer</button></form></details></section>
+ <div id="kRankings"></div>
+ <details class="kInfo"><summary>Comment lire ces chiffres ?</summary><p>Le panier moyen divise les ventes nettes de retours par le nombre de tickets. La marge brute déduit le coût des articles vendus, avant dépenses. Le taux de marge rapporte cette marge au coût, tandis que Marge / CA la rapporte au chiffre d’affaires net. Un coût laissé à zéro peut surestimer la marge.</p><p>La croissance compare deux périodes consécutives de même durée. La journée en cours est incluse. L’objectif reste celui du mois, quel que soit le filtre.</p><p>La rotation estimée divise les unités nettes vendues par le stock moyen entre le début et la fin de période. Elle dépend des mouvements enregistrés. Un tiret indique des données insuffisantes.</p><p>Les retours sont déduits à la date du remboursement et imputés au vendeur d’origine. Seules les données synchronisées sont incluses.</p></details>
+ </div></section>
+<section id="groupReport" class="business-analytics" hidden>
  <header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · PROPRIÉTAIRE</span><h2>Toutes mes boutiques</h2></div>
  <div class="business-analytics-controls"><label for="groupPeriod">Période</label><select id="groupPeriod"><option value="today">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="month">Ce mois-ci</option></select><button type="button" id="groupRefresh">Actualiser</button></div></header>
  <p id="groupNotice" role="status"></p><div id="groupResults"></div>

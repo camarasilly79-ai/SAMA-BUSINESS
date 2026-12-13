@@ -1,0 +1,41 @@
+begin;
+do $$
+declare u uuid:=(select id from auth.users limit 1); a uuid; b uuid; c uuid; t text:=gen_random_uuid()::text; r jsonb; seller uuid; product uuid; sale uuid; item uuid; d date:=(now() at time zone 'Africa/Dakar')::date; denied boolean:=false;
+begin
+perform set_config('request.jwt.claim.sub',u::text,true);
+insert into public.businesses(name,created_by) values(t,u) returning id into a;
+insert into public.business_members(business_id,user_id,role) values(a,u,'owner');
+insert into public.business_owner_pin_credentials(business_id,owner_user_id,pin_hash) values(a,u,t);
+insert into public.business_staff_sessions(business_id,owner_user_id,role,token_hash,expires_at) values(a,u,'owner',encode(extensions.digest(t,'sha256'),'hex'),now()+interval '1 hour');
+insert into public.subscriptions(business_id,plan,status,current_period_end) values(a,'premium','active',now()+interval '1 day');
+begin perform public.sama_performance_v97(a,'wrong','7'); exception when raise_exception then denied:=true; end;
+assert denied; denied:=false;
+b:=(public.sama_outlets(a,t,'create',t||' B')->>'changed')::uuid;
+
+r:=public.sama_performance_v97(a,t);
+assert r->'products'='[]'::jsonb and (r->>'monthNet')::numeric=0;
+insert into public.business_staff(business_id,full_name,role,created_by) values(a,'Test','cashier',u) returning id into seller;
+insert into public.products(business_id,name,sale_price,stock_quantity) values(a,'Test',1000,9) returning id into product;
+insert into public.sales(id,business_id,sale_number,payment_method,total_amount,occurred_at,performed_by_staff_id) values(gen_random_uuid(),a,'T97','cash',3000,now(),seller) returning id into sale;
+insert into public.sale_items(sale_id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total) values(sale,product,'Test',3,1000,600,3000) returning id into item;
+insert into public.sale_returns(id,business_id,sale_id,sale_item_id,product_id,quantity,refund_amount,refund_method,original_payment_method,restock,reason) values(gen_random_uuid(),a,sale,item,product,1,1000,'cash','cash',true,'Retour test');
+insert into public.stock_movements(id,business_id,product_id,movement_type,quantity_delta,occurred_at) values(gen_random_uuid(),a,product,'sale',-3,now()),(gen_random_uuid(),a,product,'return',1,now());
+insert into public.sales(id,business_id,sale_number,payment_method,total_amount,occurred_at) values(gen_random_uuid(),b,'T97B','cash',9000,now());
+r:=public.sama_performance_v97(a,t,'7',4000,date_trunc('month',d::timestamp)::date);
+assert (r->>'monthNet')::numeric=2000 and (r->>'target')::numeric=4000;
+assert (r#>>'{products,0,turns}')::numeric=0.2;
+assert (r#>>'{products,0,margin}')::numeric=800;
+assert (r#>>'{metrics,current,cost}')::numeric=1200;
+assert (r#>>'{sellers,0,net}')::numeric=2000;
+assert (r#>>'{ranking,0,net}')::numeric=9000;
+assert not exists(select from sama_internal.monthly_targets where business_id=b);
+r:=public.sama_performance_v97(a,t,'30',6000,date_trunc('month',d::timestamp)::date);
+assert (r->>'target')::numeric=6000;
+assert (select count(*) from sama_internal.monthly_targets where business_id=a)=1;
+begin perform public.sama_performance_v97(a,t,'month',0,date_trunc('month',d::timestamp)::date);exception when raise_exception then denied:=true;end;
+assert denied;denied:=false;
+update public.subscriptions set plan='business' where business_id=a;
+begin perform public.sama_performance_v97(a,t);exception when raise_exception then denied:=true;end;
+assert denied;
+end $$;
+select 'ok' tests;rollback;

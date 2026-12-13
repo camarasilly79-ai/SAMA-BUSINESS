@@ -1,0 +1,41 @@
+#performance97,#performance97 *{min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+#performance97[hidden],#performance97 [hidden]{display:none!important}
+#performance97{border:1px solid #d4e3dc;border-radius:20px;background:white;padding:clamp(12px,3vw,22px);margin:16px 0;color:#123e33;font:15px/1.45 system-ui,sans-serif;text-align:left;grid-column:1/-1}
+#performance97 :is(button,input){width:100%;font:600 15px/1.25 system-ui,sans-serif;border:1px solid #c6dbd1;background:white;color:#104e3d;min-height:46px;height:auto;white-space:normal;padding:9px 6px;margin:0;border-radius:11px;box-shadow:none}
+#performance97 :is(button,summary){cursor:pointer}
+#performance97 .kHead,#performance97 .kCompare{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#performance97 .kHead small{color:#706022;font-weight:750;letter-spacing:1px;font-size:11px}
+#performance97 h2{font-size:22px;color:inherit;margin:2px 0 12px}
+#performance97 #kRefresh{font-size:24px;flex:0 0 46px;line-height:1}
+#performance97 .kPeriods{display:grid;grid-template-columns:1.5fr .8fr .85fr 1.15fr;gap:4px}
+#performance97 .kPeriods button{padding:8px 2px;font-size:13px;font-weight:650}
+#performance97 :is([aria-pressed=true],form button){background:#08543f;color:white;border-color:#08543f}
+#performance97 p{font-size:14px;color:#49635b;margin:8px 0}
+#performance97 .kHero{background:linear-gradient(128deg,#073f32,#075941);color:white;padding:16px;border-radius:16px}
+#performance97 .kHero span{color:#ebf6ee;font-size:13px}
+#performance97 #kRevenue{display:block;font-size:clamp(22px,6vw,30px);letter-spacing:-.6px;color:white}
+#performance97 #kGrowth{color:#ffe49e;font-weight:600}
+#performance97 .kCompare{font-size:13px;margin-top:13px;flex-wrap:wrap;gap:2px 10px}
+#performance97 .kTrack{margin-top:5px;height:7px;border-radius:8px;background:#ffffff29;overflow:hidden}
+#performance97 .kTrack i{display:block;height:100%;background:#f3d285;border-radius:8px}
+#performance97 .kTrack:last-child i{background:#90dbc3}
+#performance97 .kTrack.kLoss i{background:#ffae9e}
+#performance97 .kGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+#performance97 .kGrid>div{font-size:13px;color:#38574c;background:#eff7f3;border-radius:13px;padding:12px}
+#performance97 .kGrid b{display:block;color:#064837;font-size:18px;margin-top:4px}
+#performance97 .kGoal{padding:13px;border:1px solid #d9e6df;border-radius:14px;margin:10px 0}
+#performance97 progress{display:block;accent-color:#0b7754;width:100%;height:12px}
+#performance97 summary{font-size:15px;font-weight:650;position:relative;min-height:46px;padding:13px 24px 13px 0;list-style:none;color:#095540;display:block}
+#performance97 summary::-webkit-details-marker{display:none}
+#performance97 summary:after{content:"＋";position:absolute;right:0}
+#performance97 details[open]>summary:after{content:"−"}
+#performance97 :is(.kFold,.kInfo,.kRow){border-top:1px solid #dfebe5}
+#performance97 .kRow{padding:12px 0}
+#performance97 .kRow :is(strong,b,small){display:block}
+#performance97 .kRow small{color:#486457;font-size:13px}
+#performance97 .kNegative{color:#a73722}
+#performance97 input{font-size:16px;padding:10px;margin:7px 0}
+#performance97 :focus-visible{outline:3px solid #ba8b30;outline-offset:2px}
+#performance97 button:disabled{opacity:.55}
+@media(max-width:355px){#performance97 .kPeriods{grid-template-columns:1fr 1fr}#performance97 .kGrid>div{padding:9px}#performance97 .kGrid b{font-size:16px}}
+@media(min-width:760px){#performance97 #kBody{display:grid;grid-template-columns:1.2fr 1fr;gap:12px;align-items:start}#performance97 .kGrid{grid-column:1;grid-row:2;margin:0}#performance97 .kGoal{grid-column:2;grid-row:1/3;margin:0}#performance97 :is(#kRankings,.kInfo){grid-column:1/-1}}
