@@ -1,0 +1,6 @@
+#samaNewsOpen:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:10px;width:100%;min-height:52px;justify-content:flex-start;text-align:left;border:1px solid #eadbbe;background:#fff9ec;color:#074d39;border-radius:15px;font:600 15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:12px 14px;margin:14px 0;cursor:pointer;white-space:normal}
+#samaNewsOpen[hidden],#samaNewsOpen strong:empty{display:none!important}
+#samaNewsOpen strong{border-radius:12px;padding:4px 9px;font-size:12px;background:#ffebbf;color:#714608}
+#samaNewsOpen span:last-child{font-size:22px;line-height:1;margin-left:auto}
+#samaNewsOpen:hover{border-color:#0c7151}
+#samaNewsOpen:focus-visible{outline:3px solid #b68d3d;outline-offset:2px}
