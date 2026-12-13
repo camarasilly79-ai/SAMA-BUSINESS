@@ -2111,7 +2111,8 @@ async function loadTeamActivity(){
     status.textContent="";
   }catch(error){if(request===teamActivityRequest&&businessId===currentBusinessId)status.textContent=error.message||"Activité de l’équipe indisponible.";}
 }
-async function loadStaffSettings() {
+async function loadStaffSettings(networkSaved=false) {
+  window.dispatchEvent(new CustomEvent("sama:team-open",{detail:{networkSaved:networkSaved===true}}));
   const list = $("staffSettingsList");
   if (!list) return;
   const profile = window.SamaStaffSession?.getActiveProfile?.();

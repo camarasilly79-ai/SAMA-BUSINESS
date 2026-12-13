@@ -1,0 +1,28 @@
+#networkTeam[hidden]{display:none!important}
+#networkTeam,#networkTeam *{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}
+#networkTeam{margin:12px 0 18px;color:#123e34;line-height:1.45;font-size:15px}
+#networkTeam #networkExpand{background:#f1f7f4;border:1px solid #d1e4db;border-radius:18px;overflow:hidden}
+#networkTeam summary{display:block;position:relative;cursor:pointer;list-style:none;min-height:46px;text-align:left;padding:12px 28px 12px 0;font-weight:650;color:#10533f}
+#networkTeam summary::-webkit-details-marker{display:none}
+#networkTeam summary:after{content:"＋";position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:18px}
+#networkTeam details[open]>summary:after{content:"−"}
+#networkTeam #networkExpand>summary{background:#074936;color:white;padding:16px 36px 16px 16px;font-size:18px}
+#networkTeam #networkExpand>summary:after{right:14px}
+#networkTeam summary small{display:block;letter-spacing:1.5px;color:#f6d990;font-size:11px;margin-bottom:4px}
+#networkTeam summary strong,#networkTeam summary span{display:block;color:inherit}
+#networkTeam summary span{font-size:14px;font-weight:500;color:#456459;margin-top:4px}
+#networkTeam .ntBody{padding:clamp(9px,3vw,18px)}
+#networkTeam :is(button,input,select){display:block;width:100%;padding:10px 9px;min-height:46px;height:auto;background:white;border-radius:11px;border:1px solid #bdd6ca;color:#104e3d;line-height:1.3;font-size:16px;margin:5px 0;white-space:normal;box-shadow:none}
+#networkTeam button{font-size:14px;font-weight:650}
+#networkTeam :is(button[aria-pressed=true],.ntPrimary){background:#09583f;color:white;border-color:#09583f}
+#networkTeam :is(.ntSwitch,.ntPeriod){display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px}
+#networkTeam .ntCard{padding:0 12px;margin:10px 0;border:1px solid #d4e5dc;border-radius:14px;background:white}
+#networkTeam :is(.ntPlace,.ntAssign){border-top:1px solid #dae7df;padding:10px 0}
+#networkTeam p{margin:6px 0;font-size:14px;color:#405f55}
+#networkTeam .ntGood{color:#006641}
+#networkTeam .ntAlert,#networkTeam .ntDanger,#networkTeam [role=alert]{color:#943121}
+#networkTeam .ntDanger{border-color:#edbbad}
+#networkTeam .ntNote{font-size:13px}
+#networkTeam :disabled{opacity:.55}
+#networkTeam :focus-visible{outline:3px solid #b28624;outline-offset:1px}
+@media(max-width:380px){#networkTeam .ntSwitch button{padding:8px 3px;font-size:13px}}

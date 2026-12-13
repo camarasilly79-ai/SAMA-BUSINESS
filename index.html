@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=release85" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=release94" defer></script>
+<script src="app.js?v=release95" defer></script>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -114,7 +114,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 #transferBox fieldset button{background:white;color:#93382f}
 #transferBox p{font-size:14px;line-height:1.5}
 #transferBox button:disabled{opacity:.6}
-</style></head>
+</style><link rel="stylesheet" href="network-team.css?v=95">
+<script defer src="network-team.js?v=95"></script>
+</head>
 
 <body>
   <div id="authScreen" class="auth-screen">
@@ -871,6 +873,18 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 
             <section class="settings-panel" data-settings-content="team" hidden>
               <h2>Équipe et accès</h2>
+<section id="networkTeam" hidden>
+ <details id="networkExpand">
+ <summary><small>PREMIUM · SIÈGE</small><strong>Équipe multi-boutiques</strong></summary>
+ <div class="ntBody">
+ <div class="ntSwitch"><button type="button" data-nt="people" aria-pressed="true">Collaborateurs</button><button type="button" data-nt="shops" aria-pressed="false">Boutiques</button></div>
+ <input id="networkSearch" type="search" aria-label="Rechercher un collaborateur" placeholder="Rechercher un nom">
+ <select id="networkShop" aria-label="Filtrer par boutique"><option value="">Toutes les boutiques</option></select>
+ <div class="ntPeriod"><select id="networkDays" aria-label="Période"><option value="1">Aujourd’hui</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select><button type="button" id="networkRefresh">Actualiser</button></div>
+ <p id="networkStatus" role="status"></p><strong id="networkStats"></strong>
+ <div id="networkList"></div>
+ <p class="ntNote">Ventes attribuées aux collaborateurs, hors propriétaire. Le CA net déduit les retours de la période. Les fiches affichent les 10 dernières opérations par accès.</p>
+ </div></details></section>
               <details class="teamAdd"><summary>＋ Ajouter un collaborateur</summary>
 <form id="staffCreateForm" class="staff-create-form">
                 <label for="staffFullName">Nom complet</label>
