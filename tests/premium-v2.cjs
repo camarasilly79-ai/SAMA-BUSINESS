@@ -58,3 +58,48 @@ assert.match(profit(report,{...previous,expenses_total:null}),/incomplets/);
  assert.match(await ask("tomorrow"),/10000/);
  assert.match(await ask("forecast"),/2026-12-14/);
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+for (const [q,last,expected] of [
+ ["Ñaata laa jaay tey ?","","sales"],["Lan laa war a jënd ?","","stock"],
+ ["Te suba ?","sales","tomorrow"],["Et demain ?","forecast","tomorrow"],
+ ["Et demain ?","expense",""],["Donne-moi des conseils","","advice"],
+ ["Lan laa war a def ?","","advice"],["Depaas yi tey","","expense"],
+ ["Combien vais-je vendre demain ?","","tomorrow"],["Supprime les dépenses","",""],
+ ["Et pourquoi ?","profit","profit"],["Combien ai-je vendu aujourd’hui ?","","sales"]
+]) assert.equal(chat.questionType(q,last),expected,q);
+(async()=>{
+ const g={getDailyReports:async()=>rows,getProducts:async()=>[product],getExpenses:async()=>[],getSales:async()=>[
+  ...sales,{business_id:"A",occurred_at:day,status:"completed",total_amount:100},
+  {business_id:"B",occurred_at:day,status:"completed",total_amount:999},
+  {business_id:"A",occurred_at:day,status:"cancelled",total_amount:500}]};
+ const ask=(t,wo)=>chat.answerQuestion(t,"A",day,g,String,wo);
+ assert.match(await ask("sales",true),/Njaay.*1 · 100$/);
+ assert.match(await ask("advice"),/Pain/);
+ assert.match(await ask("stock",true),/Li des/);
+ assert.match(await ask("tomorrow",true),/suba/);
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const elements=[];
+ let rec,active=true;
+ const context={window:{SpeechRecognition:class{
+   start(){rec=this}
+   abort(){this.cancelled=true}
+ }},document:{getElementById:()=>({value:"wo"})},node:(parent,tag,textContent)=>{
+   const el={tag,textContent,style:{},setAttribute(){}};elements.push(el);return el;
+ }};
+ const voice=require('node:vm').runInNewContext(src.slice(src.indexOf(" let stopVoice="),src.indexOf(" function profitAnswer"))+";({voiceControl,stop:()=>stopVoice()})",context);
+ const input={value:"",focus(){}};
+ voice.voiceControl({},input,()=>active,()=>false);
+ const mic=elements.find(x=>x.tag==="button");
+ const transcript={results:[[{transcript:"Ñaata laa jaay tey ?"}]]};
+ mic.onclick();assert.equal(rec.lang,"wo-SN");
+ rec.onresult(transcript);assert.equal(input.value,"Ñaata laa jaay tey ?");
+ input.value="";mic.onclick();voice.stop();assert.ok(rec.cancelled);
+ rec.onresult(transcript);assert.equal(input.value,"");
+ mic.onclick();active=false;rec.onresult(transcript);assert.equal(input.value,"");
+ active=true;mic.onclick();mic.onclick();rec.onerror();assert.match(elements.at(-1).textContent,/indisponible/);
+ delete context.window.SpeechRecognition;
+ voice.voiceControl({},input,()=>active,()=>false);
+ assert.match(elements.at(-1).textContent,/clavier/);
+}

@@ -139,17 +139,78 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
      finally{if(valid())button.disabled=false}
    };
  }
- function questionType(raw,last){
-   const q=raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
-   if(/^(et )?(pourquoi|plus de details|details)[ ?!]*$/.test(q))return last;
-   if(/mois|annee|hier|dernier|semaine prochaine|trimestre/.test(q))return "";
-   if(/benefice|profit|resultat net/.test(q))return /demain|previ/.test(q)?"":"profit";
-   if(/command|reappro|stock|rupture/.test(q))return "stock";
-   if(/depense|frais/.test(q))return /semaine|demain/.test(q)?"":"expense";
-   if(/previ|prevoir|estimation|ventes? demain/.test(q))return /demain/.test(q)?"tomorrow":"forecast";
+ function normalizeQuery(s){
+   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9ŋ]+/g," ").trim();
+ }
+ function questionType(raw,last=""){
+   const q=normalizeQuery(raw);
+   if(/mois|annee|hier|dernier|semaine prochaine|trimestre|demb|weer bi|at mi|supprime|efface|enregistre|achete pour moi|passe une commande/.test(q))return "";
+   if(/^(et |te )?(pourquoi|plus de details|details|lu tax|explique moi)$/.test(q))return last;
+   if(/^(et |te )?(demain|suba)$/.test(q))return ["forecast","tomorrow","sales"].includes(last)?"tomorrow":"";
+   if(/priorit|conseil|recommandation|que faire|quoi faire|lan laa war a def|lan moo g[eë]n|ndigal/.test(q)&&!/stock|command|jend/.test(q))return "advice";
+   if(/benefice|profit|resultat net|gagne|njarin|yokkute|profii|yool|njeggu ndam/.test(q))return /demain|previ|suba/.test(q)?"":"profit";
+   if(/command|reappro|stock|rupture|jend|jeex|manque|ravitail/.test(q))return "stock";
+   if(/depens|frais|sorties d argent|fey|fay|genne|gennal|depans|depaas/.test(q))return /semaine|demain|suba/.test(q)?"":"expense";
+   if(/previ|prevoir|estimation|vendre|vendu|ventes?|chiffre d affaires|\bca\b|jaay|njaay/.test(q)){
+     if(/demain|suba/.test(q))return "tomorrow";
+     if(/previ|prevoir|estimation|7 jours|semaine a venir|fan yi/.test(q))return "forecast";
+     if(/aujourd hui|auj|tey/.test(q))return "sales";
+   }
    return "";
  }
- function profitAnswer(reports,shop,today,money){
+ async function localAdvice(type,shop,today,gateway,money,wo){
+   const end=Date.parse(today),to=new Date(end+86400000).toISOString();
+   if(type==="sales"){
+     const sales=await gateway.getSales({from:new Date(end).toISOString(),to});
+     const rows=sales.filter(s=>s.business_id===shop&&s.status==="completed"&&Date.parse(s.occurred_at)>=end&&Date.parse(s.occurred_at)<end+86400000);
+     if(rows.some(s=>s.total_amount==null||!Number.isFinite(Number(s.total_amount))))throw Error("Montant absent");
+     return (wo?"Njaay yi tey, bala ñuy wàññi li ñu delloo":"Ventes brutes synchronisées aujourd’hui, avant retours")+" · "+rows.length+" · "+money(rows.reduce((a,s)=>a+Number(s.total_amount),0));
+   }
+   const from=new Date(end-28*86400000).toISOString();
+   const [reports,products,sales,expenses]=await Promise.all([gateway.getDailyReports(),gateway.getProducts(),gateway.getSales({from,to:new Date(end).toISOString()}),gateway.getExpenses({from,to})]);
+   const {stock,alerts,skipped,days}=analyseOperations(shop,today,reports,products,sales,expenses);
+   const lines=[(wo?"Fan yi ñu tëj kès bi":"Clôtures sur 28 jours")+" · "+days];
+   for(const x of stock.slice(0,3))lines.push(x.name+" · "+(wo?"Li des ":"Stock ")+x.left+" · "+(x.order==null?(wo?"Seetal li des":"Vérifiez la quantité sur place"):(wo?"Lu ñu la digal nga jënd ":"Achat suggéré pour 7 jours d’activité · ")+x.order));
+   if(stock.length)lines.push(wo?"Wàññil li nga komande ba noppi.":"Déduisez les commandes en cours avant tout achat.");
+   for(const x of alerts.slice(0,2))lines.push((wo?"Seetal li nga fay":"Vérifiez le justificatif")+" · "+x.label+" · "+money(x.value)+" ("+(wo?"digg bi ":"médiane ")+money(x.typical)+")");
+   if(!alerts.length&&!stock.length)lines.push(wo?"Amul lu nu gis ci lim yii.":"Aucune alerte détectée dans les données analysables.");
+   if(skipped)lines.push((wo?"Xeet yi amul lim yu doy":"Catégories sans historique suffisant")+" · "+skipped);
+   if(products.length>=500)lines.push(wo?"500 rekk lañu seet.":"Catalogue limité à 500 produits.");
+   return lines.join("\n");
+ }
+ let stopVoice=()=>{};
+ function voiceControl(area,input,valid,isBusy){
+   const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
+   if(!Engine){node(area,"small","Dictée indisponible ici. Utilisez le clavier ou son micro.");return}
+   const lang=node(area,"select");lang.setAttribute("aria-label","Langue de dictée");
+   for(const [code,label] of [["fr-FR","Français"],["wo-SN","Wolof · selon appareil"]])node(lang,"option",label).value=code;
+   lang.value=document.getElementById("language")?.value==="wo"?"wo-SN":"fr-FR";
+   lang.style.cssText="width:100%;font-size:16px;min-height:44px";
+   const mic=node(area,"button","Dicter une question");mic.type="button";
+   node(area,"small","Le navigateur peut transmettre l’audio à son service de dictée. Relisez le texte avant de valider.");
+   const status=node(area,"p");status.setAttribute("role","status");
+   let active=null;
+   stopVoice=()=>{
+     const old=active;active=null;mic.textContent="Dicter une question";status.textContent="";
+     try{old?.abort()}catch{}
+   };
+   mic.onclick=()=>{
+     if(active){stopVoice();return}
+     if(!valid()||isBusy())return;
+     try{
+       const rec=new Engine();active=rec;rec.lang=lang.value;rec.continuous=false;rec.interimResults=false;
+       rec.onresult=e=>{
+         if(active!==rec||!valid()||isBusy())return;
+         const phrase=e.results[0][0].transcript.trim();
+         stopVoice();input.value=phrase.slice(0,180);input.focus();status.textContent="Relisez puis appuyez sur Demander.";
+       };
+       rec.onerror=()=>{if(active===rec){stopVoice();status.textContent="Dictée indisponible. Vérifiez la langue et l’accès au micro ou écrivez votre question."}};
+       rec.onend=()=>{if(active===rec){stopVoice();status.textContent="Aucun texte reconnu. Réessayez ou utilisez le clavier."}};
+       mic.textContent="Annuler la dictée";status.textContent="Écoute en cours…";rec.start();
+     }catch{stopVoice();status.textContent="Dictée indisponible sur cet appareil."}
+   };
+ }
+ function profitAnswer(reports,shop,today,money,wo=false){
    const day=86400000,end=Date.parse(today),monday=end-((new Date(end).getUTCDay()+6)%7)*day;
    const map=new Map(),iso=t=>new Date(t).toISOString().slice(0,10);
    const keys=["net_profit","net_sales_total","cost_of_goods","expenses_total"];
@@ -167,34 +228,39 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
      dates.push(iso(t).slice(5).split("-").reverse().join("/"));
      keys.forEach((k,i)=>{now[i]+=Number(a[k]);before[i]+=Number(b[k])});
    }
+   if(!dates.length&&wo)return "Amul fan yu ñu mën a méngale ci ñaari ayu-bés yi.";
    if(!dates.length)return "Aucune clôture comparable cette semaine. Il faut au moins un même jour clôturé cette semaine et la semaine passée.";
    const delta=now[0]-before[0],signed=x=>(x>0?"+":"")+money(x);
    const effects=[["Ventes nettes",now[1]-before[1]],["Coût des articles vendus",before[2]-now[2]],["Dépenses",before[3]-now[3]]];
    const residual=delta-effects.reduce((s,x)=>s+x[1],0);
    if(residual)effects.push(["Écart à vérifier dans les rapports",residual]);
+   if(wo)return "Njariñ li ci fan yii ("+dates.join(", ")+") · "+money(now[0])+" · Ayu-bés bi weesu "+money(before[0])+" · Wuute bi "+signed(delta)+"\nNjaay "+signed(effects[0][1])+" · Njëgu ndab yi "+signed(effects[1][1])+" · Depaas "+signed(effects[2][1])+(residual?" · Seetal "+signed(residual):"");
    return "Jours comparables uniquement ("+dates.join(", ")+") face aux mêmes jours de la semaine passée.\nBénéfice net "+money(now[0])+" contre "+money(before[0])+" ("+signed(delta)+").\nEffets sur le bénéfice, du plus important au plus faible\n"+effects.sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>k+" · "+signed(v)).join("\n");
  }
- async function answerQuestion(type,shop,today,gateway,money){
+ async function answerQuestion(type,shop,today,gateway,money,wo=false){
+   if(type==="sales"||type==="advice")return localAdvice(type,shop,today,gateway,money,wo);
    const reports=await gateway.getDailyReports();
-   if(type==="profit")return profitAnswer(reports,shop,today,money);
+   if(type==="profit")return profitAnswer(reports,shop,today,money,wo);
    if(type==="forecast"||type==="tomorrow"){
      const forecast=predictWeek(reports,shop,today);
-     if(forecast.error)return forecast.error;
+     if(forecast.error)return wo?"Limu njaay yi doyul ngir xayma li ëllëg.":forecast.error;
      if(type==="tomorrow"){
        const tomorrow=new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
        const item=forecast.days.find(x=>x.date===tomorrow);
-       return item?"CA net estimé demain · "+money(item.value):"Historique insuffisant pour demain.";
+       return item?(wo?"Njaay li ñu xayma suba · ":"CA net estimé demain · ")+money(item.value):(wo?"Limu njaay yi doyul.":"Historique insuffisant pour demain.");
      }
-     return "CA net estimé sur les 7 prochains jours, aujourd’hui inclus. Jours sans historique suffisant exclus.\n"+forecast.days.map(d=>date(d.date)+" · "+money(d.value)).join("\n");
+     return (wo?"Xayma njaay yi ci 7 fan, dale ko tey. Fan yi amul lim yu doy bokkuñu.\n":"CA net estimé sur les 7 prochains jours, aujourd’hui inclus. Jours sans historique suffisant exclus.\n")+forecast.days.map(d=>date(d.date)+" · "+money(d.value)).join("\n");
    }
    const end=Date.parse(today),from=new Date(end-28*86400000).toISOString();
    if(type==="expense"){
      const expenses=await gateway.getExpenses({from,to:new Date(end+86400000).toISOString()});
      const {alerts,skipped}=analyseOperations(shop,today,reports,[],[],expenses);
+     if(wo)return "Depaas yu yéeme tey · "+alerts.length+" · Xeet yi amul lim yu doy · "+skipped+"\n"+alerts.slice(0,5).map(x=>x.label+" · "+money(x.value)).join("\n");
      return "Dépenses atypiques du jour · "+alerts.length+". Catégories sans historique suffisant · "+skipped+".\n"+alerts.slice(0,5).map(x=>x.label+" · "+money(x.value)+" pour une médiane de "+money(x.typical)).join("\n");
    }
    const [products,sales]=await Promise.all([gateway.getProducts(),gateway.getSales({from,to:new Date(end).toISOString()})]);
    const {stock,days}=analyseOperations(shop,today,reports,products,sales,[]);
+   if(wo)return "Li nga mën a jënd ngir 7 fan. Wàññil li nga komande ba noppi.\n"+(stock.length?stock.slice(0,5).map(x=>x.name+" · Li des "+x.left+" · "+(x.order==null?"Seetal li des":"Jënd "+x.order)).join("\n"):"Gisunu lenn lu jeex ci li ñu seet.")+(products.length>=500?"\n500 rekk lañu seet.":"");
    return "À vérifier avant de commander pour 7 jours d’activité · "+days+" clôtures sur 28. Déduisez les commandes en cours.\n"+
      (stock.length?stock.slice(0,5).map(x=>x.name+" · stock "+x.left+" · "+(x.order==null?"quantité à vérifier, historique insuffisant":x.order+" unité(s) suggérée(s)")).join("\n"):"Aucun seuil ou risque détecté sur les articles analysés.")+
      (stock.length>5?"\n5 priorités sur "+stock.length+". Consultez les alertes pour la suite.":"")+(products.length>=500?"\nCatalogue limité à 500 produits.":"");
@@ -203,7 +269,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    const area=document.createElement("section");box.prepend(area);
    area.style.cssText="background:#f1f8f4;border-radius:16px;padding:14px;border-top:3px solid #c69c47;overflow-wrap:anywhere";
    node(area,"h3","Assistant Premium");
-   node(area,"small","Boutique active · données synchronisées · questions guidées en français");
+   node(area,"small","Boutique active · données synchronisées · français et wolof · lecture seule");
    const shortcuts=node(area,"div");
    shortcuts.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0";
    const log=node(area,"div");log.setAttribute("role","log");
@@ -215,14 +281,16 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    send.type="submit";
    const reset=node(area,"button","Effacer la discussion");reset.type="button";
    let last="",busy=false;
-   reset.onclick=()=>{log.replaceChildren();last="";input.value=""};
-   for(const [label,q] of [["Bénéfice","Pourquoi mon bénéfice a-t-il baissé cette semaine ?"],["Stock","Quels produits commander demain ?"],["Dépenses","Quelles dépenses sont inhabituelles aujourd’hui ?"],["Prévisions","Quelles sont les prévisions de ventes ?"]]){
+   voiceControl(area,input,valid,()=>busy);
+   reset.onclick=()=>{stopVoice();log.replaceChildren();last="";input.value=""};
+   for(const [label,q] of [["Mes priorités","Que faire en priorité ?"],["Ventes du jour","Combien ai-je vendu aujourd’hui ?"],["Bénéfice","Pourquoi mon bénéfice a-t-il baissé cette semaine ?"],["Stock","Quels produits commander demain ?"],["Dépenses","Quelles dépenses sont inhabituelles aujourd’hui ?"],["Prévisions","Quelles sont les prévisions de ventes ?"]]){
      const b=node(shortcuts,"button",label);b.type="button";b.style.cssText="width:auto;min-height:44px";
      b.onclick=()=>{input.value=q;form.requestSubmit()};
    }
    form.onsubmit=async e=>{
      e.preventDefault();
      if(busy||!valid()||!input.value.trim())return;
+     stopVoice();
      const q=input.value.trim(),type=questionType(q,last),today=getDakarDateKey();
      input.value="";busy=true;
      area.querySelectorAll("button,input").forEach(b=>b.disabled=true);
@@ -231,7 +299,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
      if(log.childElementCount>6)log.firstElementChild.remove();
      log.scrollTop=log.scrollHeight;
      try{
-       if(!type){reply.textContent="Je peux comparer le bénéfice de cette semaine, suggérer des commandes, repérer les dépenses atypiques du jour ou estimer les ventes sur 7 jours.";return}
+       if(!type){reply.textContent="Essayez « Mes priorités », « Ventes du jour », « Bénéfice cette semaine », « Dépenses atypiques », « Prévisions » ou « Lan laa war a jënd ? ».";return}
        const gateway=window.SamaGateway;
        const read=key=>async filters=>{
          if(!valid()||!window.SamaStaffSession.getSessionToken())throw Error("Session expirée");
@@ -242,7 +310,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
        const result=await answerQuestion(type,shop,today,{
          getDailyReports:read("getDailyReports"),getProducts:read("getProducts"),
          getSales:read("getSales"),getExpenses:read("getExpenses")
-       },cash);
+       },cash,document.getElementById("language")?.value==="wo"||/\b(tey|suba|lan|lu|jënd|jaay|njarin|depaas|jeex|jend)\b/i.test(normalizeQuery(q)));
        if(!valid()||!window.SamaStaffSession.getSessionToken()){log.replaceChildren();return}
        reply.textContent=today===getDakarDateKey()?result:"La date a changé. Relancez la question.";
        last=type;
@@ -263,7 +331,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
  const node=(parent,tag,value="",cls="")=>{const e=document.createElement(tag);e.className=cls;e.textContent=value;parent.append(e);return e};
  const controls=()=>panel.querySelectorAll("button,input");
  function clear(){
-   get("Insights").replaceChildren();request++;last=0;model=null;saving=false;panel.hidden=true;
+   stopVoice();get("Insights").replaceChildren();request++;last=0;model=null;saving=false;panel.hidden=true;
    get("Body").hidden=true;get("Edit").open=false;get("Amount").value="";
    get("Rankings").replaceChildren();get("Graph").replaceChildren();
    for(const id of ["Status","Shop","Revenue","Basket","Margin","Markup","Rate","Month","GoalText","Gap","Growth"])get(id).textContent="";
@@ -382,6 +450,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    if(!allowed()){clear();return}
    if(saving||(!force&&(Date.now()-last<60000||get("Edit").open)))return;
    if(!navigator.onLine){clear();panel.hidden=false;get("Status").textContent="Connexion requise pour consulter les chiffres synchronisés.";return}
+   stopVoice();
    const id=++request,profile=owner(),shop=currentBusinessId;
    const valid=()=>id===request&&shop===currentBusinessId&&profile===owner()&&allowed();
    last=Date.now();saving=target!==null;
@@ -421,6 +490,8 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
  };
  get("Amount").oninput=e=>e.target.setCustomValidity("");
  get("Refresh").onclick=()=>refresh(true);
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)stopVoice()});
+ window.addEventListener("pagehide",()=>stopVoice());
  window.addEventListener("sama:profile-changed",clear);
  window.addEventListener("offline",()=>{clear();refresh(true)});
  window.addEventListener("online",()=>refresh(true));
