@@ -154,7 +154,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    if(/previ|prevoir|estimation|vendre|vendu|ventes?|chiffre d affaires|\bca\b|jaay|njaay/.test(q)){
      if(/demain|suba/.test(q))return "tomorrow";
      if(/previ|prevoir|estimation|7 jours|semaine a venir|fan yi/.test(q))return "forecast";
-     if(/aujourd hui|auj|tey/.test(q))return "sales";
+     if(/aujourd hui|du jour|auj|tey/.test(q))return "sales";
    }
    return "";
  }
@@ -270,6 +270,14 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    area.style.cssText="background:#f1f8f4;border-radius:16px;padding:14px;border-top:3px solid #c69c47;overflow-wrap:anywhere";
    node(area,"h3","Assistant Premium");
    node(area,"small","Boutique active · données synchronisées · français et wolof · lecture seule");
+   const choice=node(area,"label");
+   choice.style.cssText="display:flex;align-items:center;gap:10px;margin:12px 0";
+   const ai=node(choice,"input");ai.type="checkbox";ai.checked=false;
+   ai.style.cssText="width:22px;height:22px;flex:none";
+   node(choice,"b","Activer la conversation avec OpenAI");
+   node(area,"small","Facultatif · En activant cette option, vous envoyez à OpenAI votre question, les deux derniers échanges IA et les totaux de la période choisie, de la précédente et du mois, objectif inclus. Évitez les données personnelles et codes secrets. Vérifiez les conseils. 20 essais par jour et par boutique, espacés de 5 secondes.");
+   const history=[];
+   ai.onchange=()=>{history.length=0;last="";log.replaceChildren()};
    const shortcuts=node(area,"div");
    shortcuts.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0";
    const log=node(area,"div");log.setAttribute("role","log");
@@ -282,7 +290,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    const reset=node(area,"button","Effacer la discussion");reset.type="button";
    let last="",busy=false;
    voiceControl(area,input,valid,()=>busy);
-   reset.onclick=()=>{stopVoice();log.replaceChildren();last="";input.value=""};
+   reset.onclick=()=>{history.length=0;stopVoice();log.replaceChildren();last="";input.value=""};
    for(const [label,q] of [["Mes priorités","Que faire en priorité ?"],["Ventes du jour","Combien ai-je vendu aujourd’hui ?"],["Bénéfice","Pourquoi mon bénéfice a-t-il baissé cette semaine ?"],["Stock","Quels produits commander demain ?"],["Dépenses","Quelles dépenses sont inhabituelles aujourd’hui ?"],["Prévisions","Quelles sont les prévisions de ventes ?"]]){
      const b=node(shortcuts,"button",label);b.type="button";b.style.cssText="width:auto;min-height:44px";
      b.onclick=()=>{input.value=q;form.requestSubmit()};
@@ -299,6 +307,29 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
      if(log.childElementCount>6)log.firstElementChild.remove();
      log.scrollTop=log.scrollHeight;
      try{
+       if(ai.checked){
+         let notice="IA indisponible.";
+         try{
+           const session=checkoutOwnerSession();
+           if(!session||!valid())return;
+           const {data,error}=await supabaseClient.functions.invoke("sama-assistant",{
+             headers:{"x-sama-session":session},
+             body:{shop,period,question:q,history:history.slice(-4),consent:true}
+           });
+           if(!valid()||session!==window.SamaStaffSession.getSessionToken()||today!==getDakarDateKey()){
+             log.replaceChildren();history.length=0;return;
+           }
+           if(error?.context?.status===429)notice="Limite atteinte. Patientez 5 secondes ou réessayez demain.";
+           if(!error&&typeof data?.answer==="string"&&data.answer.trim()){
+             reply.textContent="OpenAI · "+data.answer;
+             history.push(q,data.answer.slice(0,900));
+             if(history.length>4)history.splice(0,2);
+             last=type;return;
+           }
+         }catch{if(!valid())return}
+         if(!type){reply.textContent=notice+" Essayez une question guidée.";return}
+         node(turn,"small",notice+" Réponse de l’assistant local.");
+       }
        if(!type){reply.textContent="Essayez « Mes priorités », « Ventes du jour », « Bénéfice cette semaine », « Dépenses atypiques », « Prévisions » ou « Lan laa war a jënd ? ».";return}
        const gateway=window.SamaGateway;
        const read=key=>async filters=>{
