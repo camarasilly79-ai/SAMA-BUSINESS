@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const src=require('node:fs').readFileSync('performance.js','utf8');
+const predict=require('node:vm').runInNewContext(src.slice(src.indexOf('function predictWeek'),src.indexOf(' const owner='))+';predictWeek');
+const day='2026-12-14';
+const rows=Array.from({length:42},(_,i)=>({business_id:'A',business_date:new Date(Date.parse(day)-(i+1)*86400000).toISOString().slice(0,10),net_sales_total:i%7===6?20000:10000}));
+const run=r=>predict(r,'A',day);
+assert.equal(run(rows).days[0].value,20000);
+assert.equal(run(rows).errorRate,0);
+assert.ok(run(rows.slice(0,27)).error);
+assert.ok(run(rows.slice(4)).error);
+assert.ok(run([...rows,rows[0]]).error);
+assert.equal(run(rows.filter((_,i)=>i%7!==6)).days.length,6);
+assert.equal(run([...rows,{...rows[0],business_id:'B'}]).days.length,7);
+assert.ok(run(rows.map((r,i)=>i<7?{...r,net_sales_total:100}:r)).error);
+assert.ok(run(rows.map(r=>({...r,net_sales_total:0}))).error);

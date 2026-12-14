@@ -2,6 +2,41 @@
 (()=>{
  const get=id=>document.getElementById("k"+id), panel=document.getElementById("performance97");
  if(!panel)return;
+// Régression par voisins proches sur dates et jours de semaine.
+function predictWeek(reports,shop,today){
+ const day=86400000, end=Date.parse(today);
+ const rows=new Map();
+ for(const r of reports){
+   if(r.business_id!==shop)continue;
+   const t=Date.parse(r.business_date);
+   if(!Number.isFinite(t)||t>=end||t<end-84*day)continue;
+   const net=r.net_sales_total??(r.returns_total!=null&&r.sales_total!=null?Number(r.sales_total)-Number(r.returns_total):null);
+   if(rows.has(t)||net==null||!Number.isFinite(Number(net)))return {error:"Rapports incomplets ou en double. Vérifiez les clôtures."};
+   rows.set(t,Number(net));
+ }
+ const history=[...rows].sort((a,b)=>a[0]-b[0]);
+ if(history.length<28||history.at(-1)[0]<end-3*day)
+   return {error:"Prévision disponible avec 28 clôtures sur 84 jours, dont une dans les 3 derniers jours. Actuellement "+history.length+"."};
+ function estimate(data,t){
+   const near=data.filter(([x])=>(t-x)%(7*day)===0).slice(-5);
+   if(near.length<3)return null;
+   const weights=near.map(([x])=>day/(t-x));
+   return near.reduce((sum,[,v],i)=>sum+v*weights[i],0)/weights.reduce((a,b)=>a+b);
+ }
+ let count=0,loss=0,scale=0;
+ for(let i=history.length-7;i<history.length;i++){
+   const [t,y]=history[i],v=estimate(history.slice(0,i),t);
+   if(v==null)continue;
+   count++;loss+=Math.abs(y-v);scale+=Math.abs(y);
+ }
+ if(count<5||!scale||loss/scale>0.4)return {error:"Historique trop irrégulier pour une estimation fiable cette semaine."};
+ const days=[];
+ for(let i=0;i<7;i++){
+   const t=end+i*day,v=estimate(history,t);
+   if(v!=null)days.push({date:new Date(t).toISOString().slice(0,10),value:Math.round(v)});
+ }
+ return {days,errorRate:loss/scale,count};
+}
  const owner=()=>window.SamaStaffSession?.getActiveProfile?.();
  const allowed=()=>owner()?.role==="owner" && currentBusinessId && getEffectiveSubscriptionPlan()==="premium" && canViewBusinessAnalytics();
  let period="month",request=0,last=0,model=null,saving=false;
@@ -11,7 +46,7 @@
  const node=(parent,tag,value="",cls="")=>{const e=document.createElement(tag);e.className=cls;e.textContent=value;parent.append(e);return e};
  const controls=()=>panel.querySelectorAll("button,input");
  function clear(){
-   request++;last=0;model=null;saving=false;panel.hidden=true;
+   get("Insights").replaceChildren();request++;last=0;model=null;saving=false;panel.hidden=true;
    get("Body").hidden=true;get("Edit").open=false;get("Amount").value="";
    get("Rankings").replaceChildren();get("Graph").replaceChildren();
    for(const id of ["Status","Shop","Revenue","Basket","Margin","Markup","Rate","Month","GoalText","Gap","Growth"])get(id).textContent="";
@@ -66,6 +101,44 @@
      });
    }
  }
+ async function insights(valid,shop){
+   const box=get("Insights");box.replaceChildren();
+   const row=(title,value,note,warn=false)=>{
+     const el=node(box,"div","","kRow");
+     node(el,"b",title);node(el,"strong",value,warn?"kNegative":"");node(el,"small",note);
+   };
+   const c=model.metrics.current,p=model.metrics.previous;
+   node(box,"h3","Analyse Premium · période choisie");
+   if(c.sales_count&&p.sales_count){
+     const volume=(c.sales_count-p.sales_count)*p.net/p.sales_count;
+     const basket=c.net-p.net-volume;
+     row("Variation du CA net",cash(c.net-p.net),"Effet du nombre de ventes "+cash(volume)+" · Effet du panier moyen "+cash(basket)+". Retours inclus.");
+   }
+   if(c.net>0&&p.net>0){
+     const points=100*(p.cost/p.net-c.cost/c.net);
+     row("Évolution du taux de marge",fmt(points,1)+" points",points<=-5?"Baisse de 5 points ou plus. Vérifiez les coûts d’achat et les remises.":"Comparaison avec la période précédente.",points<=-5);
+   }
+   const losses=model.products.filter(x=>x.margin<0).sort((a,b)=>a.margin-b.margin);
+   if(losses.length)row("Marge négative · "+losses.length+" produit(s)",losses[0].name+" · "+cash(losses[0].margin),"Contrôlez d’abord les retours, le prix et le coût de cet article.",true);
+   node(box,"h3","Prévisions IA · dès aujourd’hui");
+   const hint=node(box,"p","Lecture des clôtures synchronisées…");
+   try{
+     const reports=await window.SamaGateway.getDailyReports();
+     if(!valid())return;
+     const result=predictWeek(reports,shop,getDakarDateKey());
+     if(result.error){hint.textContent=result.error;return}
+     const {days,errorRate,count}=result;
+     hint.textContent="CA net estimé sur "+days.length+"/7 jours. Jours sans historique suffisant exclus. Erreur absolue cumulée rapportée au CA absolu sur "+count+" clôtures récentes : "+fmt(errorRate*100,1)+" %.";
+     const peak=days.reduce((a,b)=>a.value>=b.value?a:b);
+     const total=days.reduce((s,x)=>s+x.value,0);
+     row("Total des jours estimés",cash(total),"Modèle local · 3 à 5 clôtures du même jour de semaine, pondérées par récence. Estimations indicatives.");
+     if(peak.value>0&&peak.value>1.2*total/days.length)
+       row("Pic prévu le "+date(peak.date),cash(peak.value),"Plus de 20 % au-dessus de la moyenne prévue. Vérifiez les stocks des meilleures ventes et les effectifs avant cette date.",true);
+     else row("Conseil","Pas de pic positif marqué","Gardez le rythme habituel et vérifiez les clôtures manquantes.");
+     const detail=node(box,"details","","kFold");node(detail,"summary","Détail par jour");
+     for(const d of days)node(detail,"p",date(d.date)+" · "+cash(d.value));
+   }catch{if(valid())hint.textContent="Prévisions indisponibles. Actualisez les rapports."}
+ }
  function draw(){
    const c=model.metrics.current,p=model.metrics.previous;
    get("Body").hidden=false;
@@ -104,7 +177,7 @@
      const {data,error}=await supabaseClient.rpc("sama_performance_v97",args);
      if(!valid())return;
      if(error)throw error;
-     model=data;draw();
+     model=data;draw();void insights(valid,shop);
      get("Status").textContent=(saving?"Objectif enregistré · ":"")+date(data.start)+" – "+date(data.end);
    }catch(e){
      if(id!==request)return;
