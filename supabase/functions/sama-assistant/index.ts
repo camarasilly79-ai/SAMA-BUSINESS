@@ -46,4 +46,4 @@ export async function handle(req:Request,env:(name:string)=>string|undefined,htt
    return json(502,{});
  }catch{return json(503,{})}
 }
-if(import.meta.main && typeof Deno!=="undefined")Deno.serve(req=>handle(req,k=>Deno.env.get(k),fetch));
+if(typeof Deno!=="undefined")Deno.serve(req=>handle(req,k=>Deno.env.get(k),fetch));
