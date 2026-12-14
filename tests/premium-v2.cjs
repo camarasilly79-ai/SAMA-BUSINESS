@@ -32,3 +32,29 @@ assert.equal(check(product,undefined,[],[...spend.slice(1),high]).skipped,1);
 assert.equal(check(product,undefined,[],[...spend,{...high,amount:1999}]).alerts.length,0);
 assert.equal(check(product,undefined,sales.map(s=>({...s,sale_returns:[]}))).stock[0].order,17);
 assert.equal(check(product,undefined,sales.map(s=>({...s,status:'cancelled'}))).stock.length,0);
+
+
+const chat=require('node:vm').runInNewContext(src.slice(src.indexOf('function predictWeek'),src.indexOf(' const owner='))+';({questionType,profitAnswer,answerQuestion})',{getDakarDateKey:d=>d.toISOString().slice(0,10),date:d=>d});
+assert.equal(chat.questionType("Pourquoi mon bénéfice a-t-il baissé cette semaine ?"),"profit");
+assert.equal(chat.questionType("Quels produits dois-je commander demain ?"),"stock");
+assert.equal(chat.questionType("Dépenses atypiques ?"),"expense");
+assert.equal(chat.questionType("Prévisions demain ?"),"tomorrow");
+assert.equal(chat.questionType("Bénéfice du mois ?"),"");
+assert.equal(chat.questionType("Bonjour"),"");
+const report={business_id:"A",business_date:day,net_sales_total:11000,net_profit:3000,cost_of_goods:5000,expenses_total:3000};
+const previous={...report,business_date:"2026-12-07",net_sales_total:10000,net_profit:5000,expenses_total:1000,cost_of_goods:4000};
+const profit=(...rs)=>chat.profitAnswer(rs,"A",day,String);
+assert.match(profit(report,previous),/3000 contre 5000 \(-2000\)/);
+assert.match(profit(report,previous),/Dépenses · -2000/);
+assert.equal(profit(report,previous,{...report,business_id:"B"}),profit(report,previous));
+assert.match(profit(report),/Aucune clôture/);
+assert.match(profit(report,report,previous),/Deux rapports/);
+assert.match(profit(report,{...previous,expenses_total:null}),/incomplets/);
+(async()=>{
+ const gateway={getDailyReports:async()=>rows,getProducts:async()=>[product],getSales:async()=>sales,getExpenses:async()=>[...spend,{...high,name:"Taxi"}]};
+ const ask=t=>chat.answerQuestion(t,"A",day,gateway,String);
+ assert.match(await ask("expense"),/Taxi · 3000/);
+ assert.match(await ask("stock"),/Pain · stock 4/);
+ assert.match(await ask("tomorrow"),/10000/);
+ assert.match(await ask("forecast"),/2026-12-14/);
+})().catch(e=>{console.error(e);process.exitCode=1});

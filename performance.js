@@ -139,6 +139,121 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
      finally{if(valid())button.disabled=false}
    };
  }
+ function questionType(raw,last){
+   const q=raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+   if(/^(et )?(pourquoi|plus de details|details)[ ?!]*$/.test(q))return last;
+   if(/mois|annee|hier|dernier|semaine prochaine|trimestre/.test(q))return "";
+   if(/benefice|profit|resultat net/.test(q))return /demain|previ/.test(q)?"":"profit";
+   if(/command|reappro|stock|rupture/.test(q))return "stock";
+   if(/depense|frais/.test(q))return /semaine|demain/.test(q)?"":"expense";
+   if(/previ|prevoir|estimation|ventes? demain/.test(q))return /demain/.test(q)?"tomorrow":"forecast";
+   return "";
+ }
+ function profitAnswer(reports,shop,today,money){
+   const day=86400000,end=Date.parse(today),monday=end-((new Date(end).getUTCDay()+6)%7)*day;
+   const map=new Map(),iso=t=>new Date(t).toISOString().slice(0,10);
+   const keys=["net_profit","net_sales_total","cost_of_goods","expenses_total"];
+   for(const r of reports){
+     if(r.business_id!==shop||!(r.business_date>=iso(monday-7*day)&&r.business_date<=today))continue;
+     if(map.has(r.business_date))return "Deux rapports portent la même date. Vérifiez les clôtures.";
+     map.set(r.business_date,r);
+   }
+   const now=[0,0,0,0],before=[0,0,0,0],dates=[];
+   for(let t=monday;t<=end;t+=day){
+     const a=map.get(iso(t)),b=map.get(iso(t-7*day));
+     if(!a||!b)continue;
+     if([a,b].some(r=>keys.some(k=>r[k]==null||r[k]===""||!Number.isFinite(Number(r[k])))))
+       return "Rapports incomplets. Vérifiez les montants des clôtures.";
+     dates.push(iso(t).slice(5).split("-").reverse().join("/"));
+     keys.forEach((k,i)=>{now[i]+=Number(a[k]);before[i]+=Number(b[k])});
+   }
+   if(!dates.length)return "Aucune clôture comparable cette semaine. Il faut au moins un même jour clôturé cette semaine et la semaine passée.";
+   const delta=now[0]-before[0],signed=x=>(x>0?"+":"")+money(x);
+   const effects=[["Ventes nettes",now[1]-before[1]],["Coût des articles vendus",before[2]-now[2]],["Dépenses",before[3]-now[3]]];
+   const residual=delta-effects.reduce((s,x)=>s+x[1],0);
+   if(residual)effects.push(["Écart à vérifier dans les rapports",residual]);
+   return "Jours comparables uniquement ("+dates.join(", ")+") face aux mêmes jours de la semaine passée.\nBénéfice net "+money(now[0])+" contre "+money(before[0])+" ("+signed(delta)+").\nEffets sur le bénéfice, du plus important au plus faible\n"+effects.sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>k+" · "+signed(v)).join("\n");
+ }
+ async function answerQuestion(type,shop,today,gateway,money){
+   const reports=await gateway.getDailyReports();
+   if(type==="profit")return profitAnswer(reports,shop,today,money);
+   if(type==="forecast"||type==="tomorrow"){
+     const forecast=predictWeek(reports,shop,today);
+     if(forecast.error)return forecast.error;
+     if(type==="tomorrow"){
+       const tomorrow=new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
+       const item=forecast.days.find(x=>x.date===tomorrow);
+       return item?"CA net estimé demain · "+money(item.value):"Historique insuffisant pour demain.";
+     }
+     return "CA net estimé sur les 7 prochains jours, aujourd’hui inclus. Jours sans historique suffisant exclus.\n"+forecast.days.map(d=>date(d.date)+" · "+money(d.value)).join("\n");
+   }
+   const end=Date.parse(today),from=new Date(end-28*86400000).toISOString();
+   if(type==="expense"){
+     const expenses=await gateway.getExpenses({from,to:new Date(end+86400000).toISOString()});
+     const {alerts,skipped}=analyseOperations(shop,today,reports,[],[],expenses);
+     return "Dépenses atypiques du jour · "+alerts.length+". Catégories sans historique suffisant · "+skipped+".\n"+alerts.slice(0,5).map(x=>x.label+" · "+money(x.value)+" pour une médiane de "+money(x.typical)).join("\n");
+   }
+   const [products,sales]=await Promise.all([gateway.getProducts(),gateway.getSales({from,to:new Date(end).toISOString()})]);
+   const {stock,days}=analyseOperations(shop,today,reports,products,sales,[]);
+   return "À vérifier avant de commander pour 7 jours d’activité · "+days+" clôtures sur 28. Déduisez les commandes en cours.\n"+
+     (stock.length?stock.slice(0,5).map(x=>x.name+" · stock "+x.left+" · "+(x.order==null?"quantité à vérifier, historique insuffisant":x.order+" unité(s) suggérée(s)")).join("\n"):"Aucun seuil ou risque détecté sur les articles analysés.")+
+     (stock.length>5?"\n5 priorités sur "+stock.length+". Consultez les alertes pour la suite.":"")+(products.length>=500?"\nCatalogue limité à 500 produits.":"");
+ }
+ function assistantPanel(box,valid,shop){
+   const area=document.createElement("section");box.prepend(area);
+   area.style.cssText="background:#f1f8f4;border-radius:16px;padding:14px;border-top:3px solid #c69c47;overflow-wrap:anywhere";
+   node(area,"h3","Assistant Premium");
+   node(area,"small","Boutique active · données synchronisées · questions guidées en français");
+   const shortcuts=node(area,"div");
+   shortcuts.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0";
+   const log=node(area,"div");log.setAttribute("role","log");
+   log.style.cssText="max-height:310px;overflow:auto;white-space:pre-line";
+   const form=node(area,"form"),input=node(form,"input"),send=node(form,"button","Demander");
+   input.placeholder="Quels produits commander demain ?";
+   input.setAttribute("aria-label","Question sur la boutique");input.maxLength=180;input.required=true;
+   input.style.cssText="width:100%;box-sizing:border-box;font-size:16px";
+   send.type="submit";
+   const reset=node(area,"button","Effacer la discussion");reset.type="button";
+   let last="",busy=false;
+   reset.onclick=()=>{log.replaceChildren();last="";input.value=""};
+   for(const [label,q] of [["Bénéfice","Pourquoi mon bénéfice a-t-il baissé cette semaine ?"],["Stock","Quels produits commander demain ?"],["Dépenses","Quelles dépenses sont inhabituelles aujourd’hui ?"],["Prévisions","Quelles sont les prévisions de ventes ?"]]){
+     const b=node(shortcuts,"button",label);b.type="button";b.style.cssText="width:auto;min-height:44px";
+     b.onclick=()=>{input.value=q;form.requestSubmit()};
+   }
+   form.onsubmit=async e=>{
+     e.preventDefault();
+     if(busy||!valid()||!input.value.trim())return;
+     const q=input.value.trim(),type=questionType(q,last),today=getDakarDateKey();
+     input.value="";busy=true;
+     area.querySelectorAll("button,input").forEach(b=>b.disabled=true);
+     const turn=node(log,"div","","kRow");node(turn,"b",q);
+     const reply=node(turn,"p","Analyse en cours…");
+     if(log.childElementCount>6)log.firstElementChild.remove();
+     log.scrollTop=log.scrollHeight;
+     try{
+       if(!type){reply.textContent="Je peux comparer le bénéfice de cette semaine, suggérer des commandes, repérer les dépenses atypiques du jour ou estimer les ventes sur 7 jours.";return}
+       const gateway=window.SamaGateway;
+       const read=key=>async filters=>{
+         if(!valid()||!window.SamaStaffSession.getSessionToken())throw Error("Session expirée");
+         const data=await gateway[key](filters);
+         if(!valid())throw Error("Boutique modifiée");
+         return data;
+       };
+       const result=await answerQuestion(type,shop,today,{
+         getDailyReports:read("getDailyReports"),getProducts:read("getProducts"),
+         getSales:read("getSales"),getExpenses:read("getExpenses")
+       },cash);
+       if(!valid()||!window.SamaStaffSession.getSessionToken()){log.replaceChildren();return}
+       reply.textContent=today===getDakarDateKey()?result:"La date a changé. Relancez la question.";
+       last=type;
+     }catch{reply.textContent="Lecture impossible. Vérifiez la connexion et actualisez vos performances."}
+     finally{
+       busy=false;
+       if(valid()){area.querySelectorAll("button,input").forEach(b=>b.disabled=false);log.scrollTop=log.scrollHeight}
+       else log.replaceChildren();
+     }
+   };
+ }
  const owner=()=>window.SamaStaffSession?.getActiveProfile?.();
  const allowed=()=>owner()?.role==="owner" && currentBusinessId && getEffectiveSubscriptionPlan()==="premium" && canViewBusinessAnalytics();
  let period="month",request=0,last=0,model=null,saving=false;
@@ -204,7 +319,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    }
  }
  async function insights(valid,shop){
-   const box=get("Insights");box.replaceChildren();
+   const box=get("Insights");box.replaceChildren();assistantPanel(box,valid,shop);
    const row=(title,value,note,warn=false)=>{
      const el=node(box,"div","","kRow");
      node(el,"b",title);node(el,"strong",value,warn?"kNegative":"");node(el,"small",note);
