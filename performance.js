@@ -37,6 +37,108 @@ function predictWeek(reports,shop,today){
  }
  return {days,errorRate:loss/scale,count};
 }
+function analyseOperations(shop,today,reports,products,sales,expenses){
+ const end=Date.parse(today),start=end-28*86400000;
+ const own=x=>x.business_id===shop;
+ const closed=new Set(reports.filter(own).map(x=>x.business_date)
+   .filter(d=>Date.parse(d)>=start&&Date.parse(d)<end));
+ const sold=new Map(),groups=new Map(),alerts=[],stock=[];
+ for(const s of sales.filter(own)){
+   if(s.status!=="completed"||!closed.has(getDakarDateKey(new Date(s.occurred_at))))continue;
+   if(!Array.isArray(s.sale_items))throw Error("Lignes manquantes");
+   const restored=new Map();
+   for(const r of s.sale_returns||[])if(r.restock)
+     restored.set(r.sale_item_id,(restored.get(r.sale_item_id)||0)+Number(r.quantity));
+   for(const item of s.sale_items){
+     const units=Number(item.quantity)-(restored.get(item.id)||0);
+     if(!Number.isFinite(units)||units<0)throw Error("Quantité incohérente");
+     sold.set(item.product_id,(sold.get(item.product_id)||0)+units);
+   }
+ }
+ for(const p of products.filter(own)){
+   if(p.is_active===false||p.stock_quantity==null)continue;
+   const left=Number(p.stock_quantity),minimum=Number(p.low_stock_threshold||0);
+   if(!Number.isFinite(left)||!Number.isFinite(minimum))continue;
+   const units=sold.get(p.id)||0;
+   const rate=closed.size>=7&&Date.parse(p.created_at)<=start?units/closed.size:0;
+   const days=rate?Math.max(0,left)/rate:null;
+   if(left<=Math.max(0,minimum)||(days!==null&&days<=7))
+     stock.push({name:p.name,left,days,order:rate?Math.max(0,Math.ceil(Math.max(7*rate,minimum)-left)):null});
+ }
+ stock.sort((a,b)=>(a.left<=0?0:a.days??Infinity)-(b.left<=0?0:b.days??Infinity));
+ for(const x of expenses.filter(own)){
+   const t=Date.parse(x.occurred_at),value=Number(x.amount);
+   if(!(t>=start&&t<end+86400000&&value>0&&Number.isFinite(value)))continue;
+   const name=String(x.category||"Sans catégorie").trim().toLowerCase();
+   if(!groups.has(name))groups.set(name,{past:[],recent:[]});
+   groups.get(name)[t<end?"past":"recent"].push({value,label:x.name});
+ }
+ const median=a=>{a.sort((x,y)=>x-y);return (a[Math.floor(a.length/2)]+a[Math.floor((a.length-1)/2)])/2};
+ let skipped=0;
+ for(const [category,{past,recent}] of groups){
+   if(!recent.length)continue;
+   if(past.length<5){skipped++;continue}
+   const typical=median(past.map(x=>x.value));
+   const mad=median(past.map(x=>Math.abs(x.value-typical)));
+   for(const x of recent)if(x.value>=Math.max(2*typical,typical+3*mad))
+     alerts.push({...x,category,typical});
+ }
+ return {stock,alerts:alerts.sort((a,b)=>b.value-a.value),skipped,days:closed.size};
+}
+ function operationsPanel(box,valid,shop,reports){
+   const section=node(box,"div","","kFold");
+   node(section,"h3","Stocks et dépenses · 28 derniers jours");
+   node(section,"p","Boutique active · données synchronisées uniquement, indépendantes de la période choisie.");
+   const button=node(section,"button","Vérifier les alertes");
+   button.type="button";
+   const output=node(section,"div");output.setAttribute("role","status");
+   button.onclick=async()=>{
+     if(!valid()||button.disabled)return;
+     button.disabled=true;output.textContent="Analyse en cours…";
+     try{
+       const today=getDakarDateKey(),end=Date.parse(today);
+       const from=new Date(end-28*86400000).toISOString();
+       const gateway=window.SamaGateway;
+       const [products,sales,expenses]=await Promise.all([
+         gateway.getProducts(),gateway.getSales({from,to:new Date(end).toISOString()}),
+         gateway.getExpenses({from,to:new Date(end+86400000).toISOString()})
+       ]);
+       if(!valid())return;
+       if(today!==getDakarDateKey())throw Error("Jour modifié");
+       const data=analyseOperations(shop,today,reports,products,sales,expenses);
+       output.replaceChildren();
+       node(output,"p",data.days+" jours clôturés sur 28. "+(data.days<7?"Seuils de stock uniquement avant 7 clôtures.":"Couverture en jours d’activité selon les ventes moyennes, hors retours remis en stock. Articles de moins de 28 jours exclus des prévisions."));
+       if(products.length>=500)node(output,"p","Catalogue potentiellement incomplet · limite de 500 produits.","kNegative");
+       const list=(title,items,render)=>{
+         const fold=node(output,"details","","kFold");fold.open=items.length>0;
+         node(fold,"summary",title+" ("+items.length+")");
+         if(!items.length)node(fold,"p","Aucun signal sur les données analysées.");
+         let offset=0;
+         function page(){
+           for(const item of items.slice(offset,offset+5)){render(node(fold,"div","","kRow"),item);offset++}
+           if(offset<items.length){
+             const more=node(fold,"button","Voir la suite");more.type="button";
+             more.onclick=()=>{more.remove();page()};
+           }
+         }
+         page();
+       };
+       list("Stock à surveiller",data.stock,(el,x)=>{
+         node(el,"b",x.name+" · "+fmt(x.left,2)+" en stock");
+         node(el,"strong",x.left<=0?"Rupture":x.days===null?"Seuil atteint":"Couverture estimée à "+fmt(x.days,1)+" j","kNegative");
+         node(el,"small",x.order===null?"Vérifiez le stock et les achats en cours.":"Suggestion pour couvrir 7 jours ou atteindre le seuil si supérieur · "+fmt(x.order)+" unité(s), avant déduction des commandes en cours.");
+       });
+       list("Dépenses atypiques du jour",data.alerts,(el,x)=>{
+         node(el,"b",x.label+" · "+x.category);
+         node(el,"strong",cash(x.value),"kNegative");
+         node(el,"small","Médiane habituelle "+cash(x.typical)+". Vérifiez le justificatif et un éventuel doublon.");
+       });
+       node(output,"small","Signal à partir du double de la médiane et de 3 écarts absolus médians au-dessus de celle-ci. Catégories du jour sans 5 dépenses antérieures exclues · "+data.skipped+".");
+       button.textContent="Actualiser les alertes";
+     }catch{if(valid())output.textContent="Analyse indisponible. Actualisez les performances puis réessayez."}
+     finally{if(valid())button.disabled=false}
+   };
+ }
  const owner=()=>window.SamaStaffSession?.getActiveProfile?.();
  const allowed=()=>owner()?.role==="owner" && currentBusinessId && getEffectiveSubscriptionPlan()==="premium" && canViewBusinessAnalytics();
  let period="month",request=0,last=0,model=null,saving=false;
@@ -125,6 +227,7 @@ function predictWeek(reports,shop,today){
    try{
      const reports=await window.SamaGateway.getDailyReports();
      if(!valid())return;
+     operationsPanel(box,valid,shop,reports);
      const result=predictWeek(reports,shop,getDakarDateKey());
      if(result.error){hint.textContent=result.error;return}
      const {days,errorRate,count}=result;
@@ -170,6 +273,7 @@ function predictWeek(reports,shop,today){
    panel.hidden=false;get("Shop").textContent=currentBusinessName;
    get("Status").textContent=saving?"Enregistrement…":"Calcul en cours…";
    if(!saving)get("Body").hidden=true;
+   else get("Insights").replaceChildren();
    if(saving)controls().forEach(b=>b.disabled=true);
    try{
      const args={p_business:shop,p_token:checkoutOwnerSession(),p_period:period};
@@ -182,6 +286,7 @@ function predictWeek(reports,shop,today){
    }catch(e){
      if(id!==request)return;
      get("Status").textContent=e.code==="P0001"?e.message:"Données indisponibles. Actualisez pour vérifier.";
+     if(saving&&valid()&&model)void insights(valid,shop);
      if(saving)get("Status").scrollIntoView({block:"nearest"});
    }finally{
      if(id===request){saving=false;controls().forEach(b=>b.disabled=false)}
