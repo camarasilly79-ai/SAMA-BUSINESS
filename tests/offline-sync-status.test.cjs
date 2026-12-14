@@ -425,12 +425,19 @@ test("offline signed grant rejects tampering, wrong identity, and expiry", async
  vm.runInNewContext(source.slice(begin,end)+"\nglobalThis.verify = verifyOfflineAuthorization;",context);
  const keys=await webcrypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
  const publicKey=await webcrypto.subtle.exportKey("jwk",keys.publicKey);
- const now=Date.now();const identity={user_id:"u",business_id:"b",staff_id:"s",device_id:"d"};
- const claims={...identity,role:"manager",plan:"starter",version:1,issued:now,expires:now+7*86400000};
+ const now=Date.now();const identity={user_id:"u",business_id:"b",staff_id:"s",device_id:"d",sid:"session",role:"manager",plan:"starter"};
+ const claims={...identity,version:2,issued:now,expires:now+7*86400000};
  const payload=Buffer.from(JSON.stringify(claims)).toString("base64url");
  const signature=Buffer.from(await webcrypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},keys.privateKey,new TextEncoder().encode(payload))).toString("base64url");
  const ticket={payload,signature};assert.ok(await context.verify(ticket,identity,now,publicKey));
- assert.equal(await context.verify(ticket,{...identity,device_id:"other"},now,publicKey),null);
+ for(const field of Object.keys(identity)){
+   assert.equal(await context.verify(ticket,{...identity,[field]:"other"},now,publicKey),null);
+ }
+ for(const changes of [{version:1},{expires:claims.expires+1},{role:"cashier"},{sid:""}]){
+   const body=Buffer.from(JSON.stringify({...claims,...changes})).toString("base64url");
+   const sig=Buffer.from(await webcrypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},keys.privateKey,new TextEncoder().encode(body))).toString("base64url");
+   assert.equal(await context.verify({payload:body,signature:sig},{...identity,...changes},now,publicKey),null);
+ }
  assert.equal(await context.verify(ticket,identity,claims.expires,publicKey),null);
  assert.equal(await context.verify({...ticket,payload:Buffer.from(JSON.stringify({...claims,expires:claims.expires+86400000})).toString("base64url")},identity,now,publicKey),null);
  assert.equal(await context.verify(ticket,identity,now),null);
