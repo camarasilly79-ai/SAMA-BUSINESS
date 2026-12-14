@@ -117,7 +117,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 </style><link rel="stylesheet" href="network-team.css?v=95">
 <script defer src="network-team.js?v=95"></script>
 <link rel="stylesheet" href="performance.css?v=97">
-<script defer src="performance.js?v=97"></script></head>
+<script defer src="performance.js?v=108"></script></head>
 
 <body>
   <div id="authScreen" class="auth-screen">
@@ -449,15 +449,15 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <li>Tout ce qui est inclus dans Business</li>
                   <li>Rapports semestriels et annuels</li><li>Gestion de plusieurs boutiques</li>
                   <li>Indicateurs de performance avancés et objectifs mensuels</li>
-                  <li>Analyses approfondies de l’activité <em>(V2 — en préparation)</em></li>
-                  <li>Prévisions et recommandations par IA <em>(V2 — en préparation)</em></li>
-                  <li>Alertes intelligentes <em>(V2 — en préparation)</em></li>
+                  <li>Analyses approfondies et assistant local <em>(V2 · pilote)</em></li>
+                  <li>Prévisions de ventes et conseils de réapprovisionnement <em>(V2 · pilote)</em></li>
+                  <li>Alertes de stock et dépenses atypiques <em>(V2 · pilote)</em></li>
                 </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
                 <button type="button" class="subscription-plan-button" data-unitech-plan="premium">Choisir Premium <span aria-hidden="true">→</span></button>
               </article>
             </div>
-            <p class="subscription-feature-disclaimer">Les fonctions marquées V2 sont en préparation et ne sont pas encore disponibles. Les droits d’accès par formule seront activés progressivement.</p>
+            <p class="subscription-feature-disclaimer">V2 · Analyses et alertes dans Performances pour le propriétaire Premium. Prévisions selon les clôtures disponibles.</p>
 
             <div class="subscription-payment-note">
               <span class="subscription-payment-lock" aria-hidden="true">⌑</span>
@@ -541,6 +541,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
  <div class="kGrid"><div>Panier moyen<b id="kBasket"></b></div><div>Marge brute<b id="kMargin"></b></div><div>Marge / CA<b id="kRate"></b></div><div>Taux de marge<b id="kMarkup"></b></div></div>
  <section class="kGoal"><strong id="kMonth"></strong><p id="kGoalText"></p><progress id="kBar" max="100" value="0" aria-label="Objectif de ventes mensuel"></progress><p id="kGap"></p>
  <details id="kEdit"><summary id="kEditLabel">Fixer un objectif</summary><form id="kForm"><label id="kLabel" for="kAmount">Objectif mensuel en FCFA</label><input type="text" inputmode="numeric" id="kAmount" required maxlength="15" placeholder="Ex. 500 000"><button>Enregistrer</button></form></details></section>
+ <section id="kInsights" class="kInfo" aria-label="Analyse et prévisions"></section>
  <div id="kRankings"></div>
  <details class="kInfo"><summary>Comment lire ces chiffres ?</summary><p>Le panier moyen divise les ventes nettes de retours par le nombre de tickets. La marge brute déduit le coût des articles vendus, avant dépenses. Le taux de marge rapporte cette marge au coût, tandis que Marge / CA la rapporte au chiffre d’affaires net. Un coût laissé à zéro peut surestimer la marge.</p><p>La croissance compare deux périodes consécutives de même durée. La journée en cours est incluse. L’objectif reste celui du mois, quel que soit le filtre.</p><p>La rotation estimée divise les unités nettes vendues par le stock moyen entre le début et la fin de période. Elle dépend des mouvements enregistrés. Un tiret indique des données insuffisantes.</p><p>Les retours sont déduits à la date du remboursement et imputés au vendeur d’origine. Seules les données synchronisées sont incluses.</p></details>
  </div></section>
@@ -1135,3 +1136,4 @@ window.addEventListener("load",()=>{
 </script>
 </body>
 </html>
+
