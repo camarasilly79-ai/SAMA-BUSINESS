@@ -1080,25 +1080,29 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 <script>
 window.addEventListener("load",()=>{
  if(!supabaseClient)return;
- let dialog,busy=false,again=false;
+ const snoozed=new Map();
+ let notice,busy=false,again=false;
  async function check(){
  if(busy){again=true;return}
  busy=true;
  try{
  const {data:{session}}=await supabaseClient.auth.getSession();
  const user=session?.user;
- if(dialog&&dialog.dataset.uid!==user?.id){dialog.remove();dialog=null}
+ if(notice&&notice.dataset.uid!==user?.id){notice.remove();notice=null}
  if(!user||!navigator.onLine)return;
  const result=await supabaseClient.rpc("sama_email_due");
  if(result.error)return;
- if(!result.data){dialog?.remove();dialog=null;return}
- if(dialog||again)return;
- const box=document.createElement("dialog");
+ if(!result.data){notice?.remove();notice=null;return}
+ if(notice||again)return;
+ const key="sama.email.reminder."+user.id;
+ let until=snoozed.get(key)||0;
+ try{until=Math.max(until,Number(localStorage.getItem(key))||0)}catch{}
+ if(Date.now()<until)return;
+ const box=document.createElement("aside");
  box.dataset.uid=user.id;
- box.style.cssText="width:min(88vw,380px);border:none;border-radius:18px;padding:24px;color:#103e32;box-sizing:border-box";
- box.innerHTML='<h2>Confirme ton adresse e-mail</h2><p>Ton premier mois est terminé. Ouvre le lien de confirmation sur cet appareil pour continuer.</p><strong style="overflow-wrap:anywhere"></strong><p role="status"></p><button type="button">Envoyer le lien</button> <button type="button">Déconnexion</button>';
- box.querySelector("strong").textContent=user.email;
- const [send,leave]=box.querySelectorAll("button");
+ box.style.cssText="background:#f0faf5;color:#103e32;border:1px solid #bedfce;border-radius:16px;padding:16px;margin-bottom:16px";
+ box.innerHTML='<strong>Confirmer mon adresse e-mail</strong><p>La confirmation est facultative. Tu peux continuer à utiliser SAMA BUSINESS sans confirmer ton adresse.</p><p role="status"></p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button">Envoyer le lien</button><button type="button" class="secondary-button">Plus tard</button></div>';
+ const [send,later]=box.querySelectorAll("button");
  const status=box.querySelector("p[role]");
  send.onclick=async()=>{
  send.disabled=true;
@@ -1110,9 +1114,13 @@ window.addEventListener("load",()=>{
  }catch{status.textContent="Envoi impossible. Vérifie ta connexion et réessaie dans une minute."}
  setTimeout(()=>send.disabled=false,60000);
  };
- leave.onclick=async()=>{await supabaseClient.auth.signOut({scope:"local"});location.reload()};
- box.oncancel=e=>e.preventDefault();
- document.body.append(box);box.showModal();dialog=box;
+ later.onclick=()=>{
+ const next=Date.now()+30*86400000;
+ snoozed.set(key,next);
+ try{localStorage.setItem(key,String(next))}catch{}
+ box.remove();notice=null;
+ };
+ document.getElementById("view-dashboard").prepend(box);notice=box;
  }catch(e){console.warn("Confirmation indisponible")}finally{busy=false;if(again){again=false;setTimeout(check,0)}}
  }
  supabaseClient.auth.onAuthStateChange(()=>setTimeout(check,0));
