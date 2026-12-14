@@ -978,8 +978,46 @@ function switchAuthMode() {
   $("fullName")?.focus();
 }
 
+let signupRetryUntil = 0;
+let signupRetryTimer = null;
+let signupInFlight = false;
+function signupRetrySeconds(error) {
+  const message = String(error?.message || "");
+  const match = message.match(/(\d+)\s*seconds?/i);
+  if (error?.code === "over_email_send_rate_limit" || /for security purposes|rate limit/i.test(message) || error?.status === 429) {
+    return match ? Math.max(1, Number(match[1])) : 60;
+  }
+  return 0;
+}
+function renderSignupRetry() {
+  const seconds = Math.max(0, Math.ceil((signupRetryUntil - Date.now()) / 1000));
+  const button = $("signupButton");
+  if (!button) return;
+  let lang = "fr";
+  try { lang = localStorage.getItem("sama_language") || "fr"; } catch {}
+  const labels = {
+    fr: ["Réessayer dans", "Pour votre sécurité, patientez avant de réessayer. Vérifiez aussi votre boîte mail.", "Créer mon compte", "Vous pouvez réessayer."],
+    en: ["Retry in", "For your security, please wait before retrying. Also check your inbox.", "Create my account", "You can try again."],
+    wo: ["Jéemaat ci", "Ngir sa kaaraange, xaar tuuti te seetal sa email.", "Sos sama kont", "Mën nga jéemaat."]
+  };
+  const copy = labels[lang] || labels.fr;
+  if (seconds > 0) {
+    button.disabled = true;
+    button.textContent = copy[0] + " " + String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
+    if (signupRetryTimer === null) setMessage("signupMessage", copy[1]);
+  } else {
+    clearInterval(signupRetryTimer);
+    signupRetryTimer = null;
+    signupRetryUntil = 0;
+    button.disabled = signupInFlight;
+    button.textContent = copy[2];
+    setMessage("signupMessage", copy[3]);
+  }
+}
+
 async function signup(event) {
   event.preventDefault();
+  if (signupInFlight || Date.now() < signupRetryUntil) return;
 
   const fullName = $("fullName")?.value.trim();
   const businessName = $("businessName")?.value.trim();
@@ -1002,6 +1040,7 @@ async function signup(event) {
 
   const button = $("signupButton");
 
+  signupInFlight = true;
   if (button) button.disabled = true;
 
   setMessage("signupMessage", "Création de ton compte...");
@@ -1036,6 +1075,13 @@ async function signup(event) {
 
   } catch (error) {
     console.error("Inscription :", error);
+    const seconds = signupRetrySeconds(error);
+    if (seconds) {
+      signupRetryUntil = Date.now() + seconds * 1000;
+      renderSignupRetry();
+      signupRetryTimer = setInterval(renderSignupRetry, 250);
+      return;
+    }
 
     setMessage(
       "signupMessage",
@@ -1044,7 +1090,8 @@ async function signup(event) {
     );
 
   } finally {
-    if (button) button.disabled = false;
+    signupInFlight = false;
+    if (button) button.disabled = Date.now() < signupRetryUntil;
   }
 }
 
