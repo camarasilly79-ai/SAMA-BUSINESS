@@ -263,7 +263,7 @@ function localCashKey(day=businessDate()) { return "cash-local:"+getBusinessId()
 function cashOperator() {
   const session=window.SamaStaffSession;
   const profile=session?.getActiveProfile?.();
-  if(!canOperateRegister(profile?.role) || (profile.role!=="manager" && !session.getSessionToken()))
+  if(!canOperateRegister(profile?.role) || (navigator.onLine && !session.getSessionToken()))
     throw new Error("Session indisponible. Reconnecte-toi pour rouvrir ton profil.");
   return profile;
 }

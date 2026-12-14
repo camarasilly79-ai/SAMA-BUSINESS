@@ -65,13 +65,13 @@ async function getOfflineSigningKey(admin: any): Promise<CryptoKeyPair> {
   return offlineSigningKey;
 }
 const b64url=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
-async function issueOfflineAuthorization(admin:any, entitlement:any, userId:string,businessId:string,staffId:string,deviceId:string) {
+async function issueOfflineAuthorization(admin:any, entitlement:any, userId:string,businessId:string,staffId:string,deviceId:string,role:string,sid:string) {
   const now=Date.now();
-  const end=Date.parse(entitlement.status==="trial"?entitlement.trial_ends_at:entitlement.current_period_end);
+  const end=Date.parse(entitlement.promo?entitlement.promo_ends_at:entitlement.status==="trial"?entitlement.trial_ends_at:entitlement.current_period_end);
   const expires=Math.min(now+7*86400000,end);
   if(!entitlement.allowed || !Number.isFinite(expires) || expires<=now) return null;
   const keys=await getOfflineSigningKey(admin);
-  const payload=b64url(enc.encode(JSON.stringify({version:1,role:"manager",plan:"starter",user_id:userId,business_id:businessId,staff_id:staffId,device_id:deviceId,issued:now,expires})));
+  const payload=b64url(enc.encode(JSON.stringify({version:2,role,sid,plan:String(entitlement.plan||"starter").toLowerCase(),user_id:userId,business_id:businessId,staff_id:staffId,device_id:deviceId,issued:now,expires})));
   const signature=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},keys.privateKey,enc.encode(payload));
   return {payload,signature:b64url(new Uint8Array(signature)),public_key:await crypto.subtle.exportKey("jwk",keys.publicKey)};
 }
@@ -248,34 +248,7 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, staff: data });
     }
 
-    // Temporary policy: only existing active managers may enter without a PIN.
-    const STARTER_MANAGER_PIN_REQUIRED = false;
-    if (action === "login_manager_without_pin") {
-      if (STARTER_MANAGER_PIN_REQUIRED || !starterPlan) return json({ error: "PIN requis." }, 403);
-      const { data: staff, error: staffError } = await admin.from("business_staff")
-        .select("id,full_name,role,is_active").eq("id", body.staff_id)
-        .eq("business_id", businessId).maybeSingle();
-      if (staffError || !staff || !staff.is_active || staff.role !== "manager")
-        return json({ error: "Profil gestionnaire indisponible." }, 403);
-      const deviceId = body.device_id;
-      if (typeof deviceId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceId))
-        return json({ error: "Identifiant appareil invalide." }, 400);
-      const { data: device, error: lookupError } = await admin.from("business_devices")
-        .select("revoked_at").eq("business_id", businessId).eq("device_id", deviceId).maybeSingle();
-      if (lookupError || device?.revoked_at) return json({ error: "Appareil révoqué ou indisponible. Authentification par PIN requise." }, 403);
-      const { error: deviceError } = await admin.from("business_devices").upsert({
-        business_id: businessId, device_id: deviceId,
-        device_name: String(body.device_name || "Appareil").slice(0,80),
-        device_type: ["iphone","ipad","android","desktop","unknown"].includes(body.device_type) ? body.device_type : "unknown",
-        last_seen_at: new Date().toISOString()
-      }, { onConflict: "business_id,device_id" });
-      if (deviceError) return json({ error: "Impossible d'enregistrer cet appareil." }, 500);
-      const issued = await issueSession(admin, businessId, "manager", null, staff.id, deviceId);
-      let offline_authorization=null;
-      try { offline_authorization=await issueOfflineAuthorization(admin,planEntitlement,auth.user.id,businessId,staff.id,deviceId); }
-      catch { console.error("Offline authorization unavailable"); }
-      return json({ success: true, profile: { id: staff.id, full_name: staff.full_name, role: "manager" }, device_id: deviceId, ...issued, offline_authorization });
-    }
+    if (action === "login_manager_without_pin") return json({error:"PIN requis. Actualise SAMA BUSINESS."},403);
 
     if (action === "verify_pin") {
       const identity = body.identity;
@@ -332,7 +305,12 @@ Deno.serve(async (req: Request) => {
       const issued = await issueSession(admin, businessId, profile.role,
         profile.role === "owner" ? auth.user.id : null,
         profile.role === "owner" ? null : profile.id, deviceId);
-      return json({ success: true, profile, device_id: deviceId, ...issued });
+      let offline_authorization=null;
+      try {
+        const sid=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).session_id;
+        if(sid) offline_authorization=await issueOfflineAuthorization(admin,planEntitlement,auth.user.id,businessId,profile.id,deviceId,profile.role,sid);
+      } catch {console.error("Offline authorization unavailable");}
+      return json({ success: true, profile, device_id: deviceId, ...issued, offline_authorization });
     }
 
     if (action === "list_devices") {

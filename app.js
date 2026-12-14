@@ -561,8 +561,8 @@ async function refreshConnectionStatus() {
 }
 window.addEventListener("offline",()=>refreshConnectionStatus());
 window.addEventListener("online",()=>refreshConnectionStatus());
-let managerReconnectRunning=false;
-setInterval(async()=>{refreshConnectionStatus(); if(!navigator.onLine || !currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.() || managerReconnectRunning) return; managerReconnectRunning=true; try { await window.SamaStaffSession.reconnectOfflineManager(); await syncPendingOperations(); } catch(error){console.warn("Reconnexion différée",error);} finally{managerReconnectRunning=false;}},15000);
+let syncRetryRunning=false;
+setInterval(async()=>{refreshConnectionStatus(); if(!navigator.onLine || !currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.() || syncRetryRunning) return; syncRetryRunning=true; try { await syncPendingOperations(); } catch(error){console.warn("Reconnexion différée",error);} finally{syncRetryRunning=false;}},15000);
 function canOperateRegister(role, plan = getEffectiveSubscriptionPlan()) {
   return ["owner","manager"].includes(role) ||
     (role === "cashier" && ["business","premium"].includes(plan));
@@ -756,7 +756,11 @@ window.addEventListener("online", async () => {
 
   try {
     if (!currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.()) return;
-    await window.SamaStaffSession.reconnectOfflineManager();
+    if(!window.SamaStaffSession.getSessionToken()){
+      await logout();
+      setMessage("profileSelectionMessage","Internet rétabli. Rouvre ton espace avec le PIN pour synchroniser les opérations en attente.");
+      return;
+    }
     await syncPendingOperations();
     await syncProductsFromCloud();
     await syncSalesFromCloud();
@@ -1339,7 +1343,7 @@ async function loadUserBusiness() {
     await showProfileSelection();
     setMessage(
       "profileSelectionMessage",
-      "Mode hors connexion : sélectionne un gestionnaire déjà autorisé sur cet appareil.",
+      "Hors connexion · Choisis un espace déjà ouvert avec son PIN sur cet appareil.",
       true
     );
   }
@@ -6861,7 +6865,7 @@ async function showProfileSelection() {
     setMessage(
       "profileSelectionMessage",
       cachedProfiles.length
-        ? "Profils mémorisés : le gestionnaire autorisé peut travailler hors connexion."
+        ? "Choisis un espace déjà autorisé sur cet appareil."
         : "Aucun profil collaborateur mémorisé sur cet appareil. Connecte-toi à Internet pour actualiser la liste.",
       !cachedProfiles.length
     );
@@ -6871,31 +6875,8 @@ async function showProfileSelection() {
 /* Préparer l'écran d'authentification du profil */
 
 // Temporary Starter policy; keep stored PINs for future reactivation.
-const STARTER_MANAGER_PIN_REQUIRED = false;
-
 async function openSelectedProfile(profile) {
   window.samaSelectedProfile = profile;
-  if (!STARTER_MANAGER_PIN_REQUIRED && profile.role === "manager" && isStarterSubscription()) {
-
-    if (window.__samaManagerLoginRunning) return;
-    window.__samaManagerLoginRunning = true;
-    try {
-      setMessage("profileSelectionMessage", "Ouverture de l’espace gestionnaire…");
-      if (navigator.onLine) await window.SamaStaffSession.loginManagerWithoutPin(profile.id);
-      else await window.SamaStaffSession.restoreOfflineManager(profile.id);
-      await startApplication();
-    } catch (error) {
-      setMessage("profileSelectionMessage", error.message || "Ouverture du profil impossible.", true);
-    } finally {
-      window.__samaManagerLoginRunning = false;
-    }
-    return;
-  }
-
-  if (!navigator.onLine) {
-    setMessage("profileSelectionMessage", "Connexion Internet requise pour ce profil.", true);
-    return;
-  }
   $("profileSelectionSection")?.classList.add("hidden");
   $("profilePinSection")?.classList.remove("hidden");
 
@@ -6918,7 +6899,7 @@ async function openSelectedProfile(profile) {
   }
 
   if (description) {
-    description.textContent = firstPin ? "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret." : profile.role==="owner"
+    description.textContent = !navigator.onLine ? "Hors connexion · Saisis le PIN déjà validé sur cet appareil." : firstPin ? "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret." : profile.role==="owner"
       ? "Première connexion ? Choisis un PIN à 4 chiffres. Sinon, saisis ton PIN habituel."
       : "Entrez votre code PIN pour accéder à votre espace.";
   }
@@ -6979,7 +6960,9 @@ async function authenticateSelectedProfile(event) {
         throw new Error("Entre un PIN de 4 chiffres.");
       }
 
-      if (profile.role === "owner") {
+      if (!navigator.onLine) {
+        await session.unlock(profile,pin);
+      } else if (profile.role === "owner") {
         if (window.samaOwnerPinSetupPending) {
           if (!/^\d{4}$/.test(confirmation) || confirmation !== pin) {
             throw new Error("Les deux codes PIN ne correspondent pas.");
@@ -7035,8 +7018,8 @@ async function authenticateSelectedProfile(event) {
     const activeProfile = session.getActiveProfile();
 
     if (
-      (isStarterSubscription() && !["owner","manager"].includes(profile.role)) || !session.getSessionToken() ||
-      !activeProfile ||
+      (isStarterSubscription() && !["owner","manager"].includes(profile.role)) || (navigator.onLine && !session.getSessionToken()) ||
+      !activeProfile || activeProfile.id!==profile.id ||
       activeProfile.role !== profile.role
     ) {
       throw new Error("La session du profil n'a pas pu être ouverte.");
@@ -7045,14 +7028,14 @@ async function authenticateSelectedProfile(event) {
     window.samaOwnerPinSetupPending = false;
     $("profilePinInput").value="";
     $("profilePinConfirm").value="";
+    if(!navigator.onLine && $("pin102Status")) $("pin102Status").textContent="Hors connexion · Accès local avec PIN";
     await startApplication();
 
   } catch (error) {
     console.error("Authentification du profil :", error);
 
-    const offlineMessage = !navigator.onLine
-      ? "Connexion Internet requise pour vérifier ce PIN. Le profil est mémorisé, mais l'ouverture hors connexion nécessite encore une autorisation locale sécurisée."
-      : (error.message || "Authentification impossible.");
+    $("profilePinInput").value="";
+    const offlineMessage = error.message || "Authentification impossible.";
     setMessage("profilePinMessage", offlineMessage, true);
 
   } finally {
@@ -7137,6 +7120,7 @@ $("profilePinForm")?.addEventListener(
 );
 
 $("backToProfiles")?.addEventListener("click", () => {
+  window.samaSelectedProfile = null;
   window.samaOwnerPinSetupPending = false;
 
   $("profilePinSection")?.classList.add("hidden");
@@ -7158,6 +7142,11 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     if (supabaseClient) {
       // Déconnexion locale : fonctionne hors réseau et ne déconnecte pas les autres appareils.
+      if(!navigator.onLine){
+        localStorage.removeItem("sb-"+new URL(SUPABASE_URL).hostname.split(".")[0]+"-auth-token");
+        location.replace(location.pathname);
+        return;
+      }
       const { error } = await supabaseClient.auth.signOut({ scope: "local" });
       if (error) throw error;
     }
@@ -7313,6 +7302,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
         }
 
         if (event === "SIGNED_OUT") {
+          window.SamaStaffSession?.logoutProfile();
           passwordRecoveryMode = false;
           currentUser = null;
           currentBusinessId = null;
@@ -7327,9 +7317,13 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     await openDB();
 
-    const { data, error } =
-      await supabaseClient.auth.getSession();
-
+    const remembered=!navigator.onLine && !invalidLink && !recoveryToken && !passwordRecoveryMode && storedAccount();
+    if(remembered && await getCachedAccountContext(remembered.user.id)){
+      currentUser=remembered.user;
+      await loadUserBusiness();
+      return;
+    }
+    const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
 
     if (invalidLink || (recoveryToken && recoveryToken !== data.session?.access_token) || (passwordRecoveryMode && !data.session?.user)) {
@@ -7441,6 +7435,9 @@ window.SamaStaff = (() => {
       throw new Error(data.error);
     }
 
+    if(["change_owner_pin","set_staff_pin","update_staff","remove_staff"].includes(action)){
+      await window.SamaStaffSession.clearRemoved(action==="change_owner_pin"?currentUser.id:payload.staff_id);
+    }
     return data;
   }
 
@@ -7543,6 +7540,14 @@ window.SamaStaff = (() => {
    ============================================================ */
 
 // Only this server public key is trusted. Never trust a key supplied by local storage.
+function storedAccount(){
+  try {
+    const session=JSON.parse(localStorage.getItem("sb-"+new URL(SUPABASE_URL).hostname.split(".")[0]+"-auth-token"));
+    const jwt=JSON.parse(atob(session.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+    if(jwt.session_id && jwt.sub===session.user.id)return {user:session.user,sid:jwt.session_id};
+  }catch{}
+  return null;
+}
 const SAMA_OFFLINE_PUBLIC_KEY = Object.freeze({kty:"EC",crv:"P-256",x:"JTiH9Gj3TlMENzSMYv2Fc0JnHOa06CxNH0X0tboDKOg",y:"cXbBJghiVfc4kvOV2Xw8ztkWhGfz2OOk6KDN5fYy96c",ext:true,key_ops:["verify"]});
 function decodeOfflineBase64(value) {
   if(typeof value!=="string" || !/^[A-Za-z0-9_-]+$/.test(value) || value.length>4096) throw new Error("Invalid encoding");
@@ -7556,7 +7561,10 @@ async function verifyOfflineAuthorization(ticket, identity, now=Date.now(), publ
     const key=await crypto.subtle.importKey("jwk",publicKey,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
     if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,new TextEncoder().encode(ticket.payload))) return null;
     const claims=JSON.parse(new TextDecoder().decode(bytes));
-    if(claims.version!==1 || claims.role!=="manager" || claims.plan!=="starter" ||
+    if(claims.version!==2 || !identity.sid || claims.sid!==identity.sid ||
+      claims.role!==identity.role || claims.plan!==identity.plan ||
+      !["starter","business","premium"].includes(claims.plan) ||
+      !(claims.plan==="starter"?["owner","manager"]:["owner","manager","cashier","viewer"]).includes(claims.role) ||
       !identity.user_id || !identity.business_id || !identity.staff_id || !identity.device_id ||
       claims.user_id!==identity.user_id || claims.business_id!==identity.business_id ||
       claims.staff_id!==identity.staff_id || claims.device_id!==identity.device_id ||
@@ -7576,7 +7584,7 @@ window.SamaStaffSession = (function () {
   let localAuthorizationExpires = 0;
   let localAuthorizationIssued = 0;
   let lastOfflineClock = 0;
-  let lastServerTicket = null;
+
 
   function getDeviceInfo() {
     const storageKey = "sama_secure_device_id";
@@ -7629,7 +7637,7 @@ async function authenticate(payload) {
     {
       body: {
         business_id: businessId,
-        ...(["verify_pin", "login_manager_without_pin"].includes(payload.action) ? getDeviceInfo() : {}),
+        ...(payload.action==="verify_pin" ? getDeviceInfo() : {}),
         ...payload
       }
     }
@@ -7669,7 +7677,12 @@ async function authenticate(payload) {
   localAuthorizationExpires = 0;
   localAuthorizationIssued = 0;
   lastOfflineClock = 0;
-  lastServerTicket = data.offline_authorization || null;
+  if(payload.action==="verify_pin"){
+    let ready=false;
+    try {ready=await enroll(activeProfile,payload.pin,data)}catch{console.warn("Enregistrement local indisponible")}
+    const note=$("pin102Status");
+    if(note) note.textContent=ready?"Accès hors connexion prêt sur cet appareil.":"Accès hors connexion indisponible. Rouvre ce profil avec Internet.";
+  }
 
   window.dispatchEvent(
     new CustomEvent("sama:profile-changed", {
@@ -7689,67 +7702,87 @@ async function authenticate(payload) {
     });
   }
 
-  function offlineManagerKey(staffId) {
-    return "offline-manager:" + currentUser?.id + ":" + getBusinessId() + ":" + getDeviceId() + ":" + staffId;
+  function grantKey(id) {
+    return ["pin102",currentUser?.id,getBusinessId(),getDeviceId(),id].join(":");
   }
-  function subscriptionOfflineEnd() {
-    const sub=currentSubscription;
-    if(!sub) return 0;
-    return Date.parse(sub.status==="trial"?sub.trial_ends_at:sub.status==="active"?sub.current_period_end:"") || 0;
+  function identityFor(profile) {
+    return {user_id:currentUser?.id,business_id:getBusinessId(),device_id:getDeviceId(),
+      staff_id:profile.id,role:profile.role,plan:getEffectiveSubscriptionPlan(),sid:storedAccount()?.sid};
   }
-  function offlineIdentity(staffId) {
-    return {user_id:currentUser?.id,business_id:getBusinessId(),staff_id:staffId,device_id:getDeviceId()};
+  // A non-exportable key in IndexedDB binds encrypted grants to this browser.
+  async function pinKey(pin,salt,deviceKey) {
+    const material=await crypto.subtle.sign("HMAC",deviceKey,new TextEncoder().encode(pin));
+    const base=await crypto.subtle.importKey("raw",material,"PBKDF2",false,["deriveKey"]);
+    return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:600000,hash:"SHA-256"},
+      base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
   }
-  async function loginManagerWithoutPin(staffId) {
-    const profile=await authenticate({ action: "login_manager_without_pin", staff_id: staffId });
-    if(profile?.role==="manager" && profile.id===staffId && currentUser?.id && db) {
-      const identity=offlineIdentity(staffId);
-      const claims=await verifyOfflineAuthorization(lastServerTicket,identity);
-      if(claims && Math.min(claims.expires,subscriptionOfflineEnd())>Date.now()) {
-        const ticket={payload:lastServerTicket.payload,signature:lastServerTicket.signature};
-        await put("app_context",{id:offlineManagerKey(staffId),ticket,last_seen:Date.now()});
-        localAuthorizationExpires=Math.min(claims.expires,subscriptionOfflineEnd());
+  async function enroll(profile,pin,data) {
+    const id=grantKey(profile.id), identity=identityFor(profile);
+    await deleteLocal("app_context",id);
+    const ticket=data.offline_authorization;
+    const claims=await verifyOfflineAuthorization(ticket,identity);
+    if(!claims) return false;
+    const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+    const deviceKey=await crypto.subtle.generateKey({name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const key=await pinKey(pin,salt,deviceKey);
+    const payload=JSON.stringify({ticket,token:data.session_token,expiry:data.expires_at});
+    const sealed=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(id)},
+      key,new TextEncoder().encode(payload));
+    if(grantKey(profile.id)!==id || activeProfile!==profile)return false;
+    await put("app_context",{id,salt,iv,sealed,deviceKey,last:Date.now(),fails:0,until:0});
+    localAuthorizationExpires=claims.expires;
+    localAuthorizationIssued=claims.issued;
+    lastOfflineClock=Date.now();
+    return true;
+  }
+  let unlocking=false;
+  async function unlock(profile,pin) {
+    if(unlocking)throw Error("Vérification en cours.");
+    unlocking=true;
+    try {
+      const id=grantKey(profile.id);
+      const work=async()=>{
+        const row=await getLocalRecord("app_context",id),now=Date.now();
+        const online="Ouvre une fois cet espace avec ton PIN et Internet sur cet appareil.";
+        if(!row || row.last>now || !currentUser?.id || !currentBusinessId)throw Error(online);
+        if(row.until>now)throw Error("Profil verrouillé. Réessaie à "+new Date(row.until).toLocaleTimeString()+".");
+        const identity=identityFor(profile);
+        if(profile.role==="owner" ? profile.id!==currentUser.id :
+          !(await getCachedStaffProfiles()).some(p=>p.id===profile.id && p.role===profile.role))throw Error(online);
+        let value;
+        try {
+          const key=await pinKey(pin,row.salt,row.deviceKey);
+          const bytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:row.iv,additionalData:new TextEncoder().encode(id)},key,row.sealed);
+          value=JSON.parse(new TextDecoder().decode(bytes));
+        } catch {
+          const fails=row.fails+1,locked=fails>=5;
+          await put("app_context",{...row,last:now,fails:locked?0:fails,until:locked?now+900000:0});
+          throw Error(locked?"Profil verrouillé 15 minutes.":"Code PIN incorrect.");
+        }
+        const claims=await verifyOfflineAuthorization(value.ticket,identity);
+        if(!claims || id!==grantKey(profile.id) || navigator.onLine || window.samaSelectedProfile!==profile)
+          throw Error("Accès hors connexion expiré ou indisponible. Rouvre cet espace avec Internet.");
+        await put("app_context",{...row,last:now,fails:0,until:0});
+        if(window.samaSelectedProfile!==profile || navigator.onLine || id!==grantKey(profile.id))throw Error(online);
+        activeProfile={id:profile.id,role:claims.role,full_name:profile.full_name};
+        sessionToken=Date.parse(value.expiry)>Date.now()?value.token:null;
+        sessionExpiresAt=sessionToken?value.expiry:null;
+        localAuthorizationExpires=claims.expires;
         localAuthorizationIssued=claims.issued;
         lastOfflineClock=Date.now();
-      } else {
-        await deleteLocal("app_context",offlineManagerKey(staffId));
-        console.warn("Autorisation hors connexion signée indisponible.");
-      }
-    }
-    lastServerTicket=null;
-    return profile;
+        window.dispatchEvent(new CustomEvent("sama:profile-changed",{detail:{profile:activeProfile}}));
+      };
+      return await (navigator.locks?navigator.locks.request(id,work):work());
+    } finally {unlocking=false}
   }
-  async function restoreOfflineManager(staffId) {
-    if(navigator.onLine || !currentUser?.id || !isStarterSubscription()) throw new Error("Autorisation locale indisponible.");
-    const cached=await getLocalRecord("app_context",offlineManagerKey(staffId));
-    const staff=(await getCachedStaffProfiles()).find(p=>p.id===staffId && p.role==="manager");
-    const now=Date.now();
-    const claims=await verifyOfflineAuthorization(cached?.ticket,offlineIdentity(staffId),now);
-    if(!staff || !claims || (Number.isFinite(cached.last_seen) && now<cached.last_seen) || now>=subscriptionOfflineEnd())
-      throw new Error("Ouvre une première fois ce profil avec Internet pour autoriser le travail hors connexion.");
-    await put("app_context",{...cached,last_seen:now});
-    activeProfile={id:staffId,role:"manager",full_name:staff.full_name};
-    sessionToken=null; sessionExpiresAt=null;
-    localAuthorizationExpires=Math.min(claims.expires,subscriptionOfflineEnd());
-    localAuthorizationIssued=claims.issued;
-    lastOfflineClock=now;
-    window.dispatchEvent(new CustomEvent("sama:profile-changed",{detail:{profile:activeProfile}}));
-    return activeProfile;
+  function checkLocalExpiry(){
+    if(!activeProfile || navigator.onLine || getActiveProfile())return;
+    logoutProfile();
+    showProfileSelection().then(()=>setMessage("profileSelectionMessage","Autorisation expirée. Reconnecte-toi à Internet.",true));
   }
-  async function reconnectOfflineManager() {
-    if(activeProfile?.role!=="manager" || !navigator.onLine || !isStarterSubscription()) return;
-    if(sessionToken && Date.parse(sessionExpiresAt)>Date.now()+60000) return;
-    const id=activeProfile.id;
-    try { await loginManagerWithoutPin(id); }
-    catch(error) {
-      // Preserve pending operations; remove the local grant only on an explicit refusal.
-      if([401,403].includes(error.status)) {
-        await deleteLocal("app_context",offlineManagerKey(id));
-        logoutProfile();
-      }
-      throw error;
-    }
-  }
+  setInterval(checkLocalExpiry,30000);
+  document.addEventListener("visibilitychange",checkLocalExpiry);
+  window.addEventListener("offline",checkLocalExpiry);
 
   async function loginStaff(staffId, pin) {
     return authenticate({
@@ -7782,9 +7815,7 @@ async function authenticate(payload) {
   }
 
   function getActiveProfile() {
-    if(!navigator.onLine && activeProfile && ["owner","manager","cashier"].includes(activeProfile.role)) {
-      if(sessionToken && Date.parse(sessionExpiresAt)>Date.now()) return activeProfile;
-      if(activeProfile.role!=="manager") return null;
+    if(!navigator.onLine && activeProfile) {
       const now=Date.now();
       if(!localAuthorizationExpires || now>=localAuthorizationExpires || now<localAuthorizationIssued || now<lastOfflineClock) return null;
       lastOfflineClock=now;
@@ -7816,7 +7847,7 @@ async function authenticate(payload) {
     localAuthorizationExpires = 0;
     localAuthorizationIssued = 0;
     lastOfflineClock = 0;
-    lastServerTicket = null;
+
 
     window.dispatchEvent(
       new CustomEvent("sama:profile-changed", {
@@ -7833,12 +7864,10 @@ async function authenticate(payload) {
   return {
     loginOwner,
     loginStaff,
-    loginManagerWithoutPin,
-    restoreOfflineManager,
-    reconnectOfflineManager,
+    unlock,
     loginViewer,
     loginCashier,
-    clearRemoved: id=>deleteLocal("app_context",offlineManagerKey(id)),
+    clearRemoved: id=>deleteLocal("app_context",grantKey(id)),
     getActiveProfile,
     getDeviceId,
     getSessionToken,
