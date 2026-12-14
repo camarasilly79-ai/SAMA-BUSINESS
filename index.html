@@ -15,9 +15,9 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=release102" defer></script>
+   <script src="features.js?v=release102.1" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=release102" defer></script>
+<script src="app.js?v=release102.1" defer></script>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -210,7 +210,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   <div class="profile-selection-heading">
     <span class="profile-selection-kicker">SAMA BUSINESS</span>
     <h2>Choisissez votre espace</h2>
-    <p>Sélectionnez le profil avec lequel vous souhaitez travailler.</p>
+    <p id="profileOfflineGuide">Pour utiliser un espace hors connexion, ouvrez-le une première fois avec Internet et votre PIN sur cet appareil.</p>
   </div>
 
   <div class="profile-choice-grid">
@@ -1087,6 +1087,7 @@ window.addEventListener("load",()=>{
  if(busy){again=true;return}
  busy=true;
  try{
+ if(!navigator.onLine)return;
  const {data:{session}}=await supabaseClient.auth.getSession();
  const user=session?.user;
  if(notice&&notice.dataset.uid!==user?.id){notice.remove();notice=null}

@@ -241,12 +241,19 @@ window.SamaFeatures = window.SamaFeatures || {};
 async function readCachedBusinessData(action, filters, cacheState) {
   const businessId = getBusinessId();
   const profile = window.SamaStaffSession?.getActiveProfile?.();
-  if (!businessId || (!["owner", "manager"].includes(profile?.role) && !(profile?.role==="cashier" && action==="get_cash_registers"))) {
-    return window.SamaGateway.call(action, filters);
+  if (!businessId || !profile?.id) throw new Error("Sélectionne un espace.");
+  const limited=["cashier","viewer"].includes(profile.role);
+  if(!["owner","manager"].includes(profile.role) &&
+    !(limited && ["get_cash_registers","get_daily_reports"].includes(action))) {
+    throw new Error("Accès indisponible pour cet espace.");
   }
-  const key = "offline-read:" + businessId + ":" + profile.role + ":" + action + ":" + JSON.stringify(filters || {});
+  const prefix="offline-read:" + businessId + ":" + profile.role + ":";
+  const suffix=action + ":" + JSON.stringify(filters || {});
+  const key=prefix+profile.id+":"+suffix;
+  const same=()=>businessId===getBusinessId() && profile===window.SamaStaffSession?.getActiveProfile?.();
   if (navigator.onLine) {
     const data = await window.SamaGateway.call(action, filters);
+    if(!same())throw new Error("Espace modifié.");
     try {
       await put("app_context", { id: key, data, cached_at: new Date().toISOString() });
       if (cacheState) cacheState.saved = true;
@@ -254,7 +261,11 @@ async function readCachedBusinessData(action, filters, cacheState) {
     catch (error) { console.warn("Cache local indisponible :", error); }
     return data;
   }
-  const cached = (await all("app_context")).find(item => item.id === key);
+  let cached=await getLocalRecord("app_context",key);
+  // Preserve V102 register snapshots for the first offline use after an update.
+  if(!cached && action==="get_cash_registers" && profile.role!=="viewer")
+    cached=await getLocalRecord("app_context",prefix+suffix);
+  if(!same())throw new Error("Espace modifié.");
   if (!cached) throw new Error("Données non disponibles hors connexion. Connecte-toi pour les télécharger.");
   return cached.data;
 }

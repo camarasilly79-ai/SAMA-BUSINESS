@@ -121,6 +121,7 @@ function sandbox78(role="manager") {
   vm.createContext(context);
   vm.runInContext(source.split("/* DÉMARRAGE APRÈS CHARGEMENT DU HTML")[0],context);
   context.SamaStaffSession={getActiveProfile:()=>profile,getSessionToken:()=>"test"};
+  context.realGateway=context.SamaGateway;
   context.SamaGateway={call:async action=>{calls.push(action);return []}};
   context.database={transaction(names){
     const copy=structuredClone(data);
@@ -453,4 +454,108 @@ test("unavailable return details do not interrupt sales sync or allow a second r
   assert.equal(d.sales.s.returnsIncomplete,true);
   assert.equal(d.sales.s.returnedAmount,800);
   assert.match(source,/const canReturnLine = !sale.returnsIncomplete/);
+});
+
+test("offline start reads local data without asking the gateway for products, sales or expenses",async()=>{
+  const {context:c,calls}=sandbox78();
+  c.navigator.onLine=false;
+  for(const load of [c.syncProductsFromCloud,c.syncSalesFromCloud,c.syncExpensesFromCloud])await load();
+  assert.deepEqual(calls,[]);
+});
+
+test("expired profile on return to network goes to chooser once and preserves queue",async()=>{
+  const {context:c,data:d}=sandbox78();
+  d.sync_queue.s={id:"s",business_id:"A",entity:"sale"};
+  let closed=0;
+  c.SamaStaffSession.getSessionToken=()=>null;
+  c.logout=async()=>{closed++};
+  c.setMessage=()=>{};
+  await Promise.all([c.resumeProfileSync(),c.resumeProfileSync()]);
+  assert.equal(closed,1);
+  assert.ok(d.sync_queue.s);
+});
+
+test("profile change interrupts reconnect before a second remote read",async()=>{
+  const {context:c}=sandbox78();
+  let reads=[];
+  c.syncPendingOperations=async()=>{};
+  c.syncProductsFromCloud=async()=>{reads.push("products");c.SamaStaffSession.getActiveProfile=()=>null};
+  c.syncSalesFromCloud=async()=>reads.push("sales");
+  await c.resumeProfileSync();
+  assert.deepEqual(reads,["products"]);
+});
+
+test("offline reports are isolated by profile and unavailable when not cached",async()=>{
+  const feature=fs.readFileSync("features.js","utf8");
+  const {context:c,profile,calls}=sandbox78("cashier");
+  c.getBusinessId=()=>"A";
+  profile.id="one";
+  vm.runInContext(feature.slice(feature.indexOf("async function readCachedBusinessData"),feature.indexOf("function localCashKey")),c);
+  await c.readCachedBusinessData("get_daily_reports");
+  c.navigator.onLine=false;
+  await c.readCachedBusinessData("get_daily_reports");
+  profile.id="two";
+  await assert.rejects(c.readCachedBusinessData("get_daily_reports"),/hors connexion/);
+  assert.deepEqual(calls,["get_daily_reports"]);
+});
+
+test("cold offline launch restores the last shop without an Auth request and keeps PIN locked",async()=>{
+  const {context:c,data:d}=sandbox78();
+  c.navigator.onLine=false;
+  const session={user:{id:"owner"},access_token:"x."+Buffer.from(JSON.stringify({sub:"owner",session_id:"sid",exp:1})).toString("base64url")+".x"};
+  Object.assign(c,{URL,atob,localStorage:{getItem:()=>JSON.stringify(session)}});
+  d.app_context["account:owner"]={user_id:"owner",business_id:"B",business_name:"Test",subscription:{plan:"starter"}};
+  vm.runInContext('currentUser=null;currentBusinessId=null;supabaseClient=null',c);
+  c.SamaStaffSession.getActiveProfile=()=>null;
+  let chooser=0;
+  c.showProfileSelection=async()=>{chooser++};
+  c.setMessage=()=>{};
+  assert.equal(await c.restoreOfflineChooser(),true);
+  assert.equal(vm.runInContext("currentBusinessId",c),"B");
+  assert.equal(chooser,1);
+  assert.equal(c.SamaStaffSession.getActiveProfile(),null);
+  d.app_context["account:owner"].user_id="other";
+  assert.equal(await c.restoreOfflineChooser(),false);
+  c.localStorage.getItem=()=>null;
+  assert.equal(await c.restoreOfflineChooser(),false);
+  assert.equal(chooser,1);
+});
+
+test("installed PWA opens from a cached shell without a network response",async()=>{
+ const scope="https://example.test/",listeners={},cache=new Map();
+ const shell=fs.readFileSync("index.html","utf8");
+ const env={self:{registration:{scope},location:{origin:"https://example.test"},addEventListener:(e,f)=>listeners[e]=f,skipWaiting(){}},
+  caches:{open:async()=>({add:async r=>cache.set(r.url,r.url),match:async k=>cache.get(k) }),match:async r=>cache.get(r.url||r.href||r)},
+  URL,Request,Response,console,fetch:async()=>{throw Error("offline")}};
+ vm.runInNewContext(fs.readFileSync("sw.js","utf8"),env);
+ let promise;
+ listeners.install({waitUntil:p=>promise=p});
+ await promise;
+ const read=async(url,mode)=>{listeners.fetch({request:{method:"GET",url,mode},respondWith:p=>promise=p});return await promise};
+ assert.equal(await read(scope+"?source=home","navigate"),scope+"index.html");
+ for(const [,file] of shell.matchAll(/<script[^>]+src="([^"]+)"/g)){
+   const url=new URL(file,scope).href;
+   assert.equal(await read(url,"cors"),url);
+ }
+});
+
+test("a server session refusal requests a new PIN only for the affected profile",async()=>{
+  for(const changed of [false,true]){
+    const {context:c,profile,data}=sandbox78();
+    profile.id="m";
+    const cleared=[];
+    let closed=0;
+    c.SamaStaffSession.clearRemoved=async id=>{cleared.push(id)};
+    c.logout=async()=>{closed++};
+    c.setMessage=()=>{};
+    data.sync_queue.sale={id:"sale",business_id:"A"};
+    c.fetch=async()=>{
+      if(changed)c.SamaStaffSession.getSessionToken=()=>"new-session";
+      return {status:401,ok:false,json:async()=>({success:false})};
+    };
+    await assert.rejects(c.realGateway.call("get_products"),{status:401});
+    assert.equal(closed,changed?0:1);
+    assert.deepEqual(cleared,changed?[]:["m"]);
+    assert.ok(data.sync_queue.sale);
+  }
 });
