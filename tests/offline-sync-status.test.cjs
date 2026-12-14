@@ -394,7 +394,29 @@ test("blocked and unassigned queue records do not stall later valid operations",
 
 const subscriptionAllowsNewWrites=loadHelper("function subscriptionAllowsNewWrites(","function requireCurrentSubscriptionWrite(","subscriptionAllowsNewWrites","subscriptionAllowsNewWrites");
 test("expired and unknown plans cannot create local writes",()=>{const now=Date.parse("2026-12-12T12:00:00Z");assert.equal(subscriptionAllowsNewWrites(null,now),false);assert.equal(subscriptionAllowsNewWrites({status:"trial",trial_ends_at:"2026-12-12T12:00:00Z"},now),false);assert.equal(subscriptionAllowsNewWrites({status:"trial",trial_ends_at:"2026-12-13T00:00:00Z"},now),true);assert.equal(subscriptionAllowsNewWrites({status:"active",current_period_end:"2026-12-11T00:00:00Z"},now),false);assert.equal(subscriptionAllowsNewWrites({status:"active",promo_plan:"business",promo_started_at:"2026-12-12T00:00:00Z",promo_ends_at:"2026-12-19T00:00:00Z"},now),true);});
-test("offline Sunday closure queues a weekly report",()=>{assert.match(source,/entity:"weekly_report",action:"generate_weekly_report"/);assert.match(source,/getUTCDay\(\)===0/);});
+const deferredReport=loadHelper("function deferredReport(","async function postponeReport(","deferredReport","deferredReport");
+test("offline Sunday closure queues a weekly report",()=>{
+  const profile={id:"staff-A",role:"owner"};
+  const report=deferredReport("shop-A",profile,"weekly_report","2026-12-13");
+  assert.equal(report.entity,"weekly_report");
+  assert.equal(report.action,"generate_weekly_report");
+  assert.equal(report.id,"weekly-generate:shop-A:2026-12-13");
+  assert.equal(report.business_id,"shop-A");
+  assert.equal(report.operator_id,"staff-A");
+  assert.equal(report.status,"pending");
+  assert.equal(report.payload.business_id,"shop-A");
+  assert.equal(report.payload.week_end,"2026-12-13");
+  const closure=source.slice(source.indexOf('if(operation.action==="close_register_offline")'),source.indexOf('await acknowledgeOperation(operation);',source.indexOf('if(operation.action==="close_register_offline")')));
+  assert.match(closure,/if\(new Date\(day\+"T12:00:00Z"\)\.getUTCDay\(\)===0\) await put\("sync_queue",deferredReport\(syncBusiness,syncProfile,"weekly_report",day\)\)/);
+});
+test("deferred daily report is distinct from weekly generation",()=>{
+  const report=deferredReport("shop-A",{id:"staff-A",role:"cashier"},"report_delivery","report-A");
+  assert.equal(report.entity,"report_delivery");
+  assert.equal(report.action,"send_cash_report");
+  assert.equal(report.payload.report_id,"report-A");
+  assert.equal(report.id,"report-send:report-A");
+  assert.equal(report.operator_role,"cashier");
+});
 
 // Exercise cryptography using a disposable test pair; production code pins the real public key.
 test("offline signed grant rejects tampering, wrong identity, and expiry", async()=>{
