@@ -205,6 +205,10 @@ Deno.serve(async (req: Request) => {
     }
 
     let result: any;
+    const dated = (action==="process_sale_return" || action==="submit_purchase") && body.occurred_at !== undefined;
+    const stamp = dated ? {p_occurred_at:body.occurred_at,p_register_id:body.register_id||null} : {};
+    if(dated && (typeof body.occurred_at!=="string" || !Number.isFinite(Date.parse(body.occurred_at))))
+      return json({error:"Date invalide."},400);
 
     if(action==="create_cart_sale"){
       if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>100)return json({error:"Panier invalide."},400);
@@ -218,8 +222,8 @@ Deno.serve(async (req: Request) => {
       const {data,error}=await admin.rpc("gateway_supplier_debts",{p_business:businessId});if(error)throw error;result=data||[];
     }else if(action==="submit_purchase"){
       if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>100)return json({error:"Approvisionnement invalide."},400);
-      const {data,error}=await admin.rpc("gateway_submit_purchase",{p_token_hash:tokenHash,p_id:body.id,p_supplier:body.supplier,p_invoice:body.invoice||"",p_payment:body.payment,p_lines:body.lines});
-      if(error)return json({error:error.message},400);result=data;
+      const {data,error}=await admin.rpc(dated?"gateway_submit_purchase_v1022":"gateway_submit_purchase",{...stamp,p_token_hash:tokenHash,p_id:body.id,p_supplier:body.supplier,p_invoice:body.invoice||"",p_payment:body.payment,p_lines:body.lines});
+      if(error)return json({error:error.message},error.code==="P0001"?409:500);result=data;
     }else if(action==="get_purchases"){
       const {data,error}=await admin.from("stock_purchases").select("id,supplier_name,invoice_reference,payment_method,total,created_at,lines").eq("business_id",businessId).order("created_at",{ascending:false}).limit(100);
       if(error)throw error;result=data||[];
@@ -273,11 +277,12 @@ Deno.serve(async (req: Request) => {
           typeof body.restock !== "boolean" || reason.length < 5 || reason.length > 240) {
         return json({ error: "Informations du retour invalides." }, 400);
       }
-      const { data, error } = await admin.rpc("gateway_process_sale_return", {
+      const { data, error } = await admin.rpc(dated?"gateway_process_sale_return_v1022":"gateway_process_sale_return", {...stamp,
         p_token_hash: tokenHash, p_return_id: returnId, p_sale_id: saleId,
         p_sale_item_id: saleItemId, p_quantity: quantity, p_refund_method: refundMethod,
         p_restock: body.restock, p_reason: reason
       });
+      if (error && dated && error.code==="P0001")return json({error:error.message},409);
       if (error) throw error;
       result = data;
     } else if (action === "open_register_offline" || action === "close_register_offline") {

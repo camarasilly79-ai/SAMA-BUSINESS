@@ -347,7 +347,10 @@ async function getCashTotals(register) {
   };
 
   let sales, expenses, returns;
-  if(!navigator.onLine || register.local_pending) {
+  const pendingTrade=(await all("sync_queue")).some(op=>op.business_id===getBusinessId() &&
+    ["return","purchase"].includes(op.entity) && op.payload?.register_id===register.id);
+  const useLocal=!navigator.onLine || register.local_pending || pendingTrade;
+  if(useLocal) {
     const start = Date.parse(period.start);
     if (!Number.isFinite(start) || start >= endDate.getTime()) throw new Error("Période de caisse invalide.");
     const inPeriod = r => {
@@ -428,7 +431,7 @@ async function getCashTotals(register) {
   const openingAmount = number(register.opening_amount);
 
   let cashPurchases=0;
-  if(navigator.onLine&&!register.local_pending){const result=await window.SamaGateway.call("get_cash_purchase_total",filters);cashPurchases=number(result?.total);await put("app_context",{id:"cash-purchases:"+getBusinessId()+":"+register.business_date,total:cashPurchases});}else{const cached=await getLocalRecord("app_context","cash-purchases:"+getBusinessId()+":"+register.business_date);cashPurchases=number(cached?.total);}
+  if(!useLocal){const result=await window.SamaGateway.call("get_cash_purchase_total",filters);cashPurchases=number(result?.total);await put("app_context",{id:"cash-purchases:"+getBusinessId()+":"+register.business_date,total:cashPurchases});}else{const cached=await getLocalRecord("app_context","cash-purchases:"+getBusinessId()+":"+register.business_date);cashPurchases=number(cached?.total);}
   const expectedAmount =
     openingAmount + cashSales - cashExpenses - cashRefunds - cashPurchases;
 

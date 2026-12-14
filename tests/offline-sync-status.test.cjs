@@ -125,16 +125,16 @@ function sandbox78(role="manager") {
   context.SamaGateway={call:async action=>{calls.push(action);return []}};
   context.database={transaction(names){
     const copy=structuredClone(data);
-    let pending=0;
+    let pending=0, aborted=false;
     function schedule(result){
       const request={result};pending++;
       queueMicrotask(()=>{
-        request.onsuccess?.();
+        if(aborted)return;request.onsuccess?.();if(aborted)return;
         if(--pending===0){Object.assign(data,copy);tx.oncomplete?.()}
       });
       return request;
     }
-    const tx={objectStore(name){
+    const tx={abort(){aborted=true;queueMicrotask(()=>tx.onabort?.())},objectStore(name){
       assert.ok(names.includes(name));
       const rows=copy[name];
       return {get:id=>schedule(rows[id]),getAll:()=>schedule(Object.values(rows)),
@@ -558,4 +558,106 @@ test("a server session refusal requests a new PIN only for the affected profile"
     assert.deepEqual(cleared,changed?[]:["m"]);
     assert.ok(data.sync_queue.sale);
   }
+});
+
+function tradeFixture(role="manager"){
+ const f=sandbox78(role),{context:c,profile,data:d}=f;
+ profile.id="worker";c.navigator.onLine=false;
+ vm.runInContext('currentSubscription={status:"active",plan:"business",current_period_end:new Date(Date.now()+86400000).toISOString()}',c);
+ const day=c.getDakarDateKey(),register={id:"reg",business_id:"A",status:"open",business_date:day,local_new:true,opening_amount:1000};
+ c.SamaFeatures={getTodayRegister:async()=>register};
+ d.products.p={id:"p",business_id:"A",stock:3,cost:100};
+ d.sales.s={id:"s",business_id:"A",status:"completed",items:[{id:"line",productId:"p",quantity:1,unitPrice:200}]};
+ const buy={id:"buy",supplier:"Test",invoice:"inv",payment:"cash",lines:[{product_id:"p",unit_cost:120,quantity:3}]};
+ const refund={return_id:"refund",sale_id:"s",sale_item_id:"line",quantity:1,refund_method:"cash",restock:true,reason:"Retour test"};
+ return {...f,day,register,buy,refund,save:(kind,payload)=>c.saveTrade(kind,payload,profile,"A")};
+}
+
+test("offline purchase, refund and cash snapshots are committed once",async()=>{
+ const {context:c,save,data:d,buy,refund,day,register}=tradeFixture();
+ await save("purchase",buy);
+ await save("return",refund);
+ assert.equal(d.products.p.stock,7);assert.equal(d.products.p.cost,110);
+ assert.equal(d.sales.s.returnedAmount,200);
+ assert.equal(d.app_context["cash-purchases:A:"+day].total,360);
+ assert.equal(d.app_context["cash-returns:A:"+day].data.length,1);
+ assert.equal(d.sync_queue.buy.payload.register_id,"reg");
+ await assert.rejects(save("purchase",buy),/déjà/);
+ await assert.rejects(save("return",{...refund,return_id:"other"}),/Quantité/);
+ assert.equal(d.products.p.stock,7);
+ const feature=fs.readFileSync("features.js","utf8");
+ Object.assign(c,{number:Number,getBusinessId:()=>"A",PAYMENT_METHODS:["cash","wave","orange_money","other"],getPeriod:()=>({start:day+"T00:00:00Z",end:new Date().toISOString()})});
+ vm.runInContext(feature.slice(feature.indexOf("async function getCashTotals"),feature.indexOf("async function getDailyCashRegister")),c);
+ assert.equal((await c.getCashTotals(register)).expectedAmount,440);
+});
+
+test("a missing product rolls back the entire purchase",async()=>{
+ const {save,buy,data:d}=tradeFixture();
+ buy.lines.push({product_id:"missing",quantity:3,unit_cost:45});
+ await assert.rejects(save("purchase",buy),/Produit/);
+ assert.equal(d.products.p.stock,3);assert.equal(Object.keys(d.sync_queue).length,0);
+ assert.equal(Object.keys(d.app_context).length,0);
+});
+
+test("cashier cannot purchase, viewer cannot refund, and closed registers refuse cash movements",async()=>{
+ const a=tradeFixture("cashier"),b=tradeFixture("viewer"),m=tradeFixture();
+ await assert.rejects(a.save("purchase",a.buy),/autorisé/);
+ await assert.rejects(b.save("return",b.refund),/autorisé/);
+ m.register.status="closed";
+ await assert.rejects(m.save("return",m.refund),/caisse/);
+ await assert.rejects(m.save("purchase",m.buy),/caisse/);
+ await a.save("return",a.refund);
+ assert.equal(a.data.products.p.stock,4);
+});
+
+test("lost acknowledgement resends the identical receipt before the next operation",async()=>{
+ const {save,buy,refund,context:c,data:d,profile}=tradeFixture();
+ await save("purchase",buy);await save("return",refund);
+ c.navigator.onLine=true;
+ const calls=[];
+ c.SamaGateway.call=async(action,payload)=>{
+  calls.push(JSON.stringify(payload));
+  if(calls.length===1)throw Error("network interrupted");
+  return {id:payload.id||payload.return_id};
+ };
+ await c.syncPendingOperations();
+ assert.equal(calls.length,1);assert.equal(d.sync_queue.buy.status,"pending");
+ d.sync_queue.buy.nextAttemptAt=null;profile.id="different";
+ await c.syncPendingOperations();assert.equal(calls.length,1);
+ profile.id="worker";await c.syncPendingOperations();
+ assert.equal(calls.length,3);assert.equal(calls[0],calls[1]);
+ assert.equal(Object.keys(d.sync_queue).length,0);
+ assert.equal(d.products.p.stock,7);
+});
+
+test("purchase conflict preserves evidence and prevents closing ahead of reconciliation",async()=>{
+ const {save,buy,context:c,data:d}=tradeFixture();
+ await save("purchase",buy);
+ d.sync_queue.close={id:"close",entity:"cash",business_id:"A",createdAt:new Date(Date.now()+1000).toISOString(),action:"close_register_offline",payload:{occurred_at:new Date().toISOString()}};
+ c.navigator.onLine=true;const calls=[];
+ c.SamaGateway.call=async action=>{calls.push(action);throw Object.assign(Error("conflict"),{status:409})};
+ await c.syncPendingOperations();await c.syncPendingOperations();
+ assert.deepEqual(calls,["submit_purchase"]);assert.equal(d.sync_queue.buy.status,"blocked");
+ assert.ok(d.sync_queue.close);
+});
+
+test("an interrupted cart sale and cash closing keep their original identifiers and ordering",async()=>{
+ const {context:c,data:d,profile}=tradeFixture();
+ c.navigator.onLine=true;
+ const timestamp=new Date().toISOString(), calls=[];
+ d.sales.cart={id:"cart",business_id:"A",sync_status:"pending"};
+ d.sync_queue.s={id:"s",business_id:"A",operator_id:profile.id,entity:"sale",action:"create_cart_sale",createdAt:timestamp,payload:{sale_id:"cart",occurred_at:timestamp,lines:[{product_id:"p",quantity:1}]}};
+ d.sync_queue.c={id:"c",business_id:"A",operator_id:profile.id,entity:"cash",action:"close_register_offline",createdAt:new Date(Date.now()+1000).toISOString(),payload:{register_id:"reg",counted_amount:1000,occurred_at:timestamp}};
+ c.SamaGateway.call=async(action,payload)=>{
+   calls.push([action,payload.sale_id||payload.register_id,payload.occurred_at]);
+   if([1,3].includes(calls.length))throw Error("timeout");
+   return {id:action==="create_cart_sale"?"cart":"report"};
+ };
+ await c.syncPendingOperations();assert.ok(d.sync_queue.s);assert.equal(calls.length,1);
+ d.sync_queue.s.nextAttemptAt=null;await c.syncPendingOperations();
+ assert.equal(d.sales.cart.sync_status,"synced");assert.ok(d.sync_queue.c);
+ d.sync_queue.c.nextAttemptAt=null;await c.syncPendingOperations();
+ assert.equal(calls.length,4);assert.deepEqual(calls[0],calls[1]);assert.deepEqual(calls[2],calls[3]);
+ assert.equal(calls[0][1],"cart");assert.equal(calls[2][1],"reg");
+ assert.ok(d.sync_queue["report-send:report"]);assert.equal(d.sync_queue.c,undefined);
 });

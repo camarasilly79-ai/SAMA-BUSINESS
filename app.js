@@ -344,10 +344,9 @@ function fromCloudProduct(product) {
    ============================================================ */
 
 function shouldProtectLocalRecordFromCloudMerge(operation) {
-  // Les opérations bloquées ont été rejetées définitivement.
-  // Elles restent dans la file pour audit, mais ne doivent plus
-  // empêcher la mise à jour des données confirmées par le serveur.
-  return Boolean(operation && operation.status !== "blocked");
+  // Les ventes et dépenses rejetées sont déjà annulées localement.
+  // Un achat ou retour en conflit conserve son effet local jusqu’à rapprochement.
+  return Boolean(operation && (operation.status !== "blocked" || ["purchase","return"].includes(operation.entity)));
 }
 
 async function mergeLocalRecords(storeName, cloudRecords, business, profile) {
@@ -371,6 +370,7 @@ async function mergeLocalRecords(storeName, cloudRecords, business, profile) {
         const payload = operation.payload || {};
         if (storeName === "products") {
           if (payload.product_id) protectedIds.add(payload.product_id);
+          if(operation.productId)protectedIds.add(operation.productId);
           if (Array.isArray(payload.lines)) for (const line of payload.lines) protectedIds.add(line.product_id);
         } else if (storeName === "sales") protectedIds.add(payload.sale_id);
         else if (storeName === "expenses") protectedIds.add(payload.expense_id);
@@ -544,15 +544,16 @@ async function postponeReport(operation,error) {
   return !blocked;
 }
 async function refreshConnectionStatus() {
+  refreshTradeStatus().catch(()=>{});
   const el=$("samaConnectionStatus"); if(!el) return;
   let pending=0, blocked=0, needsManager=false, sellerNeeded="";
   if(db && currentBusinessId) {
     try { const queue=(await all("sync_queue")).filter(o=>o.business_id===currentBusinessId);
       const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
       const activeId=window.SamaStaffSession?.getActiveProfile?.()?.id;
-      const firstSale=queue.filter(o=>o.entity==="sale" && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
+      const firstSale=queue.filter(o=>["sale","return","purchase"].includes(o.entity) && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(activeId && firstSale?.operator_id && firstSale.operator_id!==activeId)
-        sellerNeeded="Reprendre avec le profil "+(firstSale.operator_name||"ayant enregistré la vente");
+        sellerNeeded="Reprendre avec le profil "+(firstSale.operator_name||"ayant enregistré l’opération");
       needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
       pending=queue.filter(o=>o.status!=="blocked").length;blocked=queue.length-pending; } catch(_){}
   }
@@ -661,6 +662,7 @@ async function syncPendingOperations() {
       if (operation.business_id !== currentBusinessId) continue;
       if (operation.status === "blocked") {
         if(operation.entity==="cash") break;
+        if(["purchase","return"].includes(operation.entity))break;
         // Un rejet définitif ne sera jamais retenté : on le conserve pour audit
         // et on poursuit avec les opérations indépendantes suivantes.
         continue;
@@ -683,11 +685,13 @@ async function syncPendingOperations() {
         continue;
       }
       // Preserve stock and cash ordering until the original seller reconnects.
-      if (operation.entity==="sale" && operation.operator_id && operation.operator_id!==syncProfile.id) break;
-      if (syncProfile.role==="cashier" && operation.entity!=="sale" &&
+      if (["sale","purchase","return"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
+      if (syncProfile.role==="cashier" && !["sale","return"].includes(operation.entity) &&
           !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
       if (Date.parse(operation.nextAttemptAt)>Date.now()) break;
       const supported =
+        (operation.entity==="purchase" && operation.action==="submit_purchase" && ["owner","manager"].includes(syncProfile.role)) ||
+        (operation.entity==="return" && operation.action==="process_sale_return") ||
         (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
         (operation.entity === "sale" && ["create_sale_idempotent","create_cart_sale"].includes(operation.action)) ||
         (operation.entity === "expense" && operation.action === "create_expense_idempotent") ||
@@ -700,6 +704,8 @@ async function syncPendingOperations() {
 
       try {
         const result=await window.SamaGateway.call(operation.action, operation.payload);
+        if(["purchase","return"].includes(operation.entity) && result?.id!==operation.id)
+          throw Error("Confirmation manquante. Nouvelle tentative avec la même référence.");
         if(operation.entity==="cash") {
           const day=getDakarDateKey(new Date(operation.payload.occurred_at));
           const key="cash-local:"+syncBusiness+":"+day;
@@ -721,7 +727,7 @@ async function syncPendingOperations() {
       } catch (error) {
         const attempts = Number(operation.attempts || 0) + 1;
         // Les erreurs d'authentification temporaire, de délai, de quota et serveur sont retentées.
-        const permanentFailure = getHttpStatus(error) !== 403 && isPermanentSyncFailure(error);
+        const permanentFailure = ![402,403].includes(getHttpStatus(error)) && isPermanentSyncFailure(error);
         const delayMs = Math.min(15 * 60 * 1000, 5000 * Math.pow(2, Math.min(attempts - 1, 8)));
 
         if (permanentFailure) {
@@ -3702,7 +3708,7 @@ async function submitAdvancedInventory(){
   const lines=[...inventoryDraft].filter(([,value])=>value!=="").map(([id,value])=>({product_id:id,counted:Number(value),expected_updated_at:inventoryData.products.find(p=>p.id===id)?.updated_at}));
   if(lines.length>100){status.textContent="Limite de 100 produits par validation dépassée.";return;}
   if(!lines.length||reason.length<5||reason.length>200||lines.some(r=>!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||!r.expected_updated_at)){status.textContent="Vérifiez les quantités et le motif du comptage.";return;}
-  const pending=(await all("sync_queue")).some(o=>o.business_id===currentBusinessId&&o.status!=="blocked"&&["sale","product"].includes(o.entity));
+  const pending=(await all("sync_queue")).some(o=>o.business_id===currentBusinessId&&o.status!=="blocked"&&["sale","product","purchase","return"].includes(o.entity));
   if(pending){status.textContent="Synchronisez les opérations en attente avant de valider l’inventaire.";return;}
   if(!confirm("Confirmer la correction des stocks comptés ?"))return;
   const businessId=currentBusinessId,request=inventoryRequest;
@@ -3870,12 +3876,147 @@ function setupSupplierDebts(){
  window.addEventListener("sama:profile-changed",()=>{supplierDebtRequest++;supplierDebtRows=[];supplierPaymentKeys.clear();$("supplierDebtList")?.replaceChildren();refreshSupplierDebtAccess();});
 }
 
+// One IndexedDB transaction for stock, refund, cash snapshot and replay.
+async function saveTrade(entity,payload,profile,business){
+  const purchase=entity==="purchase";
+  const same=()=>business===currentBusinessId && profile===window.SamaStaffSession.getActiveProfile();
+  if(!same() || !profile?.id || !business || !subscriptionAllowsNewWrites(currentSubscription) ||
+    (purchase?!purchaseAllowed():entity!=="return" || !canOperateRegister(profile.role)))
+    throw Error("Espace ou forfait non autorisé.");
+  const needsRegister=!purchase || payload.payment==="cash";
+  const register=needsRegister?await window.SamaFeatures.getTodayRegister():null;
+  const now=new Date(),date=now.toISOString(),day=getDakarDateKey(now);
+  if(needsRegister && (!register?.id || register.status!=="open" || register.business_date!==day ||
+      register.business_id!==business || Date.parse(register.opened_at)>now.getTime()))
+    throw Error("Ouvre la caisse du jour avant cette opération.");
+  const id=purchase?payload.id:payload.return_id;
+  const op={id,business_id:business,operator_id:profile.id,operator_role:profile.role,operator_name:profile.full_name,
+    entity,action:purchase?"submit_purchase":"process_sale_return",status:"pending",attempts:0,createdAt:date,updatedAt:date,
+    payload:{...payload,occurred_at:date,register_id:register?.id||null}};
+  await new Promise((resolve,reject)=>{
+    let failure;
+    const tx=db.transaction(["products","sales","sync_queue","app_context"],"readwrite");
+    const queue=tx.objectStore("sync_queue"),ctx=tx.objectStore("app_context");
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(failure||tx.error||Error("Enregistrement local interrompu."));
+    const stop=message=>{failure=Error(message);tx.abort()};
+    const read=(store,key,fn)=>{
+      const req=store.get(key);
+      req.onsuccess=()=>{
+        if(!same())return stop("Espace modifié.");
+        try{fn(req.result)}catch(e){stop(e.message)}
+      };
+    };
+    const stock=(productId,qty,cost)=>{
+      const products=tx.objectStore("products");
+      read(products,productId,p=>{
+        const old=Number(p?.stock),total=old+qty;
+        if(!p || p.business_id!==business || p.is_active===false || !Number.isSafeInteger(total) || old<0 || total<=0)
+          return stop("Produit indisponible. Actualise le stock.");
+        if(purchase){
+          const value=old*Number(p.cost||0)+qty*cost;
+          if(!Number.isSafeInteger(value))return stop("Montant invalide.");
+          p.cost=Math.round(value/total);
+        }
+        products.put({...p,stock:total});
+      });
+    };
+    const write=()=>{
+      if(purchase){
+        for(const line of payload.lines)stock(line.product_id,line.quantity,line.unit_cost);
+        op.amount=payload.lines.reduce((n,line)=>n+line.quantity*line.unit_cost,0);
+        if(needsRegister){
+          const key="cash-purchases:"+business+":"+day;
+          read(ctx,key,prior=>ctx.put({id:key,total:Number(prior?.total||0)+op.amount}));
+        }
+        queue.put(op);
+        return;
+      }
+      const sales=tx.objectStore("sales");
+      read(sales,payload.sale_id,sale=>{
+        const item=sale?.items?.find(x=>x.id===payload.sale_item_id),qty=payload.quantity;
+        if(!item || sale.business_id!==business || sale.status!=="completed" || sale.returnsIncomplete ||
+          !Number.isSafeInteger(qty) || qty<1 || qty+Number(item.returnedQuantity||0)>Number(item.quantity) ||
+          (sale.returns||[]).some(x=>x.id===id))return stop("Quantité déjà retournée ou détail indisponible.");
+        const amount=Number(item.unitPrice)*qty;
+        if(!Number.isSafeInteger(amount)||amount<=0)return stop("Remboursement invalide.");
+        const row={...payload,id,business_id:business,product_id:item.productId,refund_amount:amount,created_at:date};
+        item.returnedQuantity=Number(item.returnedQuantity||0)+qty;
+        item.returnedAmount=Number(item.returnedAmount||0)+amount;
+        item.returns=[...(item.returns||[]),row];
+        sale.returns=[...(sale.returns||[]),row];
+        sale.returnedQuantity=Number(sale.returnedQuantity||0)+qty;
+        sale.returnedAmount=Number(sale.returnedAmount||0)+amount;
+        sales.put(sale);
+        if(payload.restock)stock(item.productId,qty);
+        const key="cash-returns:"+business+":"+day;
+        read(ctx,key,prior=>{
+          if(!prior && !register.local_new && !navigator.onLine)return stop("Actualise les retours de caisse avant de rembourser.");
+          ctx.put({id:key,data:[...(prior?.data||[]),row]});
+        });
+        op.productId=item.productId;op.amount=amount;
+        queue.put(op);
+      });
+    };
+    read(queue,id,prior=>{
+      if(prior)return stop("Opération déjà enregistrée sur cet appareil.");
+      if(!needsRegister)return write();
+      read(ctx,"cash-local:"+business+":"+day,local=>{
+        if(local?.register && (local.register.id!==register.id||local.register.status!=="open"))return stop("Caisse modifiée.");
+        write();
+      });
+    });
+  });
+  return op;
+}
+
+async function refreshTradeStatus(){
+  const panel=$("tradePending");
+  if(!panel)return;
+  const profile=window.SamaStaffSession?.getActiveProfile?.(),business=currentBusinessId;
+  const expanded=panel.open && panel.dataset.profile===profile?.id;
+  panel.dataset.profile=profile?.id||"";
+  panel.hidden=true;panel.replaceChildren();
+  if(!profile || !business || !db || profile.role==="viewer")return;
+  const rows=(await all("sync_queue")).filter(r=>r.business_id===business && ["purchase","return"].includes(r.entity)
+    && (profile.role!=="cashier" || profile.id===r.operator_id));
+  if(!rows.length || business!==currentBusinessId || profile!==window.SamaStaffSession.getActiveProfile())return;
+  const summary=document.createElement("summary");
+  summary.textContent="Achats et retours à synchroniser ("+rows.length+")";
+  panel.append(summary);
+  for(const r of rows){
+    const line=document.createElement("p");
+    line.textContent=[r.entity==="return"?"Retour":"Achat · "+r.payload.supplier,formatMoney(r.amount),r.operator_name,
+      new Date(r.createdAt).toLocaleString("fr-FR"),r.status==="blocked"?"Conflit · "+r.lastError:"En attente"].filter(Boolean).join(" · ");
+    panel.append(line);
+    if(r.status==="blocked" && profile.id===r.operator_id && navigator.onLine){
+      const retry=document.createElement("button");
+      retry.type="button";retry.className="secondary-button";
+      retry.textContent="Réessayer avec la même référence";
+      retry.onclick=async()=>{
+        if(profile!==window.SamaStaffSession.getActiveProfile() || business!==currentBusinessId || window.__samaSyncRunning)return;
+        retry.disabled=true;
+        try{
+          const row=await getLocalRecord("sync_queue",r.id);
+          if(!row || row.status!=="blocked" || row.business_id!==business || row.operator_id!==profile.id)return;
+          await put("sync_queue",{...row,status:"pending",nextAttemptAt:null});
+          await resumeProfileSync();
+        }finally{await refreshConnectionStatus()}
+      };
+      panel.append(retry);
+    }
+  }
+  panel.open=expanded||rows.some(r=>r.status==="blocked");
+  panel.hidden=false;
+}
+
+
 let purchaseCatalog=[],purchaseRows=[],purchaseKey=null,purchaseBusy=false,purchaseHistoryRows=[];
 function purchaseAllowed(){return canViewBusinessAnalytics();}
 function refreshPurchaseAccess(){const allowed=purchaseAllowed();for(const id of ["purchaseHub","purchaseHistory"])if($(id))$(id).hidden=!allowed;if(!allowed){if($("purchasePanel"))$("purchasePanel").hidden=true;purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];$("purchaseHistoryList")?.replaceChildren();}}
 function drawPurchaseLines(){const list=$("purchaseLines");if(!list)return;list.innerHTML=purchaseRows.map((r,i)=>'<div class="purchase-line"><label>Produit<select data-purchase-field="product_id" data-index="'+i+'" required><option value="">Choisir un produit</option>'+purchaseCatalog.map(p=>'<option value="'+escapeHTML(p.id)+'"'+(p.id===r.product_id?' selected':'')+'>'+escapeHTML(p.name)+'</option>').join("")+'</select></label><div class="purchase-line-fields"><label>Quantité<input type="number" min="1" max="1000000" step="1" required data-purchase-field="quantity" data-index="'+i+'" value="'+escapeHTML(r.quantity)+'"></label><label>Prix d’achat unitaire<input type="number" min="0" max="1000000000" step="1" required data-purchase-field="unit_cost" data-index="'+i+'" value="'+escapeHTML(r.unit_cost)+'"></label></div><button type="button" class="button secondary" data-purchase-remove="'+i+'">Retirer</button></div>').join("");updatePurchaseTotal();}
 function updatePurchaseTotal(){$("purchaseTotal").textContent=formatMoney(purchaseRows.reduce((n,r)=>n+(Number(r.quantity)||0)*(Number(r.unit_cost)||0),0));}
-function openPurchase(id=""){if(purchaseBusy||!purchaseAllowed())return;if(!navigator.onLine){alert("Connexion Internet nécessaire.");return;}if(purchaseRows.length&& !$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
+function openPurchase(id=""){if(purchaseBusy||!purchaseAllowed())return;if(purchaseRows.length&& !$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
 async function loadPurchaseHistory(){if(!purchaseAllowed()||!navigator.onLine)return;const business=currentBusinessId;try{const rows=await window.SamaGateway.call("get_purchases");if(business!==currentBusinessId||!purchaseAllowed())return;purchaseHistoryRows=rows||[];$("purchaseSuppliers").innerHTML=[...new Set(purchaseHistoryRows.map(r=>r.supplier_name))].map(n=>'<option value="'+escapeHTML(n)+'"></option>').join("");$("purchaseHistoryList").innerHTML=purchaseHistoryRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.payment_method==="credit"?"À crédit":r.payment_method)+'</small></span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></summary><div class="reports-archive-body">'+r.lines.map(l=>'<div class="report-line"><span>'+escapeHTML(l.name)+' × '+escapeHTML(l.quantity)+'</span><strong>'+escapeHTML(formatMoney(l.subtotal))+'</strong></div>').join("")+'<button type="button" class="button secondary" data-purchase-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button></div></details>').join("")||'<p class="muted">Aucun approvisionnement enregistré.</p>';}catch(e){$("purchaseHistoryList").textContent=e.message||"Historique indisponible.";}}
 function printPurchase(r){if(!r||!purchaseAllowed())return;const p=window.open("","_blank");if(!p)return;const esc=escapeHTML;p.document.write('<!doctype html><meta charset="utf-8"><title>Bon d’approvisionnement</title><style>body{font:14px Arial;margin:30px;color:#123c32}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}@page{size:A4;margin:15mm}</style><h1>SAMA BUSINESS</h1><h2>Bon d’approvisionnement</h2><p>'+esc(r.supplier_name)+' · '+esc(inventoryReportDate(r.created_at))+'</p><p>'+esc(r.invoice_reference||r.id)+' · '+esc(r.payment_method)+'</p><table><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th>Total</th></tr>'+r.lines.map(l=>'<tr>'+[l.name,l.quantity,formatMoney(l.unit_cost),formatMoney(l.subtotal)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</table><h2>'+esc(formatMoney(r.total))+'</h2>');p.document.close();p.print();}
 function purchasePayload(rows, supplier, invoice, payment) {
@@ -3897,7 +4038,7 @@ async function submitPurchase(event) {
   event.preventDefault();
   if (purchaseBusy || !purchaseAllowed()) return;
   const message=(text,error=false)=>setMessage("purchaseStatus",text,error);
-  if (!navigator.onLine) return message("Connexion Internet nécessaire.",true);
+
   const business=currentBusinessId, profile=window.SamaStaffSession.getActiveProfile();
   const same=()=>business===currentBusinessId && profile===window.SamaStaffSession.getActiveProfile();
   let payload;
@@ -3911,25 +4052,29 @@ async function submitPurchase(event) {
   let confirmed=false;
   try {
     purchaseKey=purchaseKey||uuid();
-    const result=await window.SamaGateway.call("submit_purchase",{id:purchaseKey,...payload});
-    if (!same()) return;
-    if (result?.id!==purchaseKey) throw new Error("Confirmation manquante.");
+    const op=await saveTrade("purchase",{id:purchaseKey,...payload},profile,business);
     confirmed=true;
+    await refreshConnectionStatus();
+    if (!same())return;
     purchaseRows=[];purchaseKey=null;
     $("purchaseForm").reset();
     drawPurchaseLines();
-    message("Approvisionnement enregistré avec succès.");
     inventoryData=null;
-    await syncProductsFromCloud();
-    if (!same()) return;
+    message("Achat enregistré sur cet appareil. Synchronisation en attente.");
+    if(navigator.onLine)await syncPendingOperations();
+    if(!same())return;
+    const pending=await getLocalRecord("sync_queue",op.id);
+    if(!same())return;
+    if(!pending)message("Approvisionnement synchronisé.");
+    else if(pending.status==="blocked")message("Conflit · "+pending.lastError+" Ne ressaisis pas le bon.",true);
+    if(!pending)await syncProductsFromCloud();
+    if(!same())return;
     await render();
-    if (!same()) return;
-    await Promise.all([loadAdvancedInventory(true),refreshCashInterface(),loadPurchaseHistory(),loadSupplierDebts()]);
+    if(!same())return;
+    await refreshCashInterface();
+    if(navigator.onLine && same())await Promise.all([loadAdvancedInventory(true),loadPurchaseHistory(),loadSupplierDebts()]);
   } catch(err) {
-    if (!same()) return;
-    if (confirmed) message("Achat enregistré. Actualisez le stock sans ressaisir le bon.",true);
-    else if ([400,403,409,422].includes(err.status)) message(err.message,true);
-    else message("Confirmation en attente. Vérifiez l’historique avant de réessayer le même bon.",true);
+    if(same())message(confirmed?"Achat enregistré sur cet appareil. Ne ressaisis pas le bon.":err.message,true);
   } finally {
     controls.forEach(el=>el.disabled=false);
     purchaseBusy=false;
@@ -4168,6 +4313,7 @@ function renderSales(sales) {
         </div>
         <div>${escapeHTML(sale.quantity)} unité(s) · ${escapeHTML(paymentLabels[sale.payment] || sale.payment || "Paiement")}</div>
         <small class="muted">${new Date(sale.date).toLocaleString("fr-FR")}</small>
+        ${canProcessReturns && !items.some(i=>i.id) ? '<p class="muted">Le retour sera disponible après synchronisation du détail des articles.</p>' : ""}
         ${saleReturnedQty > 0 ? `
           <div class="sale-return-summary">
             <span>Total retourné : ${saleReturnedQty} unité(s)</span>
@@ -4197,14 +4343,7 @@ function renderSales(sales) {
         }
         return;
       }
-      if (!navigator.onLine || !window.SamaGateway) {
-        if (message) {
-          message.textContent = "Connexion Internet requise. Aucun remboursement n'a été enregistré.";
-          message.style.color = "#b42318";
-        }
-        return;
-      }
-
+      if(button?.disabled || profile!==window.SamaStaffSession.getActiveProfile())return;
       if (!window.confirm("Confirmer ce retour et le remboursement correspondant ? Cette opération sera inscrite dans l'historique comptable.")) {
         return;
       }
@@ -4215,25 +4354,35 @@ function renderSales(sales) {
         message.style.color = "#1d765d";
       }
 
+      let recorded=false;
+      const business=currentBusinessId;
       try {
-        await window.SamaGateway.call("process_sale_return", {
+        const op=await saveTrade("return",{
           return_id: uuid(),
           sale_id: String(data.get("sale_id")),
           sale_item_id: String(data.get("sale_item_id")),
           quantity,
           refund_method: refundMethod,
-          restock,
-          reason
-        });
-        await syncSalesFromCloud();
-        await syncProductsFromCloud();
+          restock,reason
+        },profile,business);
+        recorded=true;
+        if(navigator.onLine)await syncPendingOperations();
+        if(profile!==window.SamaStaffSession.getActiveProfile() || business!==currentBusinessId)return;
+        const pending=await getLocalRecord("sync_queue",op.id);
+        if(!pending && navigator.onLine){
+          await syncSalesFromCloud();
+          await syncProductsFromCloud();
+        }
+        if(profile!==window.SamaStaffSession.getActiveProfile() || business!==currentBusinessId)return;
         await render();
+        await refreshCashInterface();
+        await refreshConnectionStatus();
       } catch (error) {
-        console.error("Traitement du retour :", error);
         if (message) {
-          message.textContent = error?.message || "Le retour n'a pas pu être enregistré.";
+          message.textContent = recorded?"Retour enregistré sur cet appareil. Ne rembourse pas une deuxième fois.":error.message;
           message.style.color = "#b42318";
         }
+        if(recorded)return;
         if (button) button.disabled = false;
       }
     });
@@ -6758,10 +6907,10 @@ async function showProfileSelection() {
     const shop=currentBusinessId;
     all("sync_queue").then(rows=>{
       if(!shop||shop!==currentBusinessId)return;
-      const next=rows.filter(o=>o.business_id===shop && o.entity==="sale" && o.status!=="blocked")
+      const next=rows.filter(o=>o.business_id===shop && ["sale","return","purchase"].includes(o.entity) && o.status!=="blocked")
         .sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(!next?.operator_id)return;
-      hint.textContent="Ventes en attente · Pour synchroniser, reconnectez "+(next.operator_name||"le profil ayant enregistré la vente")+".";
+      hint.textContent="Opérations en attente · Pour synchroniser, reconnectez "+(next.operator_name||"le profil ayant enregistré l’opération")+".";
       hint.hidden=false;
     }).catch(()=>{});
   }
@@ -7470,8 +7619,8 @@ window.SamaStaff = (() => {
       const pending=await all("sync_queue");
       if(currentBusinessId!==business || owner!==window.SamaStaffSession.getActiveProfile() || owner?.role!=="owner")
         throw Error("Profil propriétaire requis.");
-      if(pending.some(op=>op.business_id===business && op.entity==="sale" && op.operator_id===staff_id && op.status!=="blocked"))
-        throw Error("Synchronisez les ventes en attente avec ce profil avant de le supprimer.");
+      if(pending.some(op=>op.business_id===business && ["sale","purchase","return"].includes(op.entity) && op.operator_id===staff_id && (op.status!=="blocked" || op.entity!=="sale")))
+        throw Error("Synchronisez les opérations en attente avec ce profil avant de le supprimer.");
       return call("remove_staff",{staff_id,current_pin});
     },
     // Enregistrer le PIN du propriétaire
