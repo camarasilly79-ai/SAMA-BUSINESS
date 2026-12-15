@@ -36,3 +36,12 @@ jobs:
 
       - name: Check local assistant in three languages
         run: node tests/premium-v2.cjs
+
+      - name: Audit nine plan and language configurations
+        run: node --test tests/i18n-final.test.cjs
+      - name: Sales, reports and offline regression suite
+        run: node --test tests/starter.test.cjs tests/business.test.cjs tests/premium-sync.test.cjs tests/pagination.test.cjs
+      - name: Verify access and subscription rules
+        run: |
+          node tests/permissions.cjs
+          node --test tests/upgrade-window.test.cjs
