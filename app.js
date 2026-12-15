@@ -2390,6 +2390,11 @@ function setupTeamSettings() {
 }
 
 function setupReportSettings() {
+  $("rdRequest").onclick=()=>rdVerify(true);
+  $("rdConfirm").onclick=()=>rdVerify(false);
+  $("rdRefresh").onclick=()=> $("rdFields").disabled?loadReportSettings():rdRun(async()=>"Historique actualisé.",true);
+  $("reportPhone").oninput=()=>{$("rdChallenge").hidden=true;$("rdCode").value="";updateReportChannelFields()};
+
   $("reportChannel")?.addEventListener(
     "change",
     updateReportChannelFields
@@ -2402,6 +2407,7 @@ function setupReportSettings() {
 }
 
 function setReportTabVisibility(visible) {
+  if(!visible&&rdOwner)rdClear();
   const tab = $("reportSettingsTab");
   if (!tab) return;
 
@@ -2432,202 +2438,143 @@ function setReportFieldVisibility(inputId, visible) {
   container.classList.toggle("hidden", !visible);
 }
 
+function rdPhone() {
+  let n=$("reportPhone").value.trim().replace(/[\s().-]/g,"").replace(/^00/,"+");
+  if(/^7\d{8}$/.test(n)) n="221"+n;
+  return /^\+?[1-9]\d{9,14}$/.test(n)?"+"+n.replace(/^\+/,""):"";
+}
+let rdData={},rdSerial=0,rdOwner=null,rdBusiness=null;
+function rdValid(){
+  return rdOwner?.role==="owner" && rdOwner===window.SamaStaffSession?.getActiveProfile?.() && rdBusiness===currentBusinessId;
+}
+function rdClear(){
+  rdSerial++;rdOwner=null;rdBusiness=null;rdData={};
+  $("reportSettingsForm")?.reset();
+  if(!$("rdFields"))return;
+  $("rdFields").disabled=true;
+  $("rdHistory").replaceChildren();
+  $("rdChallenge").hidden=true;
+  $("rdCode").value="";
+  $("reportSettingsMessage").textContent="";
+  $("rdProof").textContent="";
+  $("rdAvailability").textContent="";
+}
 function updateReportChannelFields() {
-  const channel = $("reportChannel")?.value || "whatsapp";
-
-  const showPhone = channel === "whatsapp";
-  const showEmail = channel === "email";
-
-  const phoneGroup = $("reportPhoneGroup");
-  const emailGroup = $("reportEmailGroup");
-
-  if (phoneGroup) {
-    phoneGroup.hidden = !showPhone;
-    phoneGroup.classList.toggle("hidden", !showPhone);
-  } else {
-    setReportFieldVisibility("reportPhone", showPhone);
+  const ch=$("reportChannel").value;
+  for(const [key,show] of [["Phone",ch!=="email"],["Email",ch!=="whatsapp"]]){
+    const group=$("report"+key+"Group");
+    group.hidden=!show;group.classList.toggle("hidden",!show);
+    $("report"+key).required=show;
   }
-
-  if (emailGroup) {
-    emailGroup.hidden = !showEmail;
-    emailGroup.classList.toggle("hidden", !showEmail);
-  } else {
-    setReportFieldVisibility("reportEmail", showEmail);
-  }
-
-  if ($("reportPhone")) {
-    $("reportPhone").required = showPhone;
-  }
-
-  if ($("reportEmail")) {
-    $("reportEmail").required = showEmail;
+  const verified=!!rdPhone()&&rdData.verified_phone===rdPhone();
+  $("rdProof").textContent=verified?"Numéro vérifié":"Numéro à vérifier";
+  $("rdProof").dataset.tone=verified?"ok":"wait";
+  $("rdRequest").hidden=verified;
+  if(verified||ch==="email")$("rdChallenge").hidden=true;
+  const notes=[];
+  if(!verified)notes.push(rdData.otpReady?"Un code sera envoyé sur WhatsApp.":"Seul un numéro déjà confirmé sur votre compte peut être vérifié. Les codes WhatsApp sont indisponibles.");
+  if(!rdData.reportsReady)notes.push("Envoi WhatsApp en attente d’activation. L’e-mail reste disponible.");
+  $("rdAvailability").hidden=!notes.length;
+  $("rdAvailability").textContent=notes.join(" ");
+}
+function rdRenderHistory(){
+  const root=$("rdHistory");root.replaceChildren();
+  const states={pending:"En attente",sending:"En cours",sent:"Envoyé",accepted:"Accepté par Meta",failed:"Échec",rejected:"Refusé",incomplete:"Données incomplètes",invalid_settings:"Réglages modifiés",unknown:"Livraison incertaine",delivered:"Livré",expired:"Délai dépassé"};
+  if(!rdData.history?.length)root.textContent="Aucun envoi enregistré.";
+  for(const item of rdData.history||[]){
+    const mail=item.channel==="email",row=document.createElement("div");
+    row.className="rd-row";
+    const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;row.append(el);return el};
+    const kind=({daily_reports:"Journalier",weekly_reports:"Hebdomadaire",business_periodic_reports:"Périodique"})[item.source]||"Rapport";
+    add("strong",(mail?"E-mail":"WhatsApp")+" · "+kind);
+    const failed=mail?item.state==="failed":item.state==="rejected";
+    const state=item.state==="pending"&&!mail&&Date.now()-Date.parse(item.at)>86400000?"expired":item.state;
+    add("span",states[state]||"À vérifier").dataset.tone=failed?"bad":["sent","accepted","delivered"].includes(state)?"ok":"wait";
+    add("small",new Date(item.at).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dakar"})+(item.code?" · Meta "+item.code:""));
+    if(failed){
+      const b=add("button","Relancer");b.type="button";b.className="rd-minor";
+      b.disabled=!rdData.enabled||(mail?rdData.channel==="whatsapp":(!rdData.reportsReady||rdData.channel==="email"));
+      if(b.disabled)add("small",mail?"Activez l’e-mail pour relancer cet envoi.":"Relance disponible après activation de WhatsApp.");
+      b.onclick=()=>{if(!rdValid()||!confirm("Relancer ce rapport vers "+(mail?rdData.recipient_email:rdData.recipient_phone)+" ?"))return;
+        rdRun(async()=>{
+          if(mail){
+            const {data,error}=await supabaseClient.functions.invoke("send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:{report_id:item.id}});
+            if(error||data?.success!==true)throw new Error("Envoi non confirmé. Actualisez l’historique.");
+          }else await window.SamaGateway.call("save_report_settings",{operation:"retry_wa",source:item.source,report_id:item.id});
+          return mail?"E-mail envoyé.":"Relance WhatsApp mise en attente.";
+        },true);
+      };
+    }
+    root.append(row);
   }
 }
-
-
-/* SAMA BUSINESS — FRAGMENT 12
-   CHARGEMENT SÉCURISÉ DES PARAMÈTRES DE RAPPORTS */
-
-async function loadReportSettings() {
-  const profile = window.SamaStaffSession?.getActiveProfile?.();
-  const business = currentBusinessId;
-  const stillOwner = () => currentBusinessId === business && window.SamaStaffSession?.getActiveProfile?.() === profile;
-  isBusinessOwner = profile?.role === "owner";
+async function rdRun(task,refresh=false){
+  if(!rdValid()||$("rdFields").disabled)return;
+  const serial=rdSerial;
+  const alive=()=>serial===rdSerial&&rdValid();
+  $("rdFields").disabled=true;$("rdRefresh").disabled=true;
+  $("rdHistory").inert=true;
+  setMessage("reportSettingsMessage","Traitement en cours…");
+  try{
+    if(!navigator.onLine)throw new Error("Connexion Internet nécessaire.");
+    const message=await task(alive);
+    if(!alive())return;
+    if(refresh){
+      const fresh=await window.SamaGateway.call("get_report_settings");
+      if(!alive())return;
+      rdData=fresh||{};rdRenderHistory();updateReportChannelFields();
+    }
+    setMessage("reportSettingsMessage",message||"");
+  }catch(e){if(alive())setMessage("reportSettingsMessage",e.message||"Opération impossible.",true)}
+  finally{if(alive()){$("rdFields").disabled=false;$("rdRefresh").disabled=false;$("rdHistory").inert=false}}
+}
+async function rdVerify(start){
+  await rdRun(async alive=>{
+    const phone=rdPhone(),code=$("rdCode").value.trim();
+    if(!phone)throw new Error("Indiquez le numéro avec son indicatif, par exemple +221.");
+    if(!start&&!/^\d{6}$/.test(code))throw new Error("Saisissez les six chiffres.");
+    const data=await window.SamaGateway.call("save_report_settings",{operation:start?"request_code":"confirm_code",recipient_phone:phone,...(start?{}:{code})});
+    if(!alive())return;
+    $("rdCode").value="";
+    if(data?.verified){rdData.verified_phone=phone;updateReportChannelFields();return "Numéro vérifié. Enregistrez vos paramètres."}
+    if(!data?.requested)throw new Error("Vérification indisponible.");
+    $("rdChallenge").hidden=false;
+    return "Consultez WhatsApp pour saisir le code.";
+  });
+}
+async function loadReportSettings(){
+  rdClear();
+  const profile=window.SamaStaffSession?.getActiveProfile?.();
+  isBusinessOwner=profile?.role==="owner";
   setReportTabVisibility(isBusinessOwner);
-
-  if (!profile || profile.role !== "owner") {
-    const settingsView = $("view-settings");
-
-    if (settingsView) {
-      settingsView.hidden = true;
-      settingsView.classList.add("hidden");
-      settingsView.classList.remove("active");
-    }
-
-    return;
-  }
-
-  try {
-    const data = await window.SamaGateway.call(
-      "get_report_settings"
-    );
-
-    if (!stillOwner()) return;
-    setMessage("reportSettingsMessage","");
-
-    if ($("reportChannel")) {
-      $("reportChannel").value =
-        data?.channel || "whatsapp";
-    }
-
-    if ($("reportPhone")) {
-      $("reportPhone").value =
-        data?.recipient_phone || "";
-    }
-
-    if ($("reportEmail")) {
-      $("reportEmail").value =
-        data?.recipient_email || "";
-    }
-
-    if ($("reportAutoEnabled")) {
-      $("reportAutoEnabled").checked =
-        Boolean(data?.enabled);
-    }
-
-    updateReportChannelFields();
-
-  } catch (error) {
-    console.error(
-      "Chargement des paramètres de rapports :",
-      error
-    );
-
-    if (!stillOwner()) return;
-    setMessage(
-      "reportSettingsMessage",
-      error.message || "Impossible de charger les paramètres.",
-      true
-    );
-  }
+  if(!isBusinessOwner)return;
+  rdOwner=profile;rdBusiness=currentBusinessId;
+  const serial=rdSerial;
+  $("rdRefresh").disabled=true;
+  try{
+    const data=await window.SamaGateway.call("get_report_settings");
+    if(!rdValid()||serial!==rdSerial)return;
+    rdData=data||{};
+    $("reportChannel").value=data?.channel||"email";
+    $("reportPhone").value=data?.recipient_phone||"";
+    $("reportEmail").value=data?.recipient_email||"";
+    $("reportAutoEnabled").checked=!!data?.enabled;
+    updateReportChannelFields();rdRenderHistory();
+    $("rdFields").disabled=false;$("rdHistory").inert=false;
+  }catch(e){if(rdValid()&&serial===rdSerial)setMessage("reportSettingsMessage",e.message||"Chargement impossible.",true)}
+  finally{if(rdValid()&&serial===rdSerial)$("rdRefresh").disabled=false}
 }
-
-
-/* SAMA BUSINESS — FRAGMENT 13
-   ENREGISTREMENT SÉCURISÉ DES PARAMÈTRES */
-
-async function saveReportSettings(event) {
+async function saveReportSettings(event){
   event.preventDefault();
-
-  const button = $("saveReportSettings");
-
-  if (button) button.disabled = true;
-
-  try {
-    const profile =
-      window.SamaStaffSession?.getActiveProfile?.();
-
-    if (!profile || profile.role !== "owner") {
-      isBusinessOwner = false;
-      setReportTabVisibility(false);
-
-      throw new Error(
-        "Seul le propriétaire peut modifier ces paramètres."
-      );
-    }
-
-    const channel = $("reportChannel")?.value;
-    const phone = $("reportPhone")?.value.trim() || "";
-    const email = $("reportEmail")?.value.trim() || "";
-    const enabled = Boolean(
-      $("reportAutoEnabled")?.checked
-    );
-
-    if (!["whatsapp", "email"].includes(channel)) {
-      throw new Error("Mode de transmission invalide.");
-    }
-
-    if (enabled && channel === "whatsapp" && !phone) {
-      throw new Error(
-        "Entre le numéro WhatsApp du destinataire."
-      );
-    }
-
-    if (enabled && channel === "email" && !email) {
-      throw new Error(
-        "Entre l'adresse email du destinataire."
-      );
-    }
-
-    if (
-      channel === "email" &&
-      email &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    ) {
-      throw new Error("L'adresse email n'est pas valide.");
-    }
-
-    setMessage(
-      "reportSettingsMessage",
-      "Enregistrement en cours..."
-    );
-
-    await window.SamaGateway.call(
-      "save_report_settings",
-      {
-        channel,
-        recipient_phone:
-          channel === "whatsapp" ? phone : "",
-        recipient_email:
-          channel === "email" ? email : "",
-        enabled
-      }
-    );
-
-    isBusinessOwner = true;
-
-    setMessage(
-      "reportSettingsMessage",
-      "Paramètres enregistrés avec succès."
-    );
-
-  } catch (error) {
-    console.error(
-      "Enregistrement des paramètres :",
-      error
-    );
-
-    setMessage(
-      "reportSettingsMessage",
-      error.message || "Enregistrement impossible.",
-      true
-    );
-
-  } finally {
-    if (button) button.disabled = false;
-  }
+  await rdRun(async()=>{
+    const channel=$("reportChannel").value,enabled=$("reportAutoEnabled").checked;
+    const phone=rdPhone(),email=$("reportEmail").value.trim();
+    if(channel!=="email"&&(!phone||(enabled&&phone!==rdData.verified_phone)))throw new Error("Vérifiez le numéro avant d’activer WhatsApp.");
+    if(channel==="whatsapp"&&enabled&&!rdData.reportsReady)throw new Error("WhatsApp est en attente d’activation. Conservez l’e-mail.");
+    await window.SamaGateway.call("save_report_settings",{channel,recipient_email:channel==="whatsapp"?"":email,recipient_phone:channel==="email"?"":phone,enabled});
+    return enabled&&channel==="both"&&!rdData.reportsReady?"Paramètres enregistrés. Seul l’e-mail est actif pour le moment.":"Paramètres enregistrés.";
+  },true);
 }
-
 
 /* SAMA BUSINESS — FRAGMENT 14
    INITIALISATION DE LA SESSION PROPRIÉTAIRE */

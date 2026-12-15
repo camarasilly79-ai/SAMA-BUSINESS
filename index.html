@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=release102.2" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=release102.2" defer></script>
+<script src="app.js?v=109" defer></script>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -117,7 +117,24 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 </style><link rel="stylesheet" href="network-team.css?v=95">
 <script defer src="network-team.js?v=95"></script>
 <link rel="stylesheet" href="performance.css?v=97">
-<script defer src="performance.js?v=108"></script></head>
+<script defer src="performance.js?v=108"></script><style>
+#view-settings .rd-box{border:1px solid #dce8e3;border-radius:18px;padding:clamp(12px,3vw,22px);background:white;color:#153e32;margin:12px 0;overflow-wrap:anywhere;min-width:0}
+.rd-box fieldset{border:0;min-width:0;padding:0;margin:0}
+.rd-box [hidden]{display:none!important}
+.rd-box :is(input:not([type=checkbox]),select,button){box-sizing:border-box;width:100%;max-width:100%;min-height:44px;margin:5px 0 10px;font-size:16px;white-space:normal}
+#view-settings .rd-box .rd-minor{background:#eef7f3;color:#07553e;border:1px solid #c0ded2;border-radius:12px;padding:9px 12px;font-weight:600}
+.rd-box button:disabled{opacity:.6}
+.rd-box .rd-auto{display:flex;align-items:center;gap:10px;margin:16px 0}
+#view-settings .rd-auto input{width:20px;height:20px;flex:none;accent-color:#08664a}
+.rd-box p,.rd-box small{font-size:14px;line-height:1.5}
+.rd-note{background:#fff7e2;color:#674409;padding:10px;border-radius:10px}
+.rd-row{border-top:1px solid #e3eee8;padding:14px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px}
+.rd-row small{display:block;width:100%;color:#526a63}
+.rd-row span,#rdProof{font-weight:600;font-size:14px;color:#765507}
+.rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
+.rd-row [data-tone=bad]{color:#a22e26}
+</style>
+</head>
 
 <body>
   <div id="authScreen" class="auth-screen">
@@ -821,7 +838,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
               <span class="settings-menu-icon">👥</span><span><strong>Équipe et accès</strong><small>Profils et rôles</small></span>
             </button>
             <button type="button" class="settings-menu-item" data-settings-panel="reports">
-              <span class="settings-menu-icon">📊</span><span><strong>Rapports</strong><small>Transmission journalière</small></span>
+              <span class="settings-menu-icon">📊</span><span><strong>Rapports</strong><small>Canaux et historique</small></span>
             </button>
             <button type="button" class="settings-menu-item" data-settings-panel="weekly">
               <span class="settings-menu-icon">📅</span><span><strong>Rapports hebdomadaires</strong><small>Destinataires et envoi</small></span>
@@ -935,29 +952,47 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
               </section>
 
             <section class="settings-panel" data-settings-content="reports" hidden>
-              <h2>Paramètres des rapports journaliers</h2>
-              <p class="muted">Choisissez comment transmettre les rapports après la clôture.</p>
-              <form id="reportSettingsForm">
-                <label for="reportChannel">Canal de transmission</label>
-                <select id="reportChannel" required>
-                  <option value="email">E-mail</option>
-                  <option value="whatsapp">WhatsApp</option>
-                </select>
-                <div id="reportPhoneGroup">
-                  <label for="reportPhone">Numéro WhatsApp du responsable</label>
-                  <input id="reportPhone" type="tel" placeholder="+221...">
-                </div>
-                <div id="reportEmailGroup">
-                  <label for="reportEmail">Adresse e-mail du responsable</label>
-                  <input id="reportEmail" type="email" placeholder="responsable@exemple.com">
-                </div>
-                <label class="checkbox-label" for="reportAutoEnabled">
-                  <input id="reportAutoEnabled" type="checkbox">
-                  Activer la transmission automatique
-                </label>
-                <button id="saveReportSettings" type="submit">Enregistrer les paramètres</button>
-                <p id="reportSettingsMessage" class="message" aria-live="polite"></p>
-              </form>
+              <div class="rd-box">
+                <h2>Envoi des rapports</h2>
+                <p class="muted">Choisissez où recevoir votre bilan après la clôture de caisse.</p>
+                <form id="reportSettingsForm">
+                  <fieldset id="rdFields" disabled>
+                    <label for="reportChannel">Canal de transmission</label>
+                    <select id="reportChannel" required>
+                      <option value="email">E-mail</option>
+                      <option value="whatsapp">WhatsApp</option>
+                      <option value="both">E-mail et WhatsApp</option>
+                    </select>
+                    <div id="reportEmailGroup">
+                      <label for="reportEmail">Adresse e-mail du responsable</label>
+                      <input id="reportEmail" type="email" maxlength="254" autocomplete="email" placeholder="responsable@exemple.com">
+                    </div>
+                    <div id="reportPhoneGroup" hidden>
+                      <label for="reportPhone">Numéro WhatsApp du responsable</label>
+                      <input id="reportPhone" type="tel" autocomplete="tel" maxlength="24" placeholder="+221 7X XXX XX XX">
+                      <p id="rdProof" role="status"></p>
+                      <button type="button" id="rdRequest" class="rd-minor">Vérifier mon numéro</button>
+                      <div id="rdChallenge" hidden>
+                        <label for="rdCode">Code WhatsApp · valable 10 minutes</label>
+                        <input id="rdCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 chiffres">
+                        <button type="button" class="rd-minor" id="rdConfirm">Valider le code</button>
+                      </div>
+                      <p class="rd-note" id="rdAvailability"></p>
+                    </div>
+                    <label class="checkbox-label rd-auto" for="reportAutoEnabled">
+                      <input id="reportAutoEnabled" type="checkbox"> Activer l’envoi automatique
+                    </label>
+                    <button id="saveReportSettings" type="submit">Enregistrer les paramètres</button>
+                  </fieldset>
+                  <p id="reportSettingsMessage" class="message" aria-live="polite"></p>
+                </form>
+              </div>
+              <div class="rd-box">
+                <h2>Historique des envois</h2>
+                <p class="muted">E-mails journaliers et rapports WhatsApp. Un message accepté par Meta peut encore être en attente de livraison.</p>
+                <button class="rd-minor" type="button" id="rdRefresh">Actualiser l’historique</button>
+                <div id="rdHistory" aria-live="polite"></div>
+              </div>
             </section>
 
             <section class="settings-panel" data-settings-content="weekly" hidden>

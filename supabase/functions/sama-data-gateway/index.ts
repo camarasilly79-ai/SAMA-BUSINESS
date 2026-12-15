@@ -409,32 +409,85 @@ Deno.serve(async (req: Request) => {
       });
       if (error) throw error;
       result = { expense_id: data };
-    } else if (action === "get_report_settings") {
-      const { data, error } = await admin.from("report_delivery_settings")
-        .select("channel,recipient_phone,recipient_email,enabled")
-        .eq("business_id", businessId).maybeSingle();
-      if (error) throw error;
-      result = data;
-    } else if (action === "save_report_settings") {
-      const channel = body.channel;
-      const phone = typeof body.recipient_phone === "string" ? body.recipient_phone.trim() : "";
-      const email = typeof body.recipient_email === "string" ? body.recipient_email.trim() : "";
-      const enabled = body.enabled === true;
-      if (!["whatsapp", "email"].includes(channel)) return json({ error: "Mode de transmission invalide." }, 400);
-      if (enabled && channel === "whatsapp" && !phone) return json({ error: "Numéro WhatsApp requis." }, 400);
-      if (enabled && channel === "email" && !email) return json({ error: "Adresse email requise." }, 400);
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Adresse email invalide." }, 400);
-      const { data, error } = await admin.from("report_delivery_settings").upsert({
-        business_id: businessId,
-        channel,
-        recipient_phone: channel === "whatsapp" ? (phone || null) : null,
-        recipient_email: channel === "email" ? (email || null) : null,
-        enabled,
-        updated_by: session.owner_user_id,
-        updated_at: new Date().toISOString()
-      }, { onConflict: "business_id" }).select("channel,recipient_phone,recipient_email,enabled").single();
-      if (error) throw error;
-      result = data;
+    } else if (action === "get_report_settings" || action === "save_report_settings") {
+      if(role!=="owner")return json({error:"Accès réservé au propriétaire."},403);
+      const clean=(v:unknown)=>{
+        let n=String(v??"").trim().replace(/[\s().-]/g,"").replace(/^00/,"+");
+        if(/^7\d{8}$/.test(n))n="221"+n;
+        return /^\+?[1-9]\d{9,14}$/.test(n)?"+"+n.replace(/^\+/,""):"";
+      };
+      const phone=clean(body.recipient_phone);
+      const otpReady=Deno.env.get("SAMA_WA_OTP_APPROVED")==="true";
+      const reportsReady=Deno.env.get("SAMA_WA_REPORT_APPROVED")==="true";
+      const settings=admin.from("report_delivery_settings");
+      const checks=admin.from("sama_report_checks");
+      const {data:proof,error:pe}=await checks.select("verified_phone,verified_at").eq("business_id",businessId).maybeSingle();
+      if(pe)throw pe;
+      if(action==="get_report_settings"){
+        const [prefs,mail,wa]=await Promise.all([
+          settings.select("channel,recipient_phone,recipient_email,enabled").eq("business_id",businessId).maybeSingle(),
+          admin.from("daily_reports").select("id,business_date,created_at,email_status,email_sent_at").eq("business_id",businessId).not("email_status","is",null).order("created_at",{ascending:false}).limit(20),
+          admin.from("sama_wa_reports").select("source,report_id,created_at,state,meta_code,retry_at").eq("business_id",businessId).order("created_at",{ascending:false}).limit(20)
+        ]);
+        if(prefs.error||mail.error||wa.error)throw new Error("settings");
+        const history=[...(mail.data||[]).map(m=>({channel:"email",state:m.email_status,id:m.id,at:m.email_sent_at||m.created_at,date:m.business_date,source:"daily_reports"})),
+          ...(wa.data||[]).map(w=>({channel:"whatsapp",state:w.state,id:w.report_id,at:w.created_at,code:w.meta_code,source:w.source}))]
+          .sort((x,y)=>Date.parse(y.at)-Date.parse(x.at)).slice(0,30);
+        result={...prefs.data,verified_phone:proof?.verified_phone??null,otpReady,reportsReady,history};
+      }else if(body.operation==="retry_wa"){
+        if(!reportsReady)return json({error:"Envoi WhatsApp en attente d’activation."},409);
+        const {data:p}=await settings.select("*").eq("business_id",businessId).eq("enabled",true).in("channel",["whatsapp","both"]).maybeSingle();
+        if(!p||p.recipient_phone!==proof?.verified_phone)return json({error:"Vérifiez le destinataire."},409);
+        const now=new Date().toISOString();
+        const {data:retry,error}=await admin.from("sama_wa_reports").update({state:"pending",meta_code:null,retry_at:now,created_at:now})
+          .eq("business_id",businessId).eq("settings_id",p.id).eq("settings_updated",p.updated_at)
+          .eq("report_id",String(body.report_id)).eq("source",String(body.source)).eq("state","rejected")
+          .select("report_id").maybeSingle();
+        if(error||!retry)return json({error:"Relance impossible. Vérifiez les réglages et le statut."},409);
+        result={queued:true};
+      }else if(["request_code","confirm_code"].includes(body.operation)){
+        if(!phone)return json({error:"Numéro international invalide."},400);
+        const start=body.operation==="request_code";
+        if(start){
+          const {data:u,error}=await admin.auth.admin.getUserById(session.owner_user_id);
+          if(error)throw error;
+          if(u.user.phone_confirmed_at&&clean(u.user.phone)===phone){
+            const {error}=await checks.upsert({business_id:businessId,verified_phone:phone,verified_at:new Date().toISOString(),digest:null,pending_phone:null});
+            if(error)throw error;
+            return json({success:true,data:{verified:true}});
+          }
+          if(!otpReady)return json({error:"Codes WhatsApp indisponibles chez Meta. Utilisez un numéro déjà confirmé sur votre compte ou conservez l’e-mail."},409);
+        }
+        const code=start?String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000):String(body.code||"");
+        if(!/^\d{6}$/.test(code))return json({error:"Saisissez les six chiffres."},400);
+        const key=await crypto.subtle.importKey("raw",enc.encode(service),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+        const digest=hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(["report",businessId,session.id,phone,code].join("|")))));
+        const {data:status,error}=await admin.rpc("sama_report_check",{p_business:businessId,p_phone:phone,p_digest:digest,p_start:start});
+        if(error)throw error;
+        if(status==="limit")return json({error:"Patientez une minute entre les demandes. Quatre codes maximum par heure."},429);
+        if(start&&status==="ready"){
+          const bearer=Deno.env.get("SAMA_WA_TOKEN"),sender=Deno.env.get("SAMA_WA_REPORT_PHONE_ID");
+          if(!bearer||!sender)return json({error:"Service WhatsApp indisponible."},503);
+          const parameters=[{type:"text",text:code}];
+          const res=await fetch("https://graph.facebook.com/v25.0/"+sender+"/messages",{method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
+            headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
+            body:JSON.stringify({messaging_product:"whatsapp",to:phone.slice(1),type:"template",template:{name:"sama_verification_rapports_v1",language:{code:"fr"},components:[
+              {type:"body",parameters},{type:"button",sub_type:"url",index:"0",parameters}]}})});
+          if(!res.ok||!(await res.json()).messages?.[0]?.id)return json({error:"Meta n’a pas accepté le code."},502);
+          result={requested:true};
+        }else if(status==="verified")result={verified:true};
+        else return json({error:"Code incorrect ou expiré."},400);
+      }else{
+        if(body.operation)return json({error:"Action inconnue."},400);
+        const channel=body.channel,enabled=body.enabled===true,email=String(body.recipient_email||"").trim();
+        if(!["whatsapp","email","both"].includes(channel))return json({error:"Canal invalide."},400);
+        if(channel!=="whatsapp"&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254))return json({error:"Adresse e-mail invalide."},400);
+        if(channel!=="email"&&(!phone||(enabled&&phone!==proof?.verified_phone)))return json({error:"Vérifiez le numéro WhatsApp avant activation."},409);
+        if(enabled&&channel==="whatsapp"&&!reportsReady)return json({error:"WhatsApp en attente d’activation. Conservez l’e-mail."},409);
+        const {data,error}=await settings.upsert({business_id:businessId,channel,recipient_phone:channel==="email"?null:phone,recipient_email:channel==="whatsapp"?null:email,enabled,updated_by:session.owner_user_id},{onConflict:"business_id"}).select("channel,recipient_phone,recipient_email,enabled").single();
+        if(error)throw error;
+        result=data;
+      }
     } else if (action === "create_product" || action === "update_product") {
       const productId = typeof body.product_id === "string" ? body.product_id : "";
       const name = typeof body.name === "string" ? body.name.trim() : "";
