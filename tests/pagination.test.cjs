@@ -40,8 +40,8 @@ function setup(role="manager",fault=""){
   vm.createContext(ctx);
   vm.runInContext(read("features.js"),ctx);
   vm.runInContext(read("app.js").split("/* DÉMARRAGE APRÈS CHARGEMENT DU HTML")[0],ctx);
-  vm.runInContext('currentBusinessId="A";put=async()=>{};',ctx);
-  ctx.SamaStaffSession={getSessionToken:()=>"x".repeat(48),getActiveProfile:()=>({role})};
+  vm.runInContext('currentBusinessId="A";put=async()=>{};all=async()=>[];',ctx);
+  ctx.SamaStaffSession={getSessionToken:()=>"x".repeat(48),getActiveProfile:()=>({role,id:"staff"})};
   return {ctx,history,dispatch};
 }
 test("cash totals across capped pages and equal timestamps",async()=>{

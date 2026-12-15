@@ -6,14 +6,14 @@ function make(role="manager",plan="business"){
  function node(id){return elements[id]??={id,hidden:false,disabled:false,value:"",textContent:"",dataset:{},style:{},elements:[],
    classList:{contains:()=>false,toggle(){}},replaceChildren(){this.innerHTML=""},reset(){this.value=""},closest:()=>null,
    querySelector:()=>null,querySelectorAll:()=>[],addEventListener(k,fn){this[k]=fn}}}
- const ctx={Date,Intl,crypto,console,confirm:()=>true,navigator:{onLine:true},setInterval(){},
+ const ctx={Date,Intl,crypto,console,Event,HTMLInputElement:class {},dispatchEvent(){},confirm:()=>true,navigator:{onLine:true},setInterval(){},
   document:{readyState:"loading",getElementById:node,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(k,fn){events[k]=fn}},
   addEventListener(k,fn){events[k]=fn},open:()=>({document:{open(){},write(html){prints.push(html)},close(){}},print(){}})};
  ctx.window=ctx;vm.createContext(ctx);
  const run=code=>vm.runInContext(code,ctx);
  run(read("app.js").split("/* DÉMARRAGE APRÈS CHARGEMENT DU HTML")[0]);run(read("features.js"));
  run('currentBusinessId="A";currentBusinessName="Boutique & Fils";currentSubscription={plan:"'+plan+'",status:"active",current_period_end:"2099-12-31"};db={}');
- const profile={role};ctx.SamaStaffSession={getActiveProfile:()=>profile,hasRole:r=>r===role};
+ const profile={role,id:'u'};ctx.SamaStaffSession={getActiveProfile:()=>profile,hasRole:r=>r===role,getSessionToken:()=> 'fixture'};
  ctx.getLocalRecord=async()=>null;ctx.put=async()=>{};ctx.all=async()=>[];events.DOMContentLoaded();
  return {ctx,node,run,events,profile,prints};
 }
@@ -61,16 +61,19 @@ test("supplier purchases reject duplicates, blank costs and unsafe totals",()=>{
 test("purchase retries keep the same reference and separate success from refresh failure",async()=>{
  const {ctx,run,node}=make();node("purchaseSupplier").value="S";node("purchasePayment").value="wave";
  run('purchaseRows=[{product_id:"p",quantity:2,unit_cost:4}]');
- const ids=[];ctx.SamaGateway.call=async(name,data)=>{ids.push(data.id);if(ids.length===1)throw Error("offline");return {id:data.id}};
- ctx.syncProductsFromCloud=async()=>{throw Error("offline")};
- const e={preventDefault(){}};await ctx.submitPurchase(e);await ctx.submitPurchase(e);
- assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.equal(run("purchaseRows.length"),0);
+ const ids=[];let durable=false;
+ ctx.saveTrade=async(entity,payload)=>{assert.equal(entity,"purchase");ids.push(payload.id);if(ids.length===1)throw Error("local write failed");durable=true;return {id:payload.id};};
+ ctx.refreshConnectionStatus=async()=>{};ctx.syncPendingOperations=async()=>{};
+ ctx.getLocalRecord=async()=>null;ctx.syncProductsFromCloud=async()=>{throw Error("offline")};
+ const e={preventDefault(){}};await ctx.submitPurchase(e);assert.equal(durable,false);await ctx.submitPurchase(e);
+ assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.equal(durable,true);assert.equal(run("purchaseRows.length"),0);
  assert.match(node("purchaseStatus").textContent,/Achat enregistré/);
 });
 test("purchase acknowledgment cannot clear the next profile's form",async()=>{
  const {ctx,run,node}=make();node("purchaseSupplier").value="S";node("purchasePayment").value="cash";
  run('purchaseRows=[{product_id:"p",quantity:1,unit_cost:1}]');
- ctx.SamaGateway.call=async(_,data)=>{ctx.SamaStaffSession.getActiveProfile=()=>({role:"owner"});node("purchaseStatus").textContent="new";return {id:data.id}};
+ ctx.saveTrade=async(_,data)=>{ctx.SamaStaffSession.getActiveProfile=()=>({role:"owner",id:"next"});node("purchaseStatus").textContent="new";return {id:data.id}};
+ ctx.refreshConnectionStatus=async()=>{};
  await ctx.submitPurchase({preventDefault(){}});assert.equal(node("purchaseStatus").textContent,"new");
 });
 test("monthly and quarterly only for Business, PDF includes closure count and difference",async()=>{

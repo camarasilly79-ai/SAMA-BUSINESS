@@ -42,6 +42,7 @@ jobs:
       - name: Sales, reports and offline regression suite
         run: node --test tests/starter.test.cjs tests/business.test.cjs tests/premium-sync.test.cjs tests/pagination.test.cjs
       - name: Verify access and subscription rules
+        if: ${{ !cancelled() }}
         run: |
           node tests/permissions.cjs
           node --test tests/upgrade-window.test.cjs

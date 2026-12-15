@@ -68,7 +68,8 @@ test("Starter blocks a stale cashier profile before requesting reports",async()=
 });
 test("offline manager can read daily and weekly data without remote calls",async()=>{
  const b=app();b.ctx.navigator.onLine=false;
- b.ctx.all=async()=>Object.keys(b.rows).map(action=>({id:"offline-read:A:manager:"+action+":{}",data:b.rows[action]}));
+ b.ctx.getLocalRecord=async(store,key)=>{assert.equal(store,'app_context');const action=Object.keys(b.rows).find(a=>key==='offline-read:A:manager:u:'+a+':{}');return action?{id:key,data:b.rows[action]}:null;};
+ b.ctx.all=async()=>[];
  await b.load();assert.equal(b.calls.length,0);assert.match(b.nodes.reportsList.innerHTML,/2026-12-10/);
  assert.match(b.nodes.weeklyReportsList.innerHTML,/2026-12-07/);
 });
