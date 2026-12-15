@@ -7207,6 +7207,214 @@ function samaMessageLabel(source,code) {
   return dict[source]||(code==='fr'?samaFrenchServiceMessages[source]:null)||source;
 }
 
+/* Phase 4: report and inventory PDF labels. */
+const samaI18nPhase4 = [
+  [
+    "Rapport mensuel",
+    "Monthly report",
+    "Rapooru weer bi"
+  ],
+  [
+    "Rapport trimestriel",
+    "Quarterly report",
+    "Rapooru ñetti weer"
+  ],
+  [
+    "Rapport semestriel",
+    "Half-yearly report",
+    "Rapooru juróom-benni weer"
+  ],
+  [
+    "Rapport annuel",
+    "Annual report",
+    "Rapooru at mi"
+  ],
+  [
+    "Rapport périodique",
+    "Periodic report",
+    "Rapooru diir bi"
+  ],
+  [
+    "Achats réglés en espèces",
+    "Purchases paid in cash",
+    "Jënd yi ñu fay ak xaalis"
+  ],
+  [
+    "Moyen de paiement",
+    "Payment method",
+    "Yoonu fay"
+  ],
+  [
+    "Rapport d’inventaire",
+    "Inventory report",
+    "Rapooru inventaire"
+  ],
+  [
+    "Stock théorique",
+    "Expected stock",
+    "Stock bi war a am"
+  ],
+  [
+    "Quantité comptée",
+    "Counted quantity",
+    "Lim bi ñu lim"
+  ],
+  [
+    "Écart financier net",
+    "Net financial discrepancy",
+    "Wuute ci xaalis"
+  ],
+  [
+    "Motif obligatoire",
+    "Reason required",
+    "Sabab bi war na am"
+  ],
+  [
+    "Inventaire physique",
+    "Physical inventory",
+    "Lim stock bi"
+  ],
+  [
+    "Valorisation au prix d’achat.",
+    "Valued at purchase cost.",
+    "Xayma nañu ko ci njëgu jënd."
+  ],
+  [
+    "Du",
+    "From",
+    "Li dale ci"
+  ],
+  [
+    "au",
+    "to",
+    "ba"
+  ],
+  [
+    "État",
+    "Status",
+    "Tolluwaay"
+  ],
+  [
+    "Produits comptés",
+    "Products counted",
+    "Mbir yi ñu lim"
+  ],
+  [
+    "Produits conformes",
+    "Matching products",
+    "Mbir yi dëppoo"
+  ],
+  [
+    "Produits manquants",
+    "Missing products",
+    "Mbir yi wàññiku"
+  ],
+  [
+    "Produits excédentaires",
+    "Surplus products",
+    "Mbir yi ëpp"
+  ],
+  [
+    "Valeur des pertes",
+    "Value of losses",
+    "Njëgu perte yi"
+  ],
+  [
+    "Valeur des excédents",
+    "Value of surpluses",
+    "Njëgu li ëpp"
+  ],
+  [
+    "Export réservé au propriétaire et au gestionnaire.",
+    "Export available to the owner and manager only.",
+    "Boroom jaay bi ak gestionnaire bi rekk ñoo man a génne rapoor."
+  ],
+  [
+    "Rapport introuvable.",
+    "Report not found.",
+    "Gisuñu rapoor bi."
+  ],
+  [
+    "Rapport provisoire : export disponible après synchronisation.",
+    "Provisional report: export available after synchronization.",
+    "Rapoor bu provisional: mën nga ko génne ginnaaw synchronisation."
+  ],
+  [
+    "Valeur du stock au coût",
+    "Stock value at cost",
+    "Njëgu stock bi ci njëgu jënd"
+  ],
+  [
+    "Répartition des paiements",
+    "Payment breakdown",
+    "Séddale fay yi"
+  ],
+  [
+    "Rapports périodiques",
+    "Periodic reports",
+    "Rapooru diir yi"
+  ],
+  [
+    "Archives générées automatiquement selon votre abonnement.",
+    "Archives generated automatically according to your plan.",
+    "Rapoor yi ñu aar ci sa abonmaa."
+  ],
+  [
+    "Type de rapport",
+    "Report type",
+    "Xeetu rapoor"
+  ],
+  [
+    "Toutes les périodes",
+    "All periods",
+    "Diir yépp"
+  ],
+  [
+    "Aucun rapport pour ces filtres.",
+    "No reports match these filters.",
+    "Amul rapoor ci li nga tànn."
+  ],
+  [
+    "Généré automatiquement le",
+    "Automatically generated on",
+    "Sos nañu ko ci"
+  ],
+  [
+    "Dernière mise à jour",
+    "Last updated",
+    "Yeesal bu mujj"
+  ],
+  [
+    "Produits en stock bas / rupture",
+    "Low-stock / out-of-stock products",
+    "Mbir yi néew walla jeex"
+  ],
+  [
+    "Stock observé à la génération du rapport",
+    "Stock recorded when the report was generated",
+    "Stock bi amoon bi ñu sosee rapoor bi"
+  ],
+  [
+    "Aucun rapport périodique disponible pour votre forfait pour le moment.",
+    "No periodic reports available for your plan yet.",
+    "Amagul rapooru diir ci sa abonmaa."
+  ],
+  [
+    "Aucun rapport d’inventaire disponible.",
+    "No inventory reports available.",
+    "Amul rapooru inventaire."
+  ],
+  [
+    "Transmission automatique par email non configurée.",
+    "Automatic email delivery not configured.",
+    "Yónnee email automatique régléwul."
+  ]
+];
+for (const [source,en,wo] of samaI18nPhase4) {
+  if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
+  if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
+}
+
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";

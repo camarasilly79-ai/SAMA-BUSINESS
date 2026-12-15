@@ -578,11 +578,13 @@ async function getDailyReports() {
     if (kind === "periodic" && !periodicAllowed(report.report_type)) return;
     if (report.business_id && report.business_id !== getBusinessId()) return;
     if(report.local_pending){setMessage("Rapport provisoire : export disponible après synchronisation.",true);return;}
-    const language=document.getElementById("language")?.value||"fr";
+    const selectedLanguage=document.getElementById("language")?.value;
+    const language=["fr","en","wo"].includes(selectedLanguage)?selectedLanguage:"fr";
     const tr=s=>window.samaTranslateLabel?.(s,language)||s;
     // Daily reports store totals in SQL columns; periodic reports use snapshot.totals.
     const available = v => v !== null && v !== undefined && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
     const pdfMoney = v => available(v) ? money(v) : tr("Non renseigné");
+    const pdfDate = v => { if(!v) return tr("Non renseigné"); const d=new Date(v); return Number.isNaN(d.getTime())?tr("Non renseigné"):d.toLocaleString(language==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar",dateStyle:"medium",timeStyle:"short"}); };
     const pdfNumber = v => available(v) ? number(v) : tr("Non renseigné");
     const rawSnapshot = report.snapshot || {};
     const snapshot = rawSnapshot.snapshot || rawSnapshot;
@@ -623,8 +625,8 @@ async function getDailyReports() {
       ...(stock.stock_value_cost != null ? [["Valeur du stock au coût", pdfMoney(stock.stock_value_cost)]] : [])
     ];
     const dailyCash = kind === "daily" ? [
-      ["Ouverture", formatDate(report.opened_at || snapshot.opened_at)],
-      ["Fermeture", formatDate(report.closed_at || snapshot.closed_at)],
+      ["Ouverture", pdfDate(report.opened_at || snapshot.opened_at)],
+      ["Fermeture", pdfDate(report.closed_at || snapshot.closed_at)],
       ...(available(report.cash_purchases ?? snapshot.cash_purchases ?? totals.cash_purchases) ? [["Achats réglés en espèces", pdfMoney(report.cash_purchases ?? snapshot.cash_purchases ?? totals.cash_purchases)]] : []),
       ["Fond de caisse initial", pdfMoney(snapshot.opening_amount ?? report.opening_amount)],
       ["Espèces attendues", pdfMoney(report.cash_expected ?? snapshot.cash_expected)],
@@ -635,22 +637,22 @@ async function getDailyReports() {
     const salesPaymentTotals = paymentSnapshot.sales || report.payment_totals || snapshot.payment_totals || paymentSnapshot || {};
     const expensePaymentTotals = snapshot.expense_payment_totals || snapshot.expense_payments || report.expense_payment_totals || paymentSnapshot.expenses || {};
     const payments = Object.entries(salesPaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
-      "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
+      "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + escapeHTML(pdfMoney(v)) + "</td></tr>").join("");
     const expenses = Object.entries(expensePaymentTotals).filter(([,v]) => v == null || typeof v === "number" || typeof v === "string").map(([k,v]) =>
-      "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + pdfMoney(v) + "</td></tr>").join("");
+      "<tr><td>" + escapeHTML(tr(paymentLabel(k))) + "</td><td>" + escapeHTML(pdfMoney(v)) + "</td></tr>").join("");
     const cashClosures = snapshot.cash_closures?.closures || snapshot.cash_closures || [];
     const closures = Array.isArray(cashClosures) ? cashClosures.map((item) =>
       "<tr><td>" + escapeHTML(item.date || "—") + "</td><td>" + pdfMoney(item.cash_expected ?? item.expected) +
       "</td><td>" + pdfMoney(item.cash_counted ?? item.counted) + "</td><td>" + pdfMoney(item.difference ?? item.cash_difference) + "</td></tr>").join("") : "";
     const products = (report.top_products || snapshot.top_products || rawSnapshot.top_products || []).map(p =>
-      "<tr><td>" + escapeHTML(p.product_name || p.name || "Produit") + "</td><td>" + pdfNumber(p.quantity) + "</td><td>" + pdfMoney(p.total ?? p.revenue ?? p.line_total) + "</td></tr>").join("");
+      "<tr><td>" + escapeHTML(p.product_name || p.name || tr("Produit")) + "</td><td>" + pdfNumber(p.quantity) + "</td><td>" + pdfMoney(p.total ?? p.revenue ?? p.line_total) + "</td></tr>").join("");
     const alerts = (stock.low_stock || []).map(p =>
       "<tr><td>" + escapeHTML(p.name) + "</td><td>" + pdfNumber(p.current) + "</td><td>" + escapeHTML(tr(p.out_of_stock ? "Rupture" : "Stock bas")) + "</td></tr>").join("");
     const table = (heading, body, headers) => "<h2>" + escapeHTML(tr(heading)) + "</h2><table><thead><tr>" +
       headers.map(h => "<th>" + escapeHTML(tr(h)) + "</th>").join("") + "</tr></thead><tbody>" + (body || '<tr><td colspan="' + headers.length + '">' + escapeHTML(tr("Aucune donnée disponible")) + '</td></tr>') + "</tbody></table>";
     const popup = window.open("", "_blank");
     if (!popup) { setMessage("Autorisez les fenêtres surgissantes pour exporter le PDF.", true); return; }
-    const summary = rows.map(([a,b]) => "<tr><td>" + escapeHTML(tr(a)) + "</td><td>" + b + "</td></tr>").join("");
+    const summary = rows.map(([a,b]) => "<tr><td>" + escapeHTML(tr(a)) + "</td><td>" + escapeHTML(b) + "</td></tr>").join("");
     const html = '<!doctype html><html lang="' + escapeHTML(language) + '"><head><meta charset="utf-8"><title>' + escapeHTML(tr(title)) +
       ' - SAMA BUSINESS</title><style>body{font-family:Arial,sans-serif;color:#183b32;margin:32px;font-size:12px}' +
       'header{border-bottom:3px solid #1d765d;padding-bottom:14px;margin-bottom:22px}h1{font-size:22px;margin:0 0 6px}' +
@@ -665,7 +667,7 @@ async function getDailyReports() {
       table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
       (kind === "daily" ? "" : table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"])) +
       (Array.isArray(stock.low_stock) ? table("Alertes de stock", alerts, ["Produit","Stock restant","État"]) : "") +
-      '<div class="foot">' + escapeHTML(tr('Généré le')) + ' ' + escapeHTML(formatDate(report.generated_at || report.created_at || report.updated_at)) +
+      '<div class="foot">' + escapeHTML(tr('Généré le')) + ' ' + escapeHTML(pdfDate(report.generated_at || report.created_at || report.updated_at)) +
       ' · SAMA BUSINESS — ' + escapeHTML(tr('Votre commerce, mieux organisé.')) + '</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};</script></body></html>';
     popup.document.open(); popup.document.write(html); popup.document.close();
   }
