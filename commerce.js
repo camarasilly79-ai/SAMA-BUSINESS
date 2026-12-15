@@ -17,9 +17,9 @@ for(const [fr,[en,wo]] of Object.entries({
   "Expenses and cash register",
   "Génne ak kese"
  ],
- "Carnet de crédits clients · sur cet appareil": [
-  "Customer credit book · this device",
-  "Kaye boru kiliyaan yi · ci aparey bi"
+ "Carnet de crédits clients": [
+  "Customer credit book",
+  "Kaye boru kiliyaan yi"
  ],
  "Calcul des bénéfices": [
   "Profit calculation",
@@ -57,9 +57,9 @@ for(const [fr,[en,wo]] of Object.entries({
   "Suppliers, debts and bulk purchases",
   "Fournisèer yi, bor ak jënd yu bokk"
  ],
- "Factures et devis · sur cet appareil": [
-  "Invoices and quotes · this device",
-  "Faktuur ak devis · ci aparey bi"
+ "Factures et devis": [
+  "Invoices and quotes",
+  "Faktuur ak devis"
  ],
  "Tickets WhatsApp et Bluetooth BLE compatible · pilote": [
   "WhatsApp and compatible BLE receipts · pilot",
@@ -154,7 +154,7 @@ function report(error){
 }
 function fail(userMessage){throw Object.assign(new Error(),{userMessage})}
 // One business record per store. Read and mutation share a transaction across tabs.
-function local(store,change){
+function local(store,change,mode="edit"){
  const key=currentBusinessId, version=generation;
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open("sama-commercial-v1",1);
@@ -163,16 +163,33 @@ function local(store,change){
   open.onsuccess=()=>{
    const db=open.result, tx=db.transaction(store,change?"readwrite":"readonly");
    const records=tx.objectStore(store), req=records.get(key);
-   let rows;
-   tx.oncomplete=()=>{db.close();resolve(rows)};
+   const cursorReq=records.get("cursor:"+key);
+   let rows,state;
+   tx.oncomplete=()=>{
+    db.close();
+    if(change&&mode==="edit"){
+     notice(tr("En attente de synchronisation","Waiting for sync","Xaar yeesal"));
+     schedule();
+    }
+    resolve(mode==="snapshot"?{rows,cursor:state.cursor}:rows);
+   };
    tx.onabort=()=>{db.close();reject(tx.error)};
-   req.onsuccess=()=>{
+   cursorReq.onsuccess=()=>{
     try{
      if(version!==generation||key!==currentBusinessId||scope!==identity()||
-       !(store==="codes"&&!change?posAllowed():manage())||
+       !(store==="codes"&&(!change||mode==="remote")?posAllowed():manage())||
        (store!=="credits"&&!plus())||(change&&!valid()))throw Error();
      rows=req.result||[];
-     if(change){change(rows);records.put(rows,key)}
+     state={cursor:cursorReq.result||0};
+     if(change){
+      const prior=new Map(rows.map(r=>[recordKey(store,r),JSON.stringify(r)]));
+      change(rows,state);
+      if(mode==="edit")for(const r of rows){
+       if(prior.get(recordKey(store,r))!==JSON.stringify(r))delete r._saved;
+      }
+      records.put(rows,key);
+      records.put(state.cursor,"cursor:"+key);
+     }
     }catch(error){reject(error);tx.abort()}
    };
   };
@@ -180,10 +197,117 @@ function local(store,change){
 }
 const identity=()=>JSON.stringify([currentBusinessId,profile()?.id,profile()?.role,getEffectiveSubscriptionPlan(),valid(),$("language")?.value]);
 const button=(name,label)=>'<button type="button" class="button secondary" data-action="'+name+'">'+label+'</button>';
+// Changes and cursor are committed with the snapshot, never during network I/O.
+const recordKey=(store,row)=>store==="codes"?row.code:row.id;
+function upgradePayments(rows){
+ for(const row of rows)row.payments.forEach((payment,i)=>{
+  // Same legacy payment gets the same identifier after retries across tabs.
+  if(!payment.id)payment.id=row.id.slice(0,24)+(i+1).toString(16).padStart(12,"0");
+ });
+}
+function wire(row){
+ const {_saved,_conflict,...payload}=row;
+ return payload;
+}
+const note=document.createElement("div");
+note.className="sb-tools";note.hidden=true;panel.before(note);
+let timer,running=false,again=false;
+function schedule(delay=350){
+ clearTimeout(timer);timer=setTimeout(synchronize,delay);
+}
+function notice(message){
+ note.hidden=!manage()&&!posAllowed();
+ note.innerHTML='<small role="status"></small> '+button("sync",tr("Synchroniser","Sync","Yeesal"));
+ note.querySelector("small").textContent=message;
+}
+note.onclick=e=>{if(e.target.dataset.action==="sync")schedule(0)};
+function mergeUpdates(store,rows,updates,blocked){
+ const map=new Map(rows.map(row=>[recordKey(store,row),row]));
+ for(const {row} of updates){
+  const key=recordKey(store,row),prior=map.get(key);
+  if(blocked.has(key)||prior?._conflict){
+   if(prior&&!blocked.has(key))prior._conflict=row;
+  }else map.set(key,{...row,_saved:true});
+ }
+ return [...map.values()];
+}
+async function exchange(store,check,business,token,readOnly){
+ const snapshot=await local(store,null,"snapshot");
+ const {rows,cursor}=snapshot;
+ const before=JSON.stringify(rows);
+ if(store==="credits")upgradePayments(rows);
+ const pending=readOnly?[]:rows.filter(row=>!row._saved&&!row._conflict);
+ const conflicts=new Set();
+ let after=cursor,updated=rows,more;
+ do{
+  check();
+  const batch=pending.splice(0,6);
+  const {data,error}=await supabaseClient.rpc("sync_commerce_v110",{
+   p_business:business,p_token:token,p_kind:store,p_after:pending.length?Number.MAX_SAFE_INTEGER:after,p_items:batch.map(wire)
+  });
+  check();
+  if(error||!Array.isArray(data?.updates)||!Array.isArray(data.conflicts))throw Error();
+  for(const prior of data.conflicts)conflicts.add(recordKey(store,prior));
+  for(const row of batch){
+   if(conflicts.has(recordKey(store,row)))row._conflict=data.conflicts.find(prior=>recordKey(store,prior)===recordKey(store,row));
+   else row._saved=true;
+  }
+  updated=mergeUpdates(store,updated,data.updates,conflicts);
+  more=data.updates.length===40;
+  if(data.updates.length)after=data.updates[data.updates.length-1].rev;
+ }while(more||pending.length);
+ check();
+ if(after!==cursor||before!==JSON.stringify(updated)){
+  await local(store,(current,state)=>{
+   check();
+   if(state.cursor!==cursor||JSON.stringify(current)!==before){again=true;throw Error()}
+   current.length=0;
+   for(const row of updated)current.push(row);
+   state.cursor=after;
+  },"remote");
+  if(store==="credits"&&panel.open&&!panel.contains(document.activeElement)&&
+     !Array.from(panel.querySelectorAll("input")).some(input=>input.value))await showCredits();
+ }
+ return updated.filter(r=>r._conflict).length;
+}
+async function synchronize(){
+ if(running){again=true;return}
+ if(!manage()&&!posAllowed()){note.hidden=true;return}
+ if(!navigator.onLine||!valid()){
+  notice(tr("Synchronisation suspendue · données locales","Sync paused · local data","Yeesal bi taxaw na"));return;
+ }
+ running=true;
+ const version=generation,business=currentBusinessId,token=window.SamaStaffSession?.getSessionToken?.();
+ const check=()=>{
+  if(!token||version!==generation||scope!==identity()||token!==window.SamaStaffSession?.getSessionToken?.())throw Error();
+ };
+ try{
+  check();
+  notice(tr("Synchronisation…","Syncing…","Yeesal…"));
+  let conflicts=0,failed=false;
+  const stores=manage()?(plus()?["credits","documents","codes"]:["credits"]):["codes"];
+  for(const store of stores){
+   check();
+   try{conflicts+=await exchange(store,check,business,token,!manage())}
+   catch{failed=true}
+  }
+  check();
+  notice(conflicts?tr("Conflit · copie locale conservée. Vérifiez avant tout encaissement.","Conflict · local copy kept. Check before collecting.","Seetal bor bi bala ngay jot xaalis."):
+   failed?unavailable():tr("Synchronisé","Synced","Yeesal na")+" · "+new Date().toLocaleTimeString());
+ }catch{if(version===generation)notice(tr("En attente de connexion","Waiting for connection","Xaar connexion"))}
+ finally{running=false;if(again){again=false;schedule()}}
+}
+if(typeof window.addEventListener==="function"){
+ window.addEventListener("online",()=>schedule());
+ window.addEventListener("offline",()=>schedule());
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)schedule()});
+ setInterval(()=>{if(!document.hidden&&navigator.onLine&&(panel.open||!$("posHub").hidden))schedule()},90000);
+}
+
 function refresh(){
  const id=identity();
  if(scope===id)return;
- scope=id; generation++;
+ scope=id; generation++;note.hidden=true;if(typeof window.addEventListener==="function")schedule();
  panel.open=false;panel.hidden=!manage();
  panel.innerHTML='<summary>'+tr("Carnet de crédits clients","Customer credit book","Kaye boru kiliyaan yi")+'</summary><div id="creditBody"></div>';
  bar.innerHTML=docs.innerHTML="";
@@ -193,7 +317,7 @@ function refresh(){
  (manage()?button("bind",tr("Associer au seul produit du panier","Link to the only product in cart","Lëkkale ak benn mbir mi ci panier bi")):"");
  docs.innerHTML=button("share",tr("Dernier ticket · WhatsApp","Last receipt · WhatsApp","Tike bi mujj · WhatsApp"))+
  button("ble",tr("Ticket Bluetooth · BLE","Bluetooth receipt · BLE","Tike Bluetooth · BLE"))+
- (manage()?button("quote",tr("Devis du panier","Cart quote","Devis bu panier bi"))+button("bill",tr("Facture de la dernière vente","Last sale invoice","Faktuuru njaay mi mujj"))+button("history",tr("Documents locaux","Local documents","Kayit yi ci aparey bi")):"");
+ (manage()?button("quote",tr("Devis du panier","Cart quote","Devis bu panier bi"))+button("bill",tr("Facture de la dernière vente","Last sale invoice","Faktuuru njaay mi mujj"))+button("history",tr("Documents","Documents","Kayit yi")):"");
 }
 panel.ontoggle=()=>{if(panel.open)showCredits()};
 const balance=r=>r.amount-r.payments.reduce((a,p)=>a+p.amount,0);
@@ -204,7 +328,7 @@ async function showCredits(){
  const rows=await local("credits");
  if(version!==generation||scope!==identity()||!panel.open)return;
  const advanced=plus();
- body.innerHTML='<p>'+tr("Sur cet appareil uniquement. Effacer les données du navigateur supprime ce carnet. Sans effet sur les ventes et la caisse.","Device only. Clearing browser data deletes this book. Sales and cash are unchanged.","Ci aparey bii rekk. Boo farée xibaar yi, kaye bi dina far. Du soppi njaay ak kese bi.")+'</p>'+
+ body.innerHTML='<p>'+tr("Attendez la synchronisation avant d’effacer les données locales. Sans effet sur les ventes et la caisse.","Wait for sync before clearing local data. Sales and cash are unchanged.","Xaaral yeesal bi bala ngay far xibaar yi. Du soppi njaay ak kese bi.")+'</p>'+
  '<form id="creditForm"><label>'+tr("Client et référence","Customer and reference","Kiliyaan ak lim bi")+'<input name="client" maxlength="90" required></label><label>FCFA<input name="amount" type="number" inputmode="numeric" min="1" max="999999999999" required></label>'+
  (advanced?'<label>'+tr("Échéance","Due date","Bésub fey")+'<input name="due" type="date"></label>':'')+
  '<button '+(valid()?'':'disabled')+'>'+tr("Inscrire le crédit","Record credit","Bind bor bi")+'</button></form><strong>'+tr("Reste à recevoir","Outstanding","Li des")+' · '+formatMoney(rows.reduce((a,r)=>a+balance(r),0))+'</strong>'+
@@ -215,8 +339,9 @@ async function showCredits(){
  '<article><b>'+safe(r.client)+'</b> · '+safe(r.date)+'<p>'+formatMoney(r.amount)+' → <strong>'+formatMoney(balance(r))+'</strong></p>'+
  (advanced&&r.due?'<p>'+(late(r)?'⚠ ':'')+safe(r.due)+'</p>':'')+
  r.payments.map(p=>'<small>'+safe(p.date)+' · −'+formatMoney(p.amount)+'</small><br>').join("")+
- (balance(r)&&valid()?button("pay",tr("Remboursement","Repayment","Fey bor")).replace('data-action','data-id="'+r.id+'" data-action'):'')+
- (advanced&&balance(r)?button("remind","WhatsApp").replace('data-action','data-id="'+r.id+'" data-action'):'')+'</article>').join("");
+ (r._conflict?'<strong>⚠ '+tr("Conflit · solde serveur","Conflict · server balance","Li des ci serveur bi")+' · '+safe(formatMoney(balance(r._conflict)))+'</strong>':'')+
+ (!r._conflict&&balance(r)&&valid()?button("pay",tr("Remboursement","Repayment","Fey bor")).replace('data-action','data-id="'+r.id+'" data-action'):'')+
+ (advanced&&!r._conflict&&balance(r)?button("remind","WhatsApp").replace('data-action','data-id="'+r.id+'" data-action'):'')+'</article>').join("");
  };
  draw();$("creditQuery").oninput=draw;
  const form=$("creditForm");
@@ -230,7 +355,7 @@ async function showCredits(){
  };
  $("creditRows").onclick=async e=>{
  const b=e.target.closest("button"),r=rows.find(x=>x.id===b?.dataset.id);
- if(!r||scope!==identity())return;
+ if(!r||r._conflict||scope!==identity())return;
  if(b.dataset.action==="remind"&&plus())return whatsapp([currentBusinessName,r.client,tr("Solde restant","Outstanding","Li des")+" · "+formatMoney(balance(r)),r.due].filter(Boolean).join("\n"));
  const value=prompt(tr("Montant reçu en FCFA","Amount received in FCFA","Li nga jot ci FCFA"));
  if(!value)return;
@@ -238,7 +363,8 @@ async function showCredits(){
  try{await local("credits",list=>{
  const row=list.find(x=>x.id===r.id);
  if(!Number.isSafeInteger(amount)||amount<=0||amount>balance(row))throw Error();
- row.payments.push({date:day(),amount});
+ if(row._conflict)throw Error();
+ row.payments.push({id:uuid(),date:day(),amount});
  });await showCredits()}catch{alert(unavailable())}
  };
  }catch{body.textContent=unavailable()}
@@ -266,7 +392,7 @@ async function codeAction(bind){
  if(bind){
  const item=[...posCart.values()][0];
  if(posCart.size!==1||!manage())fail(tr("Gardez un seul produit dans le panier.","Keep one product in cart.","Bàyyil benn mbir ci panier bi."));
- if(!confirm(item.name+" · "+code+" · "+tr("Cet appareil seulement","This device only","Aparey bii rekk")))return;
+ if(!confirm(item.name+" · "+code+" · "+tr("Associer au commerce","Link to shop","Lëkkale ak bitig bi")))return;
  await local("codes",rows=>{
  if(rows.some(r=>r.code===code&&r.id!==item.id))fail(tr("Code déjà utilisé.","Code already assigned.","Kood bi am na."));
  rows.push({code,id:item.id});
@@ -275,6 +401,7 @@ async function codeAction(bind){
  const rows=await local("codes");
  if(version!==generation||scope!==identity())return;
  const id=rows.find(r=>r.code===code)?.id;
+ if(rows.some(r=>r.code===code&&r._conflict))throw Error();
  if(!posCatalog.some(p=>p.id===id))fail(tr("Code inconnu sur cet appareil.","Unknown code on this device.","Xameesul kood bii."));
  changePos(id,(posCart.get(id)?.quantity||0)+1);
  }
@@ -325,11 +452,11 @@ async function action(type){
  const rows=await local("documents");
  if(!stillHere())return;
  const d=document.createElement("dialog");d.className="sb-document";
- d.innerHTML='<button>×</button><p>'+tr("Documents sur cet appareil","Documents on this device","Kayit yi ci aparey bi")+'</p>';
+ d.innerHTML='<button>×</button><p>'+tr("Documents","Documents","Kayit yi")+'</p>';
  d.querySelector("button").onclick=()=>d.close();
  for(const row of rows){
- const b=document.createElement("button");b.textContent=[row.title,row.date,row.client,formatMoney(row.total)].join(" · ");
- b.onclick=()=>{d.close();if(stillHere())viewDocument(row)};d.append(b)
+ const b=document.createElement("button");b.textContent=[row._conflict?"⚠":row.title,row.date,row.client,formatMoney(row.total)].join(" · ");
+ b.onclick=()=>{if(row._conflict){alert(unavailable());return}d.close();if(stillHere())viewDocument(row)};d.append(b)
  }
  document.body.append(d);d.onclose=()=>d.remove();d.showModal();return;
  }
@@ -348,12 +475,12 @@ async function action(type){
  if(type==="share")return whatsapp(receipt(doc));
  if(type==="ble")return printBle(receipt(doc),version);
  if(!manage()||!valid())return;
- const client=prompt(tr("Client · document enregistré sur cet appareil uniquement","Customer · saved on this device only","Kiliyaan · ci aparey bii rekk"))?.trim();
+ const client=prompt(tr("Client","Customer","Kiliyaan"))?.trim();
  if(!client)return;
  doc.client=client;doc.title=quote?tr("Devis","Quote","Devis"):tr("Facture","Invoice","Faktuur");
  doc.saleId=sale.id;doc.id=(quote?"D-":"F-")+(sale.id||uuid());
  const rows=await local("documents",list=>{if(!list.some(r=>r.id===doc.id))list.unshift(doc)});
- if(stillHere())viewDocument(rows.find(r=>r.id===doc.id));
+ const saved=rows.find(r=>r.id===doc.id);if(saved._conflict)throw Error();if(stillHere())viewDocument(saved);
 }
 docs.onclick=async e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;

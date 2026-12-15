@@ -22,3 +22,43 @@ env.plan='business';env.role='owner';env.refresh();
  assert.match(env.receipt({items:[{productName:"Riz",quantity:2,lineTotal:500}],total:500}),/Riz × 2 · 500/);
  console.log('OK: plans, i18n, roles, balance, due dates, ticket and pending status');
 })();
+// Simulate the transport and snapshot boundary, exercising the production merge.
+let state={rows:[],cursor:0},calls=[];
+env.fakeLocal=async(store,fn,mode)=>{
+ if(mode==='snapshot')return structuredClone(state);
+ fn(state.rows,state);
+};
+env.supabaseClient={rpc:async(name,args)=>{
+ assert.equal(name,'sync_commerce_v110');
+ calls.push(args);
+ return {data:{updates:[],conflicts:[]}};
+}};
+vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'local=window.fakeLocal;Object.assign(window,{exchange,upgradePayments});})();'),env);
+(async()=>{
+ const row={id:'12345678-1234-4321-a001-012345678901',amount:500,payments:[{amount:200}]};
+ state.rows=[structuredClone(row)];
+ const run=(check=()=>{})=>env.exchange('credits',check,'shop','fake',false);
+ await run();
+ assert.equal(calls[0].p_items.length,1);
+ env.upgradePayments([row]);
+ assert.equal(calls[0].p_items[0].payments[0].id,row.payments[0].id);
+ await run();
+ assert.equal(calls[1].p_items.length,0);
+ const other={...row,payments:[{amount:450,id:'other'}]};
+ state.rows=[structuredClone(row)];
+ env.supabaseClient.rpc=async()=>({data:{updates:[{row:other,rev:3}],conflicts:[other]}});
+ assert.equal(await run(),1);
+ assert.equal(state.rows[0].payments[0].amount,200);
+ assert.equal(state.rows[0]._conflict.payments[0].amount,450);
+ assert.equal(state.cursor,3);
+ let n=0;
+ await assert.rejects(run(()=>{if(++n>1)throw Error("changed session")}),/changed session/);
+ state={rows:[row],cursor:0};
+ env.supabaseClient.rpc=async()=>{throw Error('offline')};
+ await assert.rejects(run(),/offline/);
+ assert.equal(state.cursor,0);assert.ok(!state.rows[0]._saved);
+ env.supabaseClient.rpc=async()=>({data:{updates:[{row:other,rev:7}],conflicts:[]}});
+ await run();
+ assert.equal(state.cursor,7);assert.equal(state.rows[0].payments[0].amount,450);
+ console.log('OK: migration, retry, conflict, session change, offline and recovery');
+})();
