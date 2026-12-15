@@ -3160,8 +3160,8 @@ function changePos(id,qty){
   drawPos();
 }
 function drawPos(){const hub=$("posHub");if(!hub)return;const allowed=posAllowed();hub.hidden=!allowed;$("simpleSalePanel").hidden=allowed||window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer";if(!allowed){posCart.clear();return;}
-const q=($("posSearch").value||"").toLowerCase();$("posProducts").innerHTML=posCatalog.filter(p=>Number(p.stock)>0&&String(p.name).toLowerCase().includes(q)).slice(0,60).map(p=>'<button type="button" class="pos-product" data-pos-product="'+escapeHTML(p.id)+'"><span class="pos-add">+</span><strong>'+escapeHTML(p.name)+'</strong><b>'+escapeHTML(formatMoney(p.price))+'</b><small>Stock : '+escapeHTML(Math.max(0,Number(p.stock)-(posCart.get(p.id)?.quantity||0)))+'</small></button>').join("")||'<p class="muted">Aucun produit disponible correspondant.</p>';
-$("posLines").innerHTML=[...posCart.values()].map(r=>'<div class="pos-line"><strong>'+escapeHTML(r.name)+'</strong><div class="pos-line-controls"><button type="button" data-pos-minus="'+escapeHTML(r.id)+'">−</button><input type="number" min="1" max="1000000" step="1" aria-label="Quantité" data-pos-qty="'+escapeHTML(r.id)+'" value="'+r.quantity+'"><button type="button" data-pos-product="'+escapeHTML(r.id)+'">+</button><b>'+escapeHTML(formatMoney(r.quantity*r.price))+'</b><button type="button" data-pos-remove="'+escapeHTML(r.id)+'" aria-label="Retirer">×</button></div></div>').join("")||'<p class="muted">Panier vide.</p>';posChange();}
+const q=($("posSearch").value||"").toLowerCase();$("posProducts").innerHTML=posCatalog.filter(p=>Number(p.stock)>0&&String(p.name).toLowerCase().includes(q)).slice(0,60).map(p=>'<button type="button" class="pos-product" data-pos-product="'+escapeHTML(p.id)+'"><span class="pos-add">+</span><strong data-sama-user-text>'+escapeHTML(p.name)+'</strong><b>'+escapeHTML(formatMoney(p.price))+'</b><small>Stock : '+escapeHTML(Math.max(0,Number(p.stock)-(posCart.get(p.id)?.quantity||0)))+'</small></button>').join("")||'<p class="muted">Aucun produit disponible correspondant.</p>';
+$("posLines").innerHTML=[...posCart.values()].map(r=>'<div class="pos-line"><strong data-sama-user-text>'+escapeHTML(r.name)+'</strong><div class="pos-line-controls"><button type="button" data-pos-minus="'+escapeHTML(r.id)+'">−</button><input type="number" min="1" max="1000000" step="1" aria-label="Quantité" data-pos-qty="'+escapeHTML(r.id)+'" value="'+r.quantity+'"><button type="button" data-pos-product="'+escapeHTML(r.id)+'">+</button><b>'+escapeHTML(formatMoney(r.quantity*r.price))+'</b><button type="button" data-pos-remove="'+escapeHTML(r.id)+'" aria-label="Retirer">×</button></div></div>').join("")||'<p class="muted">Panier vide.</p>';posChange();}
 
 function buildPosReceipt(sale, businessName, selectedLanguage, translate) {
   const lang=["fr","en","wo"].includes(selectedLanguage)?selectedLanguage:"fr";
@@ -3634,7 +3634,7 @@ function renderInventoryCountRows(){
   if(!inventoryData)return;
   const query=($("inventorySearch")?.value||"").trim().toLocaleLowerCase();
   const rows=inventoryData.products.filter(p=>p.is_active!==false&&String(p.name).toLocaleLowerCase().includes(query));
-  $("inventoryCountList").innerHTML=rows.length?rows.map(p=>'<div class="inventory-count-row"><div><strong>'+escapeHTML(p.name)+'</strong><small><span>Stock théorique</span> : '+escapeHTML(p.stock_quantity)+'</small></div><div><label for="count-'+escapeHTML(p.id)+'">Quantité comptée</label><input id="count-'+escapeHTML(p.id)+'" data-count-product="'+escapeHTML(p.id)+'" type="number" min="0" max="1000000000" step="1" inputmode="numeric" value="'+escapeHTML(inventoryDraft.get(p.id)||"")+'"><small data-inventory-delta="'+escapeHTML(p.id)+'"></small></div></div>').join(""):'<p class="muted">Aucun produit trouvé.</p>';
+  $("inventoryCountList").innerHTML=rows.length?rows.map(p=>'<div class="inventory-count-row"><div><strong data-sama-user-text>'+escapeHTML(p.name)+'</strong><small><span>Stock théorique</span> : '+escapeHTML(p.stock_quantity)+'</small></div><div><label for="count-'+escapeHTML(p.id)+'">Quantité comptée</label><input id="count-'+escapeHTML(p.id)+'" data-count-product="'+escapeHTML(p.id)+'" type="number" min="0" max="1000000000" step="1" inputmode="numeric" value="'+escapeHTML(inventoryDraft.get(p.id)||"")+'"><small data-inventory-delta="'+escapeHTML(p.id)+'"></small></div></div>').join(""):'<p class="muted">Aucun produit trouvé.</p>';
   for(const p of rows)updateInventoryDelta(p.id);
 }
 function updateInventoryDelta(id){
@@ -4080,7 +4080,7 @@ function renderProducts(products) {
   target.innerHTML = products.map((product) => `
     <div class="record product-record">
       <div>
-        <strong>${escapeHTML(product.name)}</strong>
+        <strong data-sama-user-text>${escapeHTML(product.name)}</strong>
         <div>
           ${formatMoney(product.price)}
           · Stock : ${escapeHTML(product.stock)}
@@ -4228,7 +4228,7 @@ function renderSales(sales) {
                   <div><strong>${escapeHTML(row.quantity)} unité(s) · ${formatMoney(row.refund_amount)}</strong>
                     <small class="muted">${new Date(row.created_at).toLocaleString("fr-FR")}</small></div>
                   <span>${escapeHTML(paymentLabels[row.refund_method] || row.refund_method)}</span>
-                  <span>${escapeHTML(row.reason)}</span>
+                  <span data-sama-user-text>${escapeHTML(row.reason)}</span>
                   <small class="muted">${row.restock ? "Remis en stock" : "Non remis en stock"}</small>
                 </div>
               `).join("")}
@@ -4395,7 +4395,7 @@ function renderAlerts(products) {
     ? low.map((product) => `
       <div class="warning">
         Stock faible :
-        <strong>${escapeHTML(product.name)}</strong>
+        <strong data-sama-user-text>${escapeHTML(product.name)}</strong>
         <span data-sama-i18n="stock-remaining" data-sama-count="${escapeHTML(product.stock)}">— ${escapeHTML(product.stock)} restant(s)</span>
       </div>
     `).join("")
@@ -8297,6 +8297,15 @@ const samaOriginalAttributeValues = new WeakMap();
 
 let languageObserver = null;
 let applyingLanguage = false;
+let samaLanguageScheduled = false;
+let samaLanguageSelect = null;
+const samaLanguageObserverOptions = {childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["placeholder","aria-label","title","data-sama-count","data-sama-i18n"]};
+function samaScheduleLanguage(){
+  if(samaLanguageScheduled)return;
+  samaLanguageScheduled=true;
+  const run=()=>{samaLanguageScheduled=false;if(samaLanguageSelect)applyLanguage(samaLanguageSelect.value||"fr");};
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(run);else setTimeout(run,0);
+}
 
 /* Translate only explicitly marked UI templates, never arbitrary user text. */
 const samaDynamicLabels = {
@@ -8312,17 +8321,20 @@ function samaDynamicLabel(key, n, lang) {
 }
 
 function applyLanguage(code) {
-  const dict = translations[code] || translations.fr;
+  code=["fr","en","wo"].includes(code)?code:"fr";
+  const dict = translations[code];
   if (applyingLanguage) return;
 
   applyingLanguage = true;
+  languageObserver?.disconnect();
 
   try {
+    if(document.documentElement.lang!==code)document.documentElement.lang=code;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
 
     while ((node = walker.nextNode())) {
-      if (node.parentElement?.closest("[data-sama-user-text], [data-sama-i18n], script, style")) continue;
+      if (node.parentElement?.closest("[data-sama-user-text], [data-sama-i18n], script, style, textarea, [contenteditable=true]")) continue;
       const raw = node.nodeValue;
       const trimmed = raw.trim();
       if (!trimmed) continue;
@@ -8352,7 +8364,8 @@ function applyLanguage(code) {
       const value=samaDynamicLabel(element.dataset.samaI18n,element.dataset.samaCount,code);
       if(value!==null && element.textContent!==value) element.textContent=value;
     });
-    document.querySelectorAll("input, textarea, select, button").forEach((element) => {
+    document.querySelectorAll("[placeholder], [aria-label], [title], input[type=button], input[type=submit], input[type=reset]").forEach((element) => {
+      if(element.closest("[data-sama-user-text], [contenteditable=true]"))return;
       ["placeholder", "aria-label", "title", "value"].forEach((attribute) => {
         if (attribute === "value" && !(element instanceof HTMLInputElement && ["button", "submit", "reset"].includes(element.type))) return;
         if (!element.hasAttribute(attribute)) return;
@@ -8383,13 +8396,15 @@ function applyLanguage(code) {
     console.error("Erreur de traduction :", error);
   } finally {
     applyingLanguage = false;
+    if(languageObserver && document.body)languageObserver.observe(document.body,samaLanguageObserverOptions);
   }
 }
 
 function setupLanguage() {
   const language = $("language");
 
-  if (!language) return;
+  if (!language || samaLanguageSelect===language) return;
+  samaLanguageSelect=language;
 
   let saved = "fr";
 
@@ -8399,16 +8414,14 @@ function setupLanguage() {
     console.warn("Lecture de la langue impossible :", error);
   }
 
-  const validLanguage = translations[saved] ? saved : "fr";
+  const validLanguage = ["fr","en","wo"].includes(saved) ? saved : "fr";
 
   language.value = validLanguage;
 
   applyLanguage(validLanguage);
 
   language.addEventListener("change", () => {
-    const selected = translations[language.value]
-      ? language.value
-      : "fr";
+    const selected = ["fr","en","wo"].includes(language.value) ? language.value : "fr";
 
     try {
       localStorage.setItem("sama_language", selected);
@@ -8423,17 +8436,8 @@ function setupLanguage() {
     languageObserver.disconnect();
   }
 
-  languageObserver = new MutationObserver(() => {
-    if (!applyingLanguage) {
-      applyLanguage(language.value || "fr");
-    }
-  });
-
-  languageObserver.observe(document.body, {
-    childList: true,
-    characterData: true,
-    subtree: true
-  });
+  languageObserver = new MutationObserver(() => {if(!applyingLanguage)samaScheduleLanguage();});
+  languageObserver.observe(document.body,samaLanguageObserverOptions);
 }
 
 /* ============================================================
@@ -9405,7 +9409,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
         $("saleProductResults").innerHTML = `
           <div class="record">
-            <strong>${escapeHTML(product.name)}</strong>
+            <strong data-sama-user-text>${escapeHTML(product.name)}</strong>
             <span>${formatMoney(product.price)}</span>
             <small class="muted">
               Stock disponible : ${escapeHTML(product.stock)}
