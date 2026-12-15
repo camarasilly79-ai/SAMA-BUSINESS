@@ -18,6 +18,23 @@
    <script src="features.js?v=release102.2" defer></script>
 <script src="pilot.js?v=release88" defer></script>
 <script src="app.js?v=109" defer></script>
+<script src="commerce.js?v=110.1" defer></script>
+<style>
+.sb-tools{margin:12px 0;overflow-wrap:anywhere}
+.sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
+.sb-tools form,.sb-tools article,.sb-tools label{display:grid;gap:8px;margin:12px 0;min-width:0}
+.sb-tools article{border-top:1px solid #cee3da;padding:12px 0}
+.sb-tools button,.sb-document button{min-height:44px;max-width:100%;white-space:normal;margin:4px 0;padding:10px;border-radius:12px}
+.sb-document{width:min(92vw,420px);border:none;border-radius:16px;color:#134c39}
+.sb-document::backdrop{background:#00261ca8}
+.sb-document pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.sb-document button{display:block;width:100%}
+.subscription-plan-card .subscription-plan-top{padding:18px;border-radius:16px;background:#edf3f7;color:#131e22}
+.subscription-plan-business .subscription-plan-top{background:#104c39;color:white}
+.subscription-plan-premium .subscription-plan-top{background:#252d28;color:#edca76}
+.subscription-plan-card .subscription-plan-top :is(h3,p){color:inherit!important}
+@media print{body:has(dialog.sb-document[open])>:not(dialog.sb-document),.sb-document button{display:none!important}.sb-document[open]{position:static;max-height:none;overflow:visible}}
+</style>
 <link rel="stylesheet" href="support.css?v=7">
 <script src="support.js?v=7" defer></script>
 <link rel="stylesheet" href="announcements.css?v=8">
@@ -396,7 +413,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <div class="subscription-plan-top">
                   <span class="subscription-tier-label">ESSENTIEL</span>
                   <h3>Starter</h3>
-                  <p>Les outils indispensables pour structurer votre commerce.</p>
+                  <p>L’essentiel pour gérer sa boutique.</p>
                 </div>
                 <div class="subscription-price"><strong>3 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
@@ -407,13 +424,16 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <div class="subscription-rate-row"><div><span>12 mois</span><small>−10 % · 3 600 FCFA <span>économisés</span></small></div><strong>32 400 <small>FCFA</small></strong></div>
                 </section>
                 <ul class="subscription-feature-list">
-                  <li>Gestion des produits et du stock</li>
-                  <li>Enregistrement des ventes</li>
-                  <li>Suivi des dépenses et bénéfices</li>
-                  <li>Ouverture et clôture de caisse</li>
-                  <li>Espace propriétaire et gestionnaire uniquement</li>
-                  <li>Rapports journaliers et hebdomadaires</li>
-                </ul>
+              <li>Ventes et retours</li>
+              <li>Produits, stock et alertes</li>
+              <li>Dépenses et caisse</li>
+              <li>Carnet de crédits clients</li>
+              <li>Calcul des bénéfices</li>
+              <li>Rapports journaliers et hebdomadaires</li>
+              <li>Espaces propriétaire et gestionnaire</li>
+              <li>Fonctionnement hors connexion</li>
+              <li>Français, anglais et wolof</li>
+            </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
                 <button type="button" class="subscription-plan-button" data-unitech-plan="starter">Choisir Starter <span aria-hidden="true">→</span></button>
               </article>
@@ -422,7 +442,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <div class="subscription-plan-top">
                   <span class="subscription-tier-label">LE PLUS CHOISI</span>
                   <h3>Business</h3>
-                  <p>Pour coordonner votre équipe et mieux suivre votre activité.</p>
+                  <p>Pour les commerces en croissance.</p>
                 </div>
                 <div class="subscription-price"><strong>5 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
@@ -433,17 +453,16 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <div class="subscription-rate-row"><div><span>12 mois</span><small>−10 % · 6 000 FCFA <span>économisés</span></small></div><strong>54 000 <small>FCFA</small></strong></div>
                 </section>
                 <ul class="subscription-feature-list">
-                  <li>Tout ce qui est inclus dans Starter</li>
-                  <li>Gestion des employés et des rôles</li>
-                  <li>Panier multiproduit et ticket de vente</li>
-                  <li>Approvisionnements et dettes fournisseurs</li>
-                  <li>Inventaires et suivi du stock</li>
-                  <li>Rapports journaliers et hebdomadaires</li>
-                  <li>Rapports mensuels et trimestriels</li>
-                  <li>Accès aux espaces caissier et consultation</li>
-                  <li>Paramètres de transmission des rapports</li>
-                  <li>Suivi centralisé de l’activité</li>
-                </ul>
+              <li>Tout Starter, plus</li>
+              <li>Espace caissier</li>
+              <li>Fournisseurs, dettes et achats groupés</li>
+              <li>Factures et devis</li>
+              <li>Tickets WhatsApp et Bluetooth BLE compatible · pilote</li>
+              <li>Codes-barres · lecteur ou caméra compatible</li>
+              <li>Rapports mensuels et trimestriels</li>
+              <li>Créances, échéances et relances manuelles</li>
+              <li>Statistiques détaillées et inventaires</li>
+            </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
                 <button type="button" class="subscription-plan-button" data-unitech-plan="business">Choisir Business <span aria-hidden="true">→</span></button>
               </article>
@@ -452,7 +471,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <div class="subscription-plan-top">
                   <span class="subscription-tier-label">EXPÉRIENCE EXCLUSIVE</span>
                   <h3>Premium</h3>
-                  <p>Le niveau supérieur pour accompagner votre croissance.</p>
+                  <p>Le pilotage complet de son entreprise.</p>
                 </div>
                 <div class="subscription-price"><strong>10 000</strong><span>FCFA <small>/ mois</small></span></div>
                 <div class="subscription-plan-divider"></div>
@@ -463,13 +482,17 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <div class="subscription-rate-row"><div><span>12 mois</span><small>−10 % · 12 000 FCFA <span>économisés</span></small></div><strong>108 000 <small>FCFA</small></strong></div>
                 </section>
                 <ul class="subscription-feature-list">
-                  <li>Tout ce qui est inclus dans Business</li>
-                  <li>Rapports semestriels et annuels</li><li>Gestion de plusieurs boutiques</li>
-                  <li>Indicateurs de performance avancés et objectifs mensuels</li>
-                  <li>Analyses approfondies et assistant local <em>(V2 · pilote)</em></li>
-                  <li>Prévisions de ventes et conseils de réapprovisionnement <em>(V2 · pilote)</em></li>
-                  <li>Alertes de stock et dépenses atypiques <em>(V2 · pilote)</em></li>
-                </ul>
+              <li>Tout Business, plus</li>
+              <li>Gestion multi-boutiques</li>
+              <li>Rapports semestriels et annuels</li>
+              <li>Transferts de stock entre boutiques</li>
+              <li>Tableau de bord consolidé</li>
+              <li>Indicateurs de performance avancés</li>
+              <li>Prévisions et recommandations IA locale · pilote</li>
+              <li>Alertes intelligentes · pilote</li>
+              <li>Assistance vocale en wolof · à venir</li>
+              <li>Support prioritaire · à venir</li>
+            </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
                 <button type="button" class="subscription-plan-button" data-unitech-plan="premium">Choisir Premium <span aria-hidden="true">→</span></button>
               </article>
