@@ -1,0 +1,89 @@
+#appShell .cn-away,#appShell .cn-home[hidden],#appShell .cn-home button[hidden],#appShell .cn-back[hidden],
+#appShell .cn-dashboard .metric-card[hidden],#appShell .cn-home small[hidden],
+#appShell .cn-layout:not(.cn-inside) .settings-content,#appShell .cn-layout.cn-inside .settings-menu,
+#appShell .cn-subscription[hidden],#appShell .cn-subscription [hidden]{display:none!important}
+#appShell .cn-back,#appShell .cn-home button,#appShell .cn-plans button,#appShell .cn-lang button{
+ min-height:46px;margin:0;padding:11px;border-radius:14px;border:1px solid #cddfd7;
+ background:#fff;color:#103f32;box-shadow:0 2px 6px #173e3106;cursor:pointer;touch-action:manipulation;
+ min-width:0;overflow-wrap:anywhere;white-space:normal;font:700 15px/1.25 system-ui
+}
+#appShell .cn-back{margin:0 0 12px;background:#0b4e3d;color:white;width:auto;min-width:120px}
+#appShell .cn-home{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#appShell .cn-home button{display:flex;gap:8px;align-items:center;position:relative;text-align:left}
+#appShell .cn-home button>span{font-size:22px}
+#appShell .cn-home small{padding:3px 7px;border-radius:20px;background:#993915;color:white;margin-left:auto}
+#appShell .cn-home button:active,#appShell .cn-layout .settings-menu-item:active{background:#d9eee3}
+#appShell .cn-dashboard .dashboard-panels{display:block}
+#appShell .cn-dashboard .page-heading{padding:14px 16px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+#appShell .cn-dashboard .sama-hero-kicker,#appShell .cn-dashboard .page-heading h1{display:none}
+#appShell .cn-dashboard #samaWelcome{font-size:17px;line-height:1.25;font-weight:750;overflow-wrap:anywhere;color:white;margin:0}
+#appShell .cn-dashboard #refresh{width:auto;min-height:44px;flex-shrink:0;padding:8px}
+#appShell .cn-dashboard .sama-dashboard-date{margin-top:3px;font-size:13px}
+#appShell .cn-dashboard .dashboard-grid{gap:9px;margin-bottom:12px}
+#appShell .cn-dashboard .metric-card{padding:13px;gap:6px}
+#appShell .cn-dashboard .metric-card .sama-metric-icon{width:30px;height:30px}
+#appShell .cn-dashboard #trialReminder{padding:12px;margin:0 0 12px;gap:7px}
+#appShell .cn-dashboard #trialReminder .trial-reminder-eyebrow{display:none}
+#appShell .cn-dashboard #trialReminder p{margin:0;font-size:14px}
+#appShell .cn-dashboard #trialReminder .trial-reminder-count{padding:6px}
+#appShell .cn-dashboard #trialReminder .trial-reminder-count strong{font-size:18px}
+#appShell .cn-dashboard #trialReminder .trial-choose-plan{min-height:44px}
+#appShell #view-settings .page-heading,#appShell #view-subscription .page-heading{margin:0 0 10px;padding:5px 0}
+#appShell #view-settings .page-heading p,#appShell #view-subscription .page-heading p,
+#appShell #view-subscription .subscription-eyebrow{display:none}
+#appShell .cn-layout{display:block;max-width:900px;margin:0 auto}
+#appShell .cn-layout .settings-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:transparent;padding:0;border:0;box-shadow:none}
+#appShell .cn-layout .settings-menu-item{display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center;gap:8px;border:1px solid #cee0d7;border-radius:16px;background:white;color:#103f32;min-height:110px;padding:14px 8px;white-space:normal;min-width:0}
+#appShell .cn-layout .settings-menu-item .settings-menu-icon{font-size:27px;width:auto}
+#appShell .cn-layout .settings-menu-item strong{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+#appShell .cn-layout .settings-content{padding:12px;max-width:100%}
+#appShell #view-settings .sb-links{justify-content:center;margin:16px auto;display:flex;gap:12px;flex-wrap:wrap}
+#appShell .cn-lang{display:flex;flex-wrap:wrap;gap:6px}
+#appShell .cn-lang [aria-pressed=true]{background:#104d3c;color:white}
+#appShell .cn-fold,#appShell .cn-rates,#appShell .cn-benefits{border:1px solid #d4e4dc;border-radius:13px;background:white;margin:7px 0;color:#123f33;min-width:0}
+#appShell .cn-fold>summary,#appShell .cn-rates>summary,#appShell .cn-benefits>summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;padding:11px;font-size:15px;font-weight:700;list-style:none}
+#appShell .cn-fold>summary::-webkit-details-marker,#appShell .cn-rates>summary::-webkit-details-marker,#appShell .cn-benefits>summary::-webkit-details-marker{display:none}
+#appShell .cn-fold>summary:after,#appShell .cn-rates>summary:after,#appShell .cn-benefits>summary:after{content:"+";font-size:20px}
+#appShell .cn-fold[open]>summary:after,#appShell .cn-rates[open]>summary:after,#appShell .cn-benefits[open]>summary:after{content:"−"}
+#appShell .cn-fold>summary h2,#appShell .cn-fold>summary h3,#appShell .cn-fold>summary .security-settings-heading{margin:0;font-size:16px}
+#appShell .cn-fold>summary p{display:none}
+#appShell .cn-fold .settings-subsection,#appShell .cn-fold .security-settings-card{padding:10px;margin:0;border:none}
+#appShell #subscriptionBanner{max-width:800px;margin:0 auto;padding:0}
+#appShell #subscriptionStatusCard{margin:0 0 10px;padding:12px;gap:10px}
+#appShell #subscriptionInfo{font-size:14px;line-height:1.35}
+#appShell .cn-subscription .subscription-section-heading,#appShell .cn-subscription .subscription-rate-info,
+#appShell .cn-subscription .subscription-plan-divider,#appShell .cn-subscription .subscription-tier-label,
+#appShell .cn-subscription .subscription-plan-top p{display:none}
+#appShell .cn-subscription .subscription-billing-choice{margin:0 0 9px;padding:9px;gap:5px}
+#appShell .cn-subscription #subscriptionBillingPeriod{min-height:44px;font-size:16px;width:100%;min-width:0}
+#appShell .cn-subscription #subscriptionBillingHelp{font-size:13px;line-height:1.32;color:#40574f}
+#appShell .cn-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 10px}
+#appShell .cn-plans button{display:grid;gap:4px;padding:11px 2px;border:2px solid #d1e2da;font-size:14px}
+#appShell .cn-plans button span{font-weight:600;font-size:13px}
+#appShell .cn-plans [aria-pressed=true]{background:#0b503d;color:white;border-color:#0b503d}
+#appShell .cn-plans [data-plan=premium][aria-pressed=true]{background:#212f2a;color:#ffda82;border-color:#c8a353}
+#appShell .cn-plans [data-plan=starter][aria-pressed=true]{background:#334e61;color:white;border-color:#334e61}
+#appShell .cn-subscription .subscription-plan-grid{display:block}
+#appShell .cn-subscription .subscription-plan-card{padding:12px;min-height:0;background:white;transform:none}
+#appShell .cn-subscription .subscription-plan-top{padding:9px 12px;border-radius:11px;margin:0}
+#appShell .cn-subscription .subscription-plan-top h3{font-size:19px;margin:0}
+#appShell .cn-subscription .subscription-price{margin:8px 0 4px;gap:6px;flex-wrap:wrap}
+#appShell .cn-subscription .subscription-price strong{font-size:24px}
+#appShell .cn-subscription .cn-brief{color:#274f43;font-size:15px;line-height:1.3;margin-bottom:4px}
+#appShell .cn-subscription .subscription-plan-note{margin:5px 0 8px;font-size:13px}
+#appShell .cn-subscription .subscription-plan-button{margin:0;min-height:47px}
+#appShell .cn-subscription .cn-benefits{order:2;margin-bottom:0}
+#appShell .cn-subscription .cn-rates{order:3;margin-bottom:0}
+#appShell .cn-subscription .subscription-rate-sheet{margin:0;border:none}
+#appShell .cn-subscription .subscription-feature-list{padding:4px 12px;margin:0 0 10px;gap:8px}
+#appShell .cn-subscription .subscription-feature-list li{font-size:14px;line-height:1.3}
+@media(max-width:680px){
+ #appShell .cn-dashboard .dashboard-grid,#appShell .cn-dashboard .cn-home,#appShell .cn-layout .settings-menu{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #appShell .cn-dashboard .dashboard-grid .metric-card{padding:10px;gap:4px;min-height:0}
+ #appShell .cn-dashboard .metric-card strong{font-size:clamp(15px,4.3vw,20px);letter-spacing:-.02em}
+ #appShell .cn-dashboard .metric-card .sama-metric-icon{display:none}
+ #appShell .cn-dashboard .cn-home button{padding:9px 5px;gap:4px;font-size:13px;min-height:57px}
+ #appShell .cn-layout .settings-menu-item{min-height:95px}
+ #appShell .cn-layout .settings-menu-item small,#appShell #subscriptionStatusCard .subscription-current-icon{display:none}
+ #appShell #subscriptionPlans.cn-subscription .subscription-billing-choice{display:flex;flex-direction:column;align-items:stretch}
+}
