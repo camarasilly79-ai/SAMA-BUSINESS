@@ -6787,6 +6787,426 @@ for (const [source,en,wo] of samaI18nPhase2) {
   if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
 }
 
+/* Phase 3: exact server and confirmation messages; transport errors stay unchanged. */
+const samaI18nPhase3 = [
+  [
+    "Méthode non autorisée.",
+    "Method not allowed.",
+    "Yoon wii amul ndigal."
+  ],
+  [
+    "Configuration serveur incomplète.",
+    "Server configuration incomplete.",
+    "Réglage serveur bi matul."
+  ],
+  [
+    "Session requise.",
+    "Session required.",
+    "Soxla na session."
+  ],
+  [
+    "Session expirée ou révoquée. Reconnectez-vous.",
+    "Session expired or revoked. Sign in again.",
+    "Session bi jeex na walla tere nañu ko. Duggaat."
+  ],
+  [
+    "Accès propriétaire révoqué.",
+    "Owner access revoked.",
+    "Tere nañu boroom jaay bi dugg."
+  ],
+  [
+    "Profil désactivé ou modifié. Reconnectez-vous.",
+    "Profile disabled or changed. Sign in again.",
+    "Profil bi taxaw na walla soppeeku na. Duggaat."
+  ],
+  [
+    "Action non autorisée ou non disponible.",
+    "Action not allowed or unavailable.",
+    "Liggéey bii amul ndigal walla jàppandiwul."
+  ],
+  [
+    "Vérification du forfait indisponible. Réessaie dans un instant.",
+    "Plan verification unavailable. Try again shortly.",
+    "Seetu abonmaa bi jàppandiwul. Jéemaatal ci kanam."
+  ],
+  [
+    "Inventaire avancé réservé à Business ou Premium.",
+    "Advanced inventory is for Business or Premium.",
+    "Inventaire bu xóot bi Business walla Premium rekk moo ko am."
+  ],
+  [
+    "Tableau de bord avancé réservé à Business ou Premium.",
+    "Advanced dashboard is for Business or Premium.",
+    "Dashboard bu xóot bi Business walla Premium rekk moo ko am."
+  ],
+  [
+    "Activité de l’équipe réservée au propriétaire Business ou Premium.",
+    "Team activity is for Business or Premium owners.",
+    "Boroom jaay bu am Business walla Premium rekk moo man a xool liggéeyu ekib bi."
+  ],
+  [
+    "Point de vente réservé à Business ou Premium.",
+    "Point of sale is for Business or Premium.",
+    "Business walla Premium rekk moo am point de vente."
+  ],
+  [
+    "Seul le propriétaire peut accéder à ces paramètres.",
+    "Only the owner can access these settings.",
+    "Boroom jaay bi rekk moo man a dugg ci réglage yii."
+  ],
+  [
+    "Droits insuffisants pour ce profil caissier.",
+    "Insufficient permissions for this cashier profile.",
+    "Profil caissier bii amul ndigal bu doy."
+  ],
+  [
+    "Rôle inconnu ou non autorisé.",
+    "Unknown or unauthorized role.",
+    "Sas bii xamewuñu ko walla amul ndigal."
+  ],
+  [
+    "Droits insuffisants pour cette opération.",
+    "Insufficient permissions for this operation.",
+    "Amuloo ndigal bu doy ngir liggéey bii."
+  ],
+  [
+    "Droits insuffisants.",
+    "Insufficient permissions.",
+    "Ndigal bi doyul."
+  ],
+  [
+    "Date invalide.",
+    "Invalid date.",
+    "Bés bi baaxul."
+  ],
+  [
+    "Panier invalide.",
+    "Invalid basket.",
+    "Panier bi baaxul."
+  ],
+  [
+    "Montant invalide.",
+    "Invalid amount.",
+    "Limu xaalis bi baaxul."
+  ],
+  [
+    "Approvisionnement invalide.",
+    "Invalid purchase.",
+    "Jënd bi baaxul."
+  ],
+  [
+    "Période invalide.",
+    "Invalid period.",
+    "Diir bi baaxul."
+  ],
+  [
+    "Inventaire invalide.",
+    "Invalid inventory.",
+    "Inventaire bi baaxul."
+  ],
+  [
+    "Quantité ou version invalide.",
+    "Invalid quantity or version.",
+    "Lim walla version bi baaxul."
+  ],
+  [
+    "Informations du retour invalides.",
+    "Invalid return details.",
+    "Xibaaru delloo mbir bi baaxul."
+  ],
+  [
+    "Profil non autorisé.",
+    "Profile not authorized.",
+    "Profil bi amul ndigal."
+  ],
+  [
+    "Données de caisse invalides.",
+    "Invalid cash register data.",
+    "Xibaaru kaas bi baaxul."
+  ],
+  [
+    "Montant initial invalide.",
+    "Invalid opening amount.",
+    "Xaalisu ndoorte li baaxul."
+  ],
+  [
+    "Données de clôture invalides.",
+    "Invalid closing data.",
+    "Xibaaru tëj kaas bi baaxul."
+  ],
+  [
+    "Données de vente hors connexion invalides.",
+    "Invalid offline sale data.",
+    "Xibaaru njaay bu amul Internet baaxul."
+  ],
+  [
+    "Prix de vente invalide.",
+    "Invalid sale price.",
+    "Njëgu jaay bi baaxul."
+  ],
+  [
+    "Données de dépense hors connexion invalides.",
+    "Invalid offline expense data.",
+    "Xibaaru depaas bu amul Internet baaxul."
+  ],
+  [
+    "Données de vente invalides.",
+    "Invalid sale data.",
+    "Xibaaru njaay bi baaxul."
+  ],
+  [
+    "Données de dépense invalides.",
+    "Invalid expense data.",
+    "Xibaaru depaas bi baaxul."
+  ],
+  [
+    "Envoi WhatsApp en attente d’activation.",
+    "WhatsApp delivery pending activation.",
+    "Yónnee WhatsApp bi xaar na ñu tàmbali ko."
+  ],
+  [
+    "Vérifiez le destinataire.",
+    "Check the recipient.",
+    "Seetal ki war a jot."
+  ],
+  [
+    "Relance impossible. Vérifiez les réglages et le statut.",
+    "Unable to retry. Check settings and status.",
+    "Mëneesul jéemaat. Seetal réglage yi ak tolluwaay bi."
+  ],
+  [
+    "Numéro international invalide.",
+    "Invalid international number.",
+    "Nimero international bi baaxul."
+  ],
+  [
+    "Saisissez les six chiffres.",
+    "Enter the six digits.",
+    "Bindal juróom-benni lim yi."
+  ],
+  [
+    "Patientez une minute entre les demandes. Quatre codes maximum par heure.",
+    "Wait one minute between requests. Maximum four codes per hour.",
+    "Xaaral benn simili diggante laaj yi. Ñeenti kod rekk ci benn waxtu."
+  ],
+  [
+    "Service WhatsApp indisponible.",
+    "WhatsApp service unavailable.",
+    "Service WhatsApp bi jàppandiwul."
+  ],
+  [
+    "Meta n’a pas accepté le code.",
+    "Meta did not accept the code.",
+    "Meta nanguwul kod bi."
+  ],
+  [
+    "Code incorrect ou expiré.",
+    "Incorrect or expired code.",
+    "Kod bi baaxul walla jeex na."
+  ],
+  [
+    "Action inconnue.",
+    "Unknown action.",
+    "Xamewuñu liggéey bii."
+  ],
+  [
+    "Canal invalide.",
+    "Invalid channel.",
+    "Yoonu yónnee bi baaxul."
+  ],
+  [
+    "Adresse e-mail invalide.",
+    "Invalid email address.",
+    "Adrees email bi baaxul."
+  ],
+  [
+    "Vérifiez le numéro WhatsApp avant activation.",
+    "Verify the WhatsApp number before activation.",
+    "Seetal nimero WhatsApp bi bala ngay tàmbali ko."
+  ],
+  [
+    "WhatsApp en attente d’activation. Conservez l’e-mail.",
+    "WhatsApp pending activation. Keep email enabled.",
+    "WhatsApp xaar na ñu tàmbali ko. Dencal email bi."
+  ],
+  [
+    "Informations produit invalides.",
+    "Invalid product details.",
+    "Xibaaru mbir bi baaxul."
+  ],
+  [
+    "Version produit invalide.",
+    "Invalid product version.",
+    "Version mbir bi baaxul."
+  ],
+  [
+    "Identifiant produit invalide.",
+    "Invalid product ID.",
+    "Màndargay mbir bi baaxul."
+  ],
+  [
+    "Produit introuvable dans ce commerce.",
+    "Product not found in this shop.",
+    "Gisuñu mbir bi ci jaay bii."
+  ],
+  [
+    "Identifiant du destinataire invalide.",
+    "Invalid recipient ID.",
+    "Màndargay ki war a jot baaxul."
+  ],
+  [
+    "Destinataire introuvable.",
+    "Recipient not found.",
+    "Gisuñu ki war a jot."
+  ],
+  [
+    "Nom ou téléphone invalide.",
+    "Invalid name or phone number.",
+    "Tur walla nimero telefon bi baaxul."
+  ],
+  [
+    "Identifiant, nom ou téléphone invalide.",
+    "Invalid ID, name or phone number.",
+    "Màndarga, tur walla nimero telefon bi baaxul."
+  ],
+  [
+    "Enregistrement introuvable dans ce commerce.",
+    "Record not found in this shop.",
+    "Gisuñu kayit bi ci jaay bii."
+  ],
+  [
+    "Identifiant invalide.",
+    "Invalid ID.",
+    "Màndarga bi baaxul."
+  ],
+  [
+    "Seul le propriétaire ou le gestionnaire peut corriger le stock.",
+    "Only the owner or manager can correct stock.",
+    "Boroom jaay bi walla gestionnaire bi rekk moo man a jubanti stock bi."
+  ],
+  [
+    "Produit, quantité ou motif invalide.",
+    "Invalid product, quantity or reason.",
+    "Mbir, lim walla sabab bi baaxul."
+  ],
+  [
+    "Nom de catégorie invalide.",
+    "Invalid category name.",
+    "Turu catégorie bi baaxul."
+  ],
+  [
+    "Identifiant de catégorie invalide.",
+    "Invalid category ID.",
+    "Màndargay catégorie bi baaxul."
+  ],
+  [
+    "Catégorie introuvable.",
+    "Category not found.",
+    "Gisuñu catégorie bi."
+  ],
+  [
+    "Période requise pour consulter les totaux de caisse.",
+    "A period is required to view cash totals.",
+    "Soxla na diir ngir xool limu kaas bi."
+  ],
+  [
+    "Position de lecture invalide.",
+    "Invalid reading position.",
+    "Barabu njàng mi baaxul."
+  ],
+  [
+    "Lecture incomplète. Actualisez les données.",
+    "Incomplete read. Refresh data.",
+    "Njàng mi matul. Yeesal xibaar yi."
+  ],
+  [
+    "Erreur serveur lors de la lecture des données.",
+    "Server error while reading data.",
+    "Njuumte serveur bi am na bi muy jàng xibaar yi."
+  ],
+  [
+    "Vente enregistrée localement. Actualisation différée.",
+    "Sale saved locally. Refresh deferred.",
+    "Aar nañu njaay bi ci aparey bi. Yeesal bi xaar na."
+  ],
+  [
+    "Achat enregistré sur cet appareil. Ne ressaisis pas le bon.",
+    "Purchase saved on this device. Do not enter the order again.",
+    "Aar nañu jënd bi ci aparey bii. Bul bindaat kayit bi."
+  ],
+  [
+    "Retour enregistré sur cet appareil. Ne rembourse pas une deuxième fois.",
+    "Return saved on this device. Do not refund twice.",
+    "Aar nañu delloo mbir bi ci aparey bii. Bul fayaat."
+  ],
+  [
+    "Erreur inconnue.",
+    "Unknown error.",
+    "Njuumte bu ñu xamul."
+  ],
+  [
+    "Erreur de communication.",
+    "Communication error.",
+    "Njuumte ci jokkoo bi."
+  ],
+  [
+    "Le serveur de paiement ne répond pas. Réessaie.",
+    "Payment server is not responding. Try again.",
+    "Serveur fay bi tontuwul. Jéemaatal."
+  ],
+  [
+    "Erreur lors de la création du paiement.",
+    "Error creating payment.",
+    "Njuumte am na ci waajal fay bi."
+  ],
+  [
+    "Erreur pendant la vérification du paiement.",
+    "Error verifying payment.",
+    "Njuumte am na ci seetu fay bi."
+  ],
+  [
+    "Authentification refusée.",
+    "Authentication denied.",
+    "Nanguwuñu dugg bi."
+  ],
+  [
+    "Authentification impossible.",
+    "Unable to authenticate.",
+    "Mëneesul dugg."
+  ],
+  [
+    "Invalid login credentials",
+    "Invalid login credentials",
+    "Xibaaru dugg yi baaxul."
+  ],
+  [
+    "Email not confirmed",
+    "Email not confirmed",
+    "Dëggaluñu email bi."
+  ],
+  [
+    "Failed to fetch",
+    "Unable to connect. Check your Internet connection.",
+    "Mëneesul jokkoo. Seetal Internet bi."
+  ],
+  [
+    "Network request failed",
+    "Network request failed. Check your Internet connection.",
+    "Jokkoo bi antuwul. Seetal Internet bi."
+  ]
+];
+for (const [source,en,wo] of samaI18nPhase3) {
+  if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
+  if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
+}
+const samaFrenchServiceMessages = {"Invalid login credentials":"Identifiants de connexion invalides.","Email not confirmed":"Adresse e-mail non confirmée.","Failed to fetch":"Connexion impossible. Vérifiez Internet.","Network request failed":"Connexion réseau impossible. Vérifiez Internet."};
+function samaMessageLabel(source,code) {
+  const dict=translations[code] || translations.fr;
+  const prefix = ["Impossible d'enregistrer la vente localement : ","Impossible d'enregistrer la dépense localement : ","Opération impossible : "] .find(p=>source.startsWith(p));
+  if(prefix){const labels={en:["Unable to save sale locally: ","Unable to save expense locally: ","Operation failed: "],wo:["Mëneesul aar njaay bi ci aparey bi: ","Mëneesul aar depaas bi ci aparey bi: ","Mëneesul def liggéey bi: "]};const idx=["Impossible d'enregistrer la vente localement : ","Impossible d'enregistrer la dépense localement : ","Opération impossible : "].indexOf(prefix);const detail=source.slice(prefix.length);return (labels[code]?.[idx]||prefix)+(dict[detail]||(code==='fr'?samaFrenchServiceMessages[detail]:null)||detail);}
+  return dict[source]||(code==='fr'?samaFrenchServiceMessages[source]:null)||source;
+}
+
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
@@ -7020,7 +7440,9 @@ function applyLanguage(code) {
         originalText.set(node, record);
       }
 
-      const translated = dict[record.source] || (node.parentElement?.closest("#subscriptionInfo") ? translateSubscriptionStatus(record.source, code) : node.parentElement?.closest("#samaConnectionStatus") ? record.source.replace(/^(Hors connexion — travail local|Erreur de synchronisation|Synchronisation en cours|En ligne — synchronisation en attente|En ligne)/,m=>dict[m]||m).replace(/bloquée\(s\)/g,code==="en"?"blocked":code==="wo"?"yu tëj":"bloquée(s)") : record.source);
+      const messageNode = node.parentElement?.closest('[role="alert"], [role="status"], [id$="Message"], [id$="Status"]');
+      const messageTranslation = messageNode ? samaMessageLabel(record.source,code) : record.source;
+      const translated = (messageTranslation !== record.source ? messageTranslation : dict[record.source]) || (node.parentElement?.closest("#subscriptionInfo") ? translateSubscriptionStatus(record.source, code) : node.parentElement?.closest("#samaConnectionStatus") ? record.source.replace(/^(Hors connexion — travail local|Erreur de synchronisation|Synchronisation en cours|En ligne — synchronisation en attente|En ligne)/,m=>dict[m]||m).replace(/bloquée\(s\)/g,code==="en"?"blocked":code==="wo"?"yu tëj":"bloquée(s)") : record.source);
 
       if (translated !== trimmed) {
         const leading = raw.match(/^\s*/)?.[0] || "";
