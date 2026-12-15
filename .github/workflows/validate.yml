@@ -57,3 +57,6 @@ jobs:
 
       - name: Check group dashboard display safeguards
         run: node --test tests/group-v1112.test.cjs
+
+      - name: Check consolidated stock and register contract
+        run: node --test tests/group-v1113.test.cjs

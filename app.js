@@ -3422,10 +3422,11 @@ function showGroupReport(report){
   const missing=report.shops.length-included.length;
   $("groupNotice").textContent=(missing?"Total partiel · ":"")+included.length+" / "+report.shops.length+" boutiques · "+day(report.start)+" au "+day(report.end)+" · Données synchronisées";
   const grid=add(area,"div","","groupGrid");
-  for(const [label,value] of [["CA net",money(totals.net)],["Bénéfice net",money(totals.profit)],["Dépenses",money(totals.expenses)],["Ventes",totals.sales],["Stocks faibles",totals.alerts],["Références en stock",totals.stock_products??"—"],["Quantités en stock",totals.stock_units??"—"],["Caisses ouvertes",totals.open_registers??"—"],["Évolution du CA",change(totals.net,totals.previous)]]){
+  for(const [label,value] of [["CA net",money(totals.net)],["Bénéfice net",money(totals.profit)],["Dépenses",money(totals.expenses)],["Ventes",totals.sales],["Stocks faibles",totals.alerts],["Références en stock",totals.stock_products??"—"],["Quantités en stock",totals.stock_units??"—"],["Caisses ouvertes",totals.open_registers??"—"],["Caisses fermées",totals.closed_registers??"—"],["Caisses non ouvertes",totals.unopened_registers??"—"],["Espèces comptées à la clôture",money(totals.cash_counted)],["Évolution du CA",change(totals.net,totals.previous)]]){
     const card=add(grid,"div","");add(card,"small",label);add(card,"strong",value);
   }
   add(area,"p","Évolution par rapport à la période précédente de même durée. Les alertes reflètent le stock actuel.");
+  add(area,"p","Stocks actuels et caisses du jour, indépendamment de la période sélectionnée.");
   for(const shop of [...included.sort((a,b)=>b.current.net-a.current.net),...report.shops.filter(s=>s.excluded)]){
     const box=add(area,"details","");
     box.open=true;
@@ -3437,7 +3438,7 @@ function showGroupReport(report){
     add(box,"p",c.sales_count+" ventes · CA net "+change(c.net,shop.previous.net)+" · Bénéfice "+money(c.profit));
     add(box,"p","Dépenses "+money(c.expenses)+" · Coût des marchandises "+money(c.cost)+" · Retours "+money(c.refunds));
     add(box,"p","Références en stock : "+(shop.stock_products??"—")+" · Quantités en stock : "+(shop.stock_units??"—"));
-    add(box,"p","Caisse du jour : "+(shop.cash_status==="open"?"Ouverte":shop.cash_status==="closed"?"Fermée":"Non renseignée"));
+    add(box,"p","Caisse du jour : "+(shop.cash_status==="open"?"Ouverte":shop.cash_status==="closed"?"Fermée":Object.hasOwn(shop,"cash_status")?"Non ouverte":"Non renseignée"));
     add(box,"p","Espèces comptées à la clôture : "+money(shop.cash_counted));
     add(box,"b","Stock faible · "+shop.alerts+(shop.alerts>5?" (5 plus faibles affichés)":""));
     for(const item of shop.items||[]){const line=add(box,"p","");add(line,"span",item.name).setAttribute("data-sama-user-text","");add(line,"span"," · "+item.qty+" ");add(line,"span","en stock");}
@@ -8178,6 +8179,12 @@ for(const [fr,en,wo] of [
 ["Siège","Head office","Butig bu mag"],
 ["Espèces comptées à la clôture","Cash counted at closing","Xaalis bi ñu waññ ci tëj kese"],
 ["Changement de boutique disponible avec Internet.","Shop switching available online.","Mën nga soppi butig ak Internet."]
+]){translations.en[fr]=en;translations.wo[fr]=wo;}
+for(const [fr,en,wo] of [
+["Caisses fermées","Closed registers","Kes yu tëju"],
+["Caisses non ouvertes","Unopened registers","Kes yu ubbeegul"],
+["Non ouverte","Not opened","Ubbeegul"],
+["Stocks actuels et caisses du jour, indépendamment de la période sélectionnée.","Current stock and today's registers, regardless of the selected period.","Stok bi leegi ak kesi tey, te ajuwul ci diir bi nga tànn."]
 ]){translations.en[fr]=en;translations.wo[fr]=wo;}
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
