@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=109.4-i18n" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=111.3" defer></script>
+<script src="app.js?v=111.4" defer></script>
 <script src="commerce.js?v=110.1" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
@@ -588,7 +588,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
  </div></section>
 <section id="groupReport" class="business-analytics" hidden>
  <header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · PROPRIÉTAIRE</span><h2>Toutes mes boutiques</h2><p>Vue consolidée des données synchronisées</p></div>
- <div class="business-analytics-controls"><label for="groupPeriod">Période</label><select id="groupPeriod"><option value="today">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="month">Ce mois-ci</option></select><button type="button" id="groupRefresh">Actualiser</button></div></header>
+ <div class="business-analytics-controls"><label for="groupPeriod">Période</label><select id="groupPeriod"><option value="today">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="month">Ce mois-ci</option></select><button type="button" id="groupRefresh">Actualiser</button><button type="button" id="groupExport" disabled>Exporter PDF</button></div></header>
  <p id="groupNotice" role="status"></p><div id="groupResults"></div>
 </section>
 <section id="businessAnalytics" class="business-analytics" hidden>
@@ -1193,6 +1193,6 @@ window.addEventListener("load",()=>{
  check();
 });
 </script>
-<div id="quickShopVeil" hidden role="status" style="position:fixed;inset:0;background:#123c32e8;color:white;z-index:99999;text-align:center;padding-top:35vh;font-size:20px">Changement de boutique…</div><style>#quickShop[hidden],#quickShopVeil[hidden]{display:none!important}</style></body>
+<div id="quickShopVeil" hidden role="status" style="position:fixed;inset:0;background:#123c32e8;color:white;z-index:99999;text-align:center;padding-top:35vh;font-size:20px">Changement de boutique…</div><style>#quickShop[hidden],#quickShopVeil[hidden]{display:none!important}</style><style>.groupCompare{margin:16px 0;display:grid;gap:10px}.groupCompareRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:10px;border:1px solid #c9ded1;border-radius:12px;overflow-wrap:anywhere}.groupCompareTrack{grid-column:1/-1;height:10px;border-radius:8px;background:#e5eee8;overflow:hidden}.groupCompareBar{height:100%;background:#18764a;border-radius:8px}.groupCompareBar.negative{background:#b42318}.groupWarning{color:#a43a24;grid-column:1/-1}</style></body>
 </html>
 

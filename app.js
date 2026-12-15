@@ -3399,7 +3399,10 @@ async function loadBusinessAnalytics(force=false){
 }
 
 let groupRequest=0, groupStamp=0;
+let groupSnapshot=null;
 function clearGroup(){
+  groupSnapshot=null;
+  if($("groupExport"))$("groupExport").disabled=true;
   groupRequest++;groupStamp=0;
   $("groupReport").hidden=true;
   $("groupResults").replaceChildren();
@@ -3409,6 +3412,31 @@ function groupAllowed(){
   return outletDirectory.length>1 && currentBusinessId && canViewBusinessAnalytics()
     && getEffectiveSubscriptionPlan()==="premium" && window.SamaStaffSession.getActiveProfile()?.role==="owner"
     && !outletDirectory.some(r=>r.business_id===currentBusinessId && r.managed);
+}
+function groupComparison(report){
+ const numeric=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
+ return (report.shops||[]).filter(s=>!s.excluded&&s.current).map(s=>{
+  const net=numeric(s.current.net),profit=numeric(s.current.profit),previousProfit=numeric(s.previous?.profit);
+  return {name:String(s.name||""),net,profit,previousProfit,delta:profit!==null&&previousProfit!==null?profit-previousProfit:null,margin:net!==null&&net>0&&profit!==null?100*profit/net:null,alerts:numeric(s.alerts),cash:s.cash_status??null};
+ }).sort((a,b)=>(b.margin??-Infinity)-(a.margin??-Infinity));
+}
+function groupReportPrintHtml(report,translate=x=>x){
+ const e=escapeHTML,t=x=>e(translate(x)),money=v=>v==null?"—":Number(v).toLocaleString("fr-FR")+" "+(report.currency==="XOF"?"FCFA":report.currency||"");
+ const pct=v=>v==null?"—":v.toFixed(1)+" %";
+ const cell=v=>"<td>"+e(v)+"</td>";
+ const rows=groupComparison(report).map(r=>"<tr>"+[r.name,money(r.net),money(r.profit),pct(r.margin),money(r.delta),r.alerts??"—",translate(r.cash==="open"?"Ouverte":r.cash==="closed"?"Fermée":"Non ouverte")].map(cell).join("")+"</tr>").join("");
+ const excluded=(report.shops||[]).filter(s=>s.excluded).map(s=>"<li>"+e(s.name)+" — "+t(s.excluded)+"</li>").join("");
+ const headings=["Boutique","CA net","Bénéfice net","Marge nette","Variation du bénéfice","Stocks faibles","Caisse du jour"];
+ const totals=[["CA net",money(report.totals.net)],["Bénéfice net",money(report.totals.profit)],["Dépenses",money(report.totals.expenses)],["Quantités en stock",report.totals.stock_units??"—"],["Caisses ouvertes",report.totals.open_registers??"—"],["Caisses fermées",report.totals.closed_registers??"—"],["Espèces comptées à la clôture",money(report.totals.cash_counted)]];
+ return '<!doctype html><html><head><meta charset="utf-8"><title>'+t("Rapport consolidé Premium")+'</title><style>body{font:13px system-ui,sans-serif;color:#123c32;margin:24px}table{width:100%;border-collapse:collapse}th,td{padding:8px;border:1px solid #ccd7d0;text-align:left;overflow-wrap:anywhere}th{background:#eef5ef}h1{font-size:22px}tr{break-inside:avoid}@page{size:A4 landscape;margin:12mm}</style></head><body><h1>SAMA BUSINESS · '+t("Rapport consolidé Premium")+'</h1><p>'+e(report.start)+' — '+e(report.end)+'</p><p>'+t("Données synchronisées")+' · '+t("Stocks actuels et caisses du jour, indépendamment de la période sélectionnée.")+'</p>'+totals.map(([k,v])=>'<p><b>'+t(k)+'</b> : '+e(v)+'</p>').join("")+'<table><thead><tr>'+headings.map(k=>'<th>'+t(k)+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table>'+(excluded?'<h2>'+t("Boutiques exclues des totaux")+'</h2><ul>'+excluded+'</ul>':'')+'</body></html>';
+}
+function printGroupReport(){
+ const snap=groupSnapshot;
+ if(!snap||!navigator.onLine||!groupAllowed()||snap.business!==currentBusinessId||snap.profile!==window.SamaStaffSession.getActiveProfile()||snap.period!==$("groupPeriod").value||Date.now()-snap.at>60000){setMessage("groupNotice","Actualisez le rapport avant de l’exporter.",true);return;}
+ const popup=window.open("","_blank");
+ if(!popup){setMessage("groupNotice","Autorisez les fenêtres contextuelles pour imprimer.",true);return;}
+ const translate=x=>window.samaTranslateLabel?.(x,$("language")?.value)||x;
+ popup.document.open();popup.document.write(groupReportPrintHtml(snap.report,translate));popup.document.close();popup.focus?.();popup.print?.();
 }
 function showGroupReport(report){
   const area=$("groupResults"),totals=report.totals;
@@ -3427,6 +3455,27 @@ function showGroupReport(report){
   }
   add(area,"p","Évolution par rapport à la période précédente de même durée. Les alertes reflètent le stock actuel.");
   add(area,"p","Stocks actuels et caisses du jour, indépendamment de la période sélectionnée.");
+  const comparisons=groupComparison(report);
+  const comp=add(area,"section","","groupCompare");
+  add(comp,"h3","Comparaison des chiffres d’affaires");
+  const max=Math.max(1,...comparisons.map(r=>Math.abs(r.net??0)));
+  for(const r of [...comparisons].sort((a,b)=>(b.net??-Infinity)-(a.net??-Infinity))){
+    const line=add(comp,"div","","groupCompareRow");
+    add(line,"span",r.name).setAttribute("data-sama-user-text","");
+    add(line,"strong",money(r.net));
+    const track=add(line,"div","","groupCompareTrack"),bar=add(track,"div","","groupCompareBar");
+    bar.style.width=(Math.abs(r.net??0)/max*100)+"%";if(r.net<0)bar.classList.add("negative");
+  }
+  add(comp,"h3","Classement par marge nette");
+  for(const r of comparisons){
+    const line=add(comp,"div","","groupCompareRow");
+    add(line,"span",r.name).setAttribute("data-sama-user-text","");
+    add(line,"strong",r.margin==null?"—":r.margin.toFixed(1)+" %");
+    add(line,"small","Variation du bénéfice");add(line,"span",money(r.delta));
+    if(r.profit!==null&&r.profit<0)add(line,"strong","Bénéfice négatif","groupWarning");
+    else if(r.delta!==null&&r.delta<0)add(line,"strong","Bénéfice en baisse","groupWarning");
+    if(r.alerts>0){add(line,"small","Stocks faibles");add(line,"span",r.alerts);}
+  }
   for(const shop of [...included.sort((a,b)=>b.current.net-a.current.net),...report.shops.filter(s=>s.excluded)]){
     const box=add(area,"details","");
     box.open=true;
@@ -3460,6 +3509,8 @@ async function loadGroup(force=false){
     if(data?.child){clearGroup();return}
     if(error || !data?.shops?.length)throw Error();
     showGroupReport(data);
+    groupSnapshot={report:data,business:root,profile:window.SamaStaffSession.getActiveProfile(),period:$("groupPeriod").value,at:Date.now()};
+    if($("groupExport"))$("groupExport").disabled=false;
   }catch{
     if(request!==groupRequest)return;
     $("groupResults").replaceChildren();
@@ -3469,6 +3520,7 @@ async function loadGroup(force=false){
 function setupGroup(){
   $("groupPeriod").addEventListener("change",()=>loadGroup(true));
   $("groupRefresh").addEventListener("click",()=>loadGroup(true));
+  $("groupExport")?.addEventListener("click",printGroupReport);
   window.addEventListener("sama:profile-changed",clearGroup);
   for(const event of ["online","offline"])window.addEventListener(event,()=>loadGroup(true));
 }
@@ -8185,6 +8237,18 @@ for(const [fr,en,wo] of [
 ["Caisses non ouvertes","Unopened registers","Kes yu ubbeegul"],
 ["Non ouverte","Not opened","Ubbeegul"],
 ["Stocks actuels et caisses du jour, indépendamment de la période sélectionnée.","Current stock and today's registers, regardless of the selected period.","Stok bi leegi ak kesi tey, te ajuwul ci diir bi nga tànn."]
+]){translations.en[fr]=en;translations.wo[fr]=wo;}
+for(const [fr,en,wo] of [
+["Comparaison des chiffres d’affaires","Revenue comparison","Méññeefu njaay yi"],
+["Classement par marge nette","Net margin ranking","Toftale ci njariñ"],
+["Marge nette","Net margin","Njariñ ci téeméer"],
+["Variation du bénéfice","Profit change","Soppiku njariñ"],
+["Bénéfice négatif","Net loss","Ñàkk"],
+["Bénéfice en baisse","Profit declining","Njariñ wàññiku na"],
+["Rapport consolidé Premium","Premium consolidated report","Rapooru butig yépp Premium"],
+["Boutiques exclues des totaux","Shops excluded from totals","Butig yi bokkul ci lim bi"],
+["Actualisez le rapport avant de l’exporter.","Refresh the report before exporting.","Yeesal rapoor bi bala ngay génne."],
+["Autorisez les fenêtres contextuelles pour imprimer.","Allow pop-ups to print.","May palanteer yi ngir móol."]
 ]){translations.en[fr]=en;translations.wo[fr]=wo;}
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;

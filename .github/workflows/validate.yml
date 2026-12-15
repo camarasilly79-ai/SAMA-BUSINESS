@@ -60,3 +60,6 @@ jobs:
 
       - name: Check consolidated stock and register contract
         run: node --test tests/group-v1113.test.cjs
+
+      - name: Check group ranking and print report
+        run: node --test tests/group-v1114.test.cjs
