@@ -1,0 +1,111 @@
+.tools-open,.tools-open body,.receipt-open,.receipt-open body{overflow:hidden!important;overscroll-behavior:none}
+#mobileTools:not([open]),#saleReceipt:not([open]),#mobileTools [hidden],#mobileTools .mt-inactive{display:none!important}
+#mobileTools::backdrop,#saleReceipt::backdrop{background:#06291fe0}
+#mobileTools,#saleReceipt{
+ position:fixed;left:0;right:0;box-sizing:border-box;width:min(100%,610px);max-width:100%;
+ margin:auto;border:0;background:#f1f6f3;color:#10392f;font:500 16px/1.3 system-ui;
+ padding:14px;overflow:hidden;box-shadow:0 16px 60px #01231855;text-align:left;color-scheme:light
+}
+#mobileTools[open]{
+ display:flex;flex-direction:column;top:var(--mt,0);bottom:auto;height:var(--mh,100vh);max-height:none;
+ gap:10px;border-radius:0;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))
+}
+#mobileTools *,#saleReceipt *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#mobileTools header,#mobileTools nav,#saleReceipt header,#saleReceipt footer{
+ position:static;display:flex;align-items:center;justify-content:space-between;
+ gap:8px;padding:0;margin:0;box-shadow:none;background:transparent;border:0;flex-shrink:0
+}
+#mobileTools header strong{font-size:21px}
+#mobileTools button,#saleReceipt button,.view button.mt-launch{
+ margin:0;border-radius:14px;min-height:46px;padding:9px 12px;font:700 16px/1.22 system-ui;
+ touch-action:manipulation;cursor:pointer;white-space:normal
+}
+#mobileTools header button,#mobileTools nav button,#saleReceipt button{
+ border:1px solid #c0d8ce;background:white;color:#094837;width:auto;box-shadow:none
+}
+#mobileTools nav button{flex:1}
+#mobileTools nav button[aria-pressed=true],#mobileTools form button[type=submit],.view button.mt-launch,#saleReceipt footer button:last-child{
+ background:#075642;color:white;border:0
+}
+.view button.mt-launch{width:100%;margin:0 0 14px}
+#mobileTools main{display:flex;flex:1;flex-direction:column;min-height:0;gap:10px;padding:0;margin:0;overflow:auto}
+#mobileTools .panel{background:white;border:1px solid #d2e4dc;border-radius:18px;margin:0;padding:14px;box-shadow:none;display:flex;flex-direction:column;gap:10px}
+#mobileTools .panel h2,#mobileTools .panel p{margin:0}
+#mobileTools .panel h2{font-size:18px}
+#mobileTools .panel p{font-size:15px}
+#mobileTools .panel .message:empty{display:none}
+#mobileTools [data-sheet=catalog],#mobileTools [data-sheet=history]{min-height:0;flex:1}
+#mobileTools [data-sheet=catalog]>h2,#mobileTools [data-sheet=create]>h2,#mobileTools [data-sheet=expense]>h2{display:none}
+#mobileTools #productsList,#mobileTools #expensesList{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+#mobileTools form{margin:0;display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
+#mobileTools label{margin:2px 0 0;font-size:15px;font-weight:700}
+#mobileTools label[data-symbol]:before{content:attr(data-symbol) " "}
+#mobileTools input,#mobileTools select{font-size:17px;line-height:1.2;background:white;color:#10392f;border:1px solid #a9c9be;min-height:46px;padding:9px;border-radius:12px;margin:0;width:100%}
+#mobileTools form button[type=submit]{min-height:52px;font-size:17px;margin-top:6px;position:sticky;bottom:0}
+#mobileTools form button[type=submit]:before{content:"✓ "}
+#mobileTools #closeCashForm button[type=submit]{background:#923b1b}
+#mobileTools [data-sheet=status]{background:#103f33;color:white;font-weight:700}
+#mobileTools #cashStatus{color:white;background:none;padding:0;margin:0}
+#mobileTools #cashMessage:not(:empty){background:white;color:#103f33;padding:8px;border-radius:10px}
+#mobileTools .cash-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+#mobileTools .cash-summary div{padding:10px;background:#e6f4ed;border-radius:12px}
+#mobileTools .cash-summary strong{font-size:17px;display:block}
+#mobileTools.read-only [data-sheet=closing]>h2,#mobileTools.read-only [data-sheet=closing]>p{display:none}
+#mobileTools #productForm{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
+#mobileTools #productForm>*{grid-column:1/-1}
+#mobileTools #productForm label[for=productPrice]{grid-area:3/1}
+#mobileTools #productForm label[for=productCost]{grid-area:3/2}
+#mobileTools #productForm #productPrice{grid-area:4/1}
+#mobileTools #productForm #productCost{grid-area:4/2}
+#mobileTools.short[open]{padding:5px 9px;gap:4px}
+#mobileTools.short nav button{min-height:36px;padding:4px}
+#mobileTools.short .panel{padding:8px}
+#mobileTools.short form{gap:3px}
+#mobileTools.short form button[type=submit]{position:static}
+#saleReceipt[open]{
+ top:0;bottom:0;max-width:440px;width:calc(100% - 18px);height:fit-content;max-height:94vh;max-height:94dvh;
+ display:flex;flex-direction:column;border-radius:22px;gap:10px
+}
+#saleReceipt header{display:grid;text-align:center;justify-content:center;background:#0b493a;color:white;padding:14px;border-radius:14px;gap:3px}
+#saleReceipt header strong{font-size:26px;color:#ffe196}
+#saleReceipt.conflict header{background:#902f1a}
+#saleReceipt article{background:white;border-radius:12px;overflow:auto;overscroll-behavior:contain;padding:14px}
+#saleReceipt article h2,#saleReceipt article p{margin:0 0 6px;white-space:pre-line}
+#saleReceipt article small{display:block;margin-bottom:12px}
+#saleReceipt article section{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:9px 0;border-top:1px dashed #bcd6cd}
+#saleReceipt article section b{grid-column:1/-1}
+#saleReceipt article section span{font-size:14px}
+#saleReceipt article p:last-child{margin-top:10px;font-weight:600}
+#saleReceipt footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#saleReceipt.conflict footer{grid-template-columns:1fr}
+#saleReceipt footer button{padding:9px 5px}
+#view-reports .reports-hero{padding:14px 16px;margin-bottom:12px}
+#view-reports .reports-archive{margin:8px 0;border:1px solid #d6e6dd;border-radius:15px}
+#view-reports .reports-archive[open]>summary{background:#e1f2ea}
+#view-reports #compactFilters>summary{padding:12px;cursor:pointer;color:#084c3b;font-weight:700}
+#view-reports .reports-archive>summary{min-height:58px}
+@media(max-height:480px){
+ #saleReceipt[open]{padding:6px;gap:4px}
+ #saleReceipt header{padding:6px}
+ #saleReceipt header strong{font-size:19px}
+ #saleReceipt footer{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #saleReceipt footer button{font-size:14px}
+}
+@media print{
+ html.receipt-open,html.receipt-open body{overflow:visible!important;height:auto!important}
+ html.receipt-open body>*:not(#saleReceipt),#saleReceipt footer,#saleReceipt::backdrop{display:none!important}
+ #saleReceipt[open],#saleReceipt article,#saleReceipt header{position:static;display:block;overflow:visible;width:100%;height:auto;max-width:none;max-height:none;margin:0;padding:0;background:white;color:black;box-shadow:none;border:0}
+ #saleReceipt header strong,#saleReceipt header small{display:block;color:black;font-size:14px}
+ #saleReceipt article section{break-inside:avoid}
+}
+
+#mobileTools .mt-skip{display:none!important}
+#mobileTools footer{display:flex;align-items:center;justify-content:space-between;padding:0;background:none;position:static}
+#mobileTools footer button{font-size:28px;line-height:1;padding:2px;width:29%;background:#104c39;color:white}
+#mobileTools footer button:disabled{opacity:.45}
+#mobileTools #productsList .record-actions{display:flex;flex-wrap:wrap;gap:6px}
+#mobileTools #productsList .record-actions button{flex:1 1 95px;font-size:14px;padding:5px}
+#mobileTools #catalogSearch{flex-shrink:0}
+#mobileTools.short .panel[data-sheet=catalog],#mobileTools.short .panel[data-sheet=history]{min-height:105px}
+#view-reports .reports-archive[open]>summary{position:relative;cursor:pointer}
+#view-reports .periodic-reports-section>h2,#view-reports .weekly-reports-section>h2{display:none}

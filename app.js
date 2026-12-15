@@ -724,6 +724,7 @@ async function syncPendingOperations() {
         }
 
         await acknowledgeOperation(operation);
+        if(operation.entity==="sale") window.dispatchEvent(new CustomEvent("sama:receipt-state",{detail:{business:operation.business_id,id:operation.payload.sale_id,state:"synced"}}));
       } catch (error) {
         const attempts = Number(operation.attempts || 0) + 1;
         // Les erreurs d'authentification temporaire, de délai, de quota et serveur sont retentées.
@@ -732,6 +733,7 @@ async function syncPendingOperations() {
 
         if (permanentFailure) {
           await recordPermanentSyncFailure(operation, attempts, error);
+          if(operation.entity==="sale") window.dispatchEvent(new CustomEvent("sama:receipt-state",{detail:{business:operation.business_id,id:operation.payload.sale_id,state:"blocked"}}));
         } else {
           await put("sync_queue", {
             ...operation,
@@ -3255,6 +3257,7 @@ let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction
   saved=true;
   if(!sameSession())return;
   posCart.clear();$("posForm").reset();posTicket=sale;
+  window.dispatchEvent(new CustomEvent("sama:sale-recorded",{detail:{sale,profile}}));
   $("posLastTicket").hidden=false;
   setMessage("posStatus","Vente enregistrée sur cet appareil. Synchronisation en attente.");
   if(navigator.onLine){
@@ -4690,6 +4693,7 @@ async function editProduct(productId) {
     submit.textContent = "Enregistrer les modifications";
   }
 
+  window.dispatchEvent(new Event("sama:edit-product"));
   $("productForm")?.scrollIntoView({
     behavior: "smooth",
     block: "start"
@@ -4892,7 +4896,10 @@ async function addSale(event) {
       tx.onabort = () => reject(failure||tx.error);
     });
 
+    if(currentBusinessId!==saleBusiness||saleProfile!==window.SamaStaffSession.getActiveProfile())return;
     $("saleForm")?.reset();
+    $("saleProduct").value="";
+    window.dispatchEvent(new CustomEvent("sama:sale-recorded",{detail:{sale,profile:saleProfile}}));
 
     if (navigator.onLine) {
       await syncPendingOperations();
