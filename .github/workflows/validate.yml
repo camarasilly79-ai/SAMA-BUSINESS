@@ -46,3 +46,8 @@ jobs:
         run: |
           node tests/permissions.cjs
           node --test tests/upgrade-window.test.cjs
+
+      - name: Validate commerce modules
+        run: |
+          node --check commerce.js
+          node tests/commerce-v110.cjs
