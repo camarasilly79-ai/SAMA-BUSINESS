@@ -54,3 +54,6 @@ jobs:
 
       - name: Check quick shop session safeguards
         run: node --test tests/shop-switch-v111.test.cjs
+
+      - name: Check group dashboard display safeguards
+        run: node --test tests/group-v1112.test.cjs

@@ -1249,6 +1249,7 @@ function drawQuickShop(){
  pick.replaceChildren();
  for(const row of outletDirectory)pick.add(new Option(row.name,row.business_id,false,row.business_id===currentBusinessId));
  pick.disabled=quickShopBusy||!navigator.onLine;
+ if(!navigator.onLine)setMessage("quickShopMessage","Changement de boutique disponible avec Internet.");
 }
 async function switchQuickShop(next){
  const session=window.SamaStaffSession,profile=session?.getActiveProfile(),source=currentBusinessId;
@@ -3414,27 +3415,32 @@ function showGroupReport(report){
   const add=(parent,tag,value,cls="")=>{
     const el=document.createElement(tag);el.textContent=value;el.className=cls;parent.append(el);return el;
   };
-  const money=n=>Number(n).toLocaleString("fr-FR")+" "+(report.currency==="XOF"?"FCFA":report.currency||"");
+  const money=n=>n==null?"—":Number(n).toLocaleString($("language")?.value==="en"?"en-GB":"fr-FR")+" "+(report.currency==="XOF"?"FCFA":report.currency||"");
   const change=(a,b)=>b>0?((a-b)>0?"+":"")+((a-b)*100/b).toFixed(1).replace(".",",")+" %":"Sans base de comparaison";
   const day=v=>v.split("-").reverse().join("/");
   const included=report.shops.filter(s=>!s.excluded);
   const missing=report.shops.length-included.length;
   $("groupNotice").textContent=(missing?"Total partiel · ":"")+included.length+" / "+report.shops.length+" boutiques · "+day(report.start)+" au "+day(report.end)+" · Données synchronisées";
   const grid=add(area,"div","","groupGrid");
-  for(const [label,value] of [["CA net",money(totals.net)],["Bénéfice net",money(totals.profit)],["Dépenses",money(totals.expenses)],["Ventes",totals.sales],["Stocks faibles",totals.alerts],["Évolution du CA",change(totals.net,totals.previous)]]){
+  for(const [label,value] of [["CA net",money(totals.net)],["Bénéfice net",money(totals.profit)],["Dépenses",money(totals.expenses)],["Ventes",totals.sales],["Stocks faibles",totals.alerts],["Références en stock",totals.stock_products??"—"],["Quantités en stock",totals.stock_units??"—"],["Caisses ouvertes",totals.open_registers??"—"],["Évolution du CA",change(totals.net,totals.previous)]]){
     const card=add(grid,"div","");add(card,"small",label);add(card,"strong",value);
   }
   add(area,"p","Évolution par rapport à la période précédente de même durée. Les alertes reflètent le stock actuel.");
   for(const shop of [...included.sort((a,b)=>b.current.net-a.current.net),...report.shops.filter(s=>s.excluded)]){
     const box=add(area,"details","");
-    const heading=add(box,"summary",shop.name+(shop.main?" · Siège":""));
+    box.open=true;
+    const heading=add(box,"summary","");
+    const name=add(heading,"span",shop.name);name.setAttribute("data-sama-user-text","");if(shop.main)add(heading,"small","Siège");
     add(heading,"strong",shop.excluded?"Exclue · "+shop.excluded:money(shop.current.net));
     if(shop.excluded){add(box,"p","Cette boutique ne figure pas dans les totaux.");continue}
     const c=shop.current;
     add(box,"p",c.sales_count+" ventes · CA net "+change(c.net,shop.previous.net)+" · Bénéfice "+money(c.profit));
     add(box,"p","Dépenses "+money(c.expenses)+" · Coût des marchandises "+money(c.cost)+" · Retours "+money(c.refunds));
+    add(box,"p","Références en stock : "+(shop.stock_products??"—")+" · Quantités en stock : "+(shop.stock_units??"—"));
+    add(box,"p","Caisse du jour : "+(shop.cash_status==="open"?"Ouverte":shop.cash_status==="closed"?"Fermée":"Non renseignée"));
+    add(box,"p","Espèces comptées à la clôture : "+money(shop.cash_counted));
     add(box,"b","Stock faible · "+shop.alerts+(shop.alerts>5?" (5 plus faibles affichés)":""));
-    for(const item of shop.items||[])add(box,"p",item.name+" · "+item.qty+" en stock");
+    for(const item of shop.items||[]){const line=add(box,"p","");add(line,"span",item.name).setAttribute("data-sama-user-text","");add(line,"span"," · "+item.qty+" ");add(line,"span","en stock");}
   }
 }
 async function loadGroup(force=false){
@@ -8164,6 +8170,15 @@ for (const [source,en,wo] of samaI18nPhase7) {
 
 const samaI18nShop = [["Changer de boutique","Switch shop","Soppi butig"],["Changement de boutique…","Switching shop…","Mi ngi soppi butig…"],["Connexion requise pour changer de boutique.","Connection required to switch shops.","Soxla nga Internet ngir soppi butig."],["Terminez l’opération en cours.","Finish the current operation.","Jeexal liggéey bi nga tàmbali."],["Enregistrez ou videz les opérations en cours avant de changer de boutique.","Save or clear current operations before switching shops.","Aaral walla dindil liggéey yi nga tàmbali bala ngay soppi butig."],["Boutique sélectionnée.","Shop selected.","Tànn nañu butig bi."],["Changement de boutique impossible.","Unable to switch shops.","Mëneesul soppi butig."]];
 for(const [fr,en,wo] of samaI18nShop){translations.en[fr]=en;translations.wo[fr]=wo;}
+for(const [fr,en,wo] of [
+["Toutes mes boutiques","All my shops","Sama butig yépp"],
+["Références en stock","Stocked product types","Xeeti mbir yi ci stok"],
+["Quantités en stock","Stock quantities","Limu mbir yi ci stok"],
+["Caisses ouvertes","Open cash registers","Kes yu ubbeeku"],
+["Siège","Head office","Butig bu mag"],
+["Espèces comptées à la clôture","Cash counted at closing","Xaalis bi ñu waññ ci tëj kese"],
+["Changement de boutique disponible avec Internet.","Shop switching available online.","Mën nga soppi butig ak Internet."]
+]){translations.en[fr]=en;translations.wo[fr]=wo;}
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";

@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=109.4-i18n" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=111" defer></script>
+<script src="app.js?v=111.2" defer></script>
 <script src="commerce.js?v=110.1" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
@@ -587,7 +587,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
  <details class="kInfo"><summary>Comment lire ces chiffres ?</summary><p>Le panier moyen divise les ventes nettes de retours par le nombre de tickets. La marge brute déduit le coût des articles vendus, avant dépenses. Le taux de marge rapporte cette marge au coût, tandis que Marge / CA la rapporte au chiffre d’affaires net. Un coût laissé à zéro peut surestimer la marge.</p><p>La croissance compare deux périodes consécutives de même durée. La journée en cours est incluse. L’objectif reste celui du mois, quel que soit le filtre.</p><p>La rotation estimée divise les unités nettes vendues par le stock moyen entre le début et la fin de période. Elle dépend des mouvements enregistrés. Un tiret indique des données insuffisantes.</p><p>Les retours sont déduits à la date du remboursement et imputés au vendeur d’origine. Seules les données synchronisées sont incluses.</p></details>
  </div></section>
 <section id="groupReport" class="business-analytics" hidden>
- <header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · PROPRIÉTAIRE</span><h2>Toutes mes boutiques</h2></div>
+ <header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · PROPRIÉTAIRE</span><h2>Toutes mes boutiques</h2><p>Vue consolidée des données synchronisées</p></div>
  <div class="business-analytics-controls"><label for="groupPeriod">Période</label><select id="groupPeriod"><option value="today">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="month">Ce mois-ci</option></select><button type="button" id="groupRefresh">Actualiser</button></div></header>
  <p id="groupNotice" role="status"></p><div id="groupResults"></div>
 </section>
