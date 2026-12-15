@@ -3167,7 +3167,29 @@ function drawPos(){const hub=$("posHub");if(!hub)return;const allowed=posAllowed
 const q=($("posSearch").value||"").toLowerCase();$("posProducts").innerHTML=posCatalog.filter(p=>Number(p.stock)>0&&String(p.name).toLowerCase().includes(q)).slice(0,60).map(p=>'<button type="button" class="pos-product" data-pos-product="'+escapeHTML(p.id)+'"><span class="pos-add">+</span><strong>'+escapeHTML(p.name)+'</strong><b>'+escapeHTML(formatMoney(p.price))+'</b><small>Stock : '+escapeHTML(Math.max(0,Number(p.stock)-(posCart.get(p.id)?.quantity||0)))+'</small></button>').join("")||'<p class="muted">Aucun produit disponible correspondant.</p>';
 $("posLines").innerHTML=[...posCart.values()].map(r=>'<div class="pos-line"><strong>'+escapeHTML(r.name)+'</strong><div class="pos-line-controls"><button type="button" data-pos-minus="'+escapeHTML(r.id)+'">−</button><input type="number" min="1" max="1000000" step="1" aria-label="Quantité" data-pos-qty="'+escapeHTML(r.id)+'" value="'+r.quantity+'"><button type="button" data-pos-product="'+escapeHTML(r.id)+'">+</button><b>'+escapeHTML(formatMoney(r.quantity*r.price))+'</b><button type="button" data-pos-remove="'+escapeHTML(r.id)+'" aria-label="Retirer">×</button></div></div>').join("")||'<p class="muted">Panier vide.</p>';posChange();}
 
-function printPosTicket(sale){if(!sale||sale.business_id!==currentBusinessId||!posAllowed()||sale.sync_status==="rejected")return;const popup=window.open("","_blank");if(!popup){$("posStatus").textContent="Autorisez les fenêtres surgissantes pour imprimer.";return;}const tr=v=>escapeHTML(window.samaTranslateLabel?.(v,$("language")?.value)||v);popup.document.write('<!doctype html><meta charset="utf-8"><title>'+tr("Ticket de vente")+'</title><style>body{font:13px Arial;color:#123c32;max-width:360px;margin:20px auto}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{padding:8px 3px;border-bottom:1px solid #ddd;text-align:left}@media print{body{margin:0}}</style><h1>'+escapeHTML(currentBusinessName||'SAMA BUSINESS')+'</h1><h2>'+tr("Ticket de vente")+'</h2><p>'+escapeHTML(inventoryReportDate(sale.date))+'</p><small>'+escapeHTML(sale.id)+'</small><table><tr><th>'+tr("Produit")+'</th><th>'+tr("Quantité")+'</th><th>'+tr("Total")+'</th></tr>'+sale.items.map(r=>'<tr><td>'+escapeHTML(r.productName)+'</td><td>'+escapeHTML(r.quantity)+'</td><td>'+escapeHTML(formatMoney(r.lineTotal))+'</td></tr>').join("")+'</table><h2>'+escapeHTML(formatMoney(sale.total))+'</h2><p>'+tr("Mode de paiement")+' : '+tr(({cash:'Espèces',orange_money:'Orange Money',wave:'Wave',other:'Autres moyens'})[sale.payment]||sale.payment)+'</p>'+ (sale.payment==="cash" && sale.received!=null ? '<p>'+tr("Montant reçu du client")+' : '+escapeHTML(formatMoney(sale.received))+'<br>'+tr("Monnaie à rendre")+' : '+escapeHTML(formatMoney(sale.change))+'</p>':'')+ (sale.sync_status==="pending"?'<p>'+tr("Synchronisation en attente")+'</p>':'') );popup.document.close();popup.print();}
+function buildPosReceipt(sale, businessName, selectedLanguage, translate) {
+  const lang=["fr","en","wo"].includes(selectedLanguage)?selectedLanguage:"fr";
+  const tr=v=>escapeHTML(translate?.(v,lang)||v);
+  const amount=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?escapeHTML(formatMoney(v)):tr("Non renseigné");
+  const date=new Date(sale.date);
+  const dateText=sale.date&&!Number.isNaN(date.getTime())?escapeHTML(date.toLocaleString(lang==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar"})):tr("Non renseigné");
+  const items=Array.isArray(sale.items)?sale.items:[];
+  const method=({cash:"Espèces",orange_money:"Orange Money",wave:"Wave",other:"Autres moyens"})[sale.payment]||sale.payment||"Non renseigné";
+  const pending=sale.sync_status==="pending";
+  return '<!doctype html><html lang="'+lang+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+tr("Ticket de vente")+'</title><style>body{font:13px Arial,sans-serif;color:#123c32;max-width:360px;margin:20px auto;padding:0 10px}header,footer{text-align:center}h1{font-size:19px;margin:8px 0;overflow-wrap:anywhere}h2{font-size:16px;margin:8px 0}p{margin:6px 0}small{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin:12px 0;table-layout:fixed}td,th{padding:7px 3px;border-bottom:1px solid #ddd;text-align:right;overflow-wrap:anywhere}td:first-child,th:first-child{text-align:left;width:40%}.total{border-block:2px solid #123c32;padding:9px 0;display:flex;justify-content:space-between;gap:6px;font-weight:bold}.pending{border:1px dashed #333;padding:8px;margin:10px 0;font-weight:bold}footer{border-top:1px solid #aaa;margin-top:14px;padding-top:8px}@media print{body{margin:0;padding:0;max-width:none}tr{break-inside:avoid}}</style></head><body><header><small>SAMA BUSINESS</small><h1>'+escapeHTML(businessName||"SAMA BUSINESS")+'</h1><h2>'+tr("Ticket de vente")+'</h2></header><p>'+tr("Date de vente")+' : '+dateText+'</p><small>'+tr("Référence de vente")+' : '+escapeHTML(sale.id)+'</small>'+
+    (pending?'<p class="pending">'+tr("Document provisoire — vente en attente de synchronisation")+'</p>':'')+
+    '<table><thead><tr><th>'+tr("Produit")+'</th><th>'+tr("Quantité")+'</th><th>'+tr("Prix unitaire")+'</th><th>'+tr("Total")+'</th></tr></thead><tbody>'+items.map(r=>'<tr><td>'+escapeHTML(r.productName||"")+'</td><td>'+escapeHTML(r.quantity)+'</td><td>'+amount(r.unitPrice)+'</td><td>'+amount(r.lineTotal)+'</td></tr>').join("")+'</tbody></table><div class="total"><span>'+tr("Total à payer")+'</span><span>'+amount(sale.total)+'</span></div><p>'+tr("Mode de paiement")+' : '+tr(method)+'</p>'+
+    (sale.payment==="cash"&&sale.received!=null?'<p>'+tr("Montant reçu du client")+' : '+amount(sale.received)+'<br>'+tr("Monnaie à rendre")+' : '+amount(sale.change)+'</p>':'')+
+    (pending?'<p>'+tr("Synchronisation en attente")+'</p>':'')+
+    '<footer>'+tr("Merci pour votre achat !")+'</footer></body></html>';
+}
+function printPosTicket(sale){
+  if(!sale||sale.business_id!==currentBusinessId||!posAllowed()||sale.sync_status==="rejected"||sale.sync_status==="blocked")return;
+  const popup=window.open("","_blank");
+  if(!popup){$("posStatus").textContent="Autorisez les fenêtres surgissantes pour imprimer.";return;}
+  popup.document.write(buildPosReceipt(sale,currentBusinessName,$("language")?.value,window.samaTranslateLabel));
+  popup.document.close();popup.print();
+}
 async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCart.size||!requireCurrentSubscriptionWrite("posStatus"))return;const total=posTotal(),payment=$("posPayment").value,received=$("posReceived").value;const tender=posPaymentState(total,payment,received);if(!tender.valid){setMessage("posStatus","Montant ou paiement invalide.",true);return;}
 const profile=window.SamaStaffSession.getActiveProfile();
 const sameSession=()=>currentBusinessId===business&&profile===window.SamaStaffSession.getActiveProfile();
@@ -3203,14 +3225,14 @@ async function printLastPosTicket(){
   if(!ticket || !posAllowed())return;
   const current=await getLocalRecord("sales",ticket.id);
   if(ticket!==posTicket || !posAllowed())return;
-  if(!current || current.business_id!==currentBusinessId || current.sync_status==="rejected"){
+  if(!current || current.business_id!==currentBusinessId || ["rejected","blocked"].includes(current.sync_status)){
     posTicket=null;$("posLastTicket").hidden=true;
     setMessage("posStatus","Ticket indisponible. Vérifiez l’historique des ventes.",true);
     return;
   }
   printPosTicket({...ticket,sync_status:current.sync_status||"synced"});
 }
-function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,e.target.value.trim()===""?NaN:Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",guardRegisterAction(submitPos,"posStatus",true));$("posNew").addEventListener("click",()=>{if(!registerBusy&&!posBusy&&(!posCart.size||confirm("Vider le panier ?"))){posCart.clear();$("posForm").reset();$("posStatus").textContent="";drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printLastPosTicket().catch(()=>setMessage("posStatus","Ticket indisponible. Vérifiez l’historique des ventes.",true)));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posForm").reset();$("posStatus").textContent="";$("posSearch").value="";$("posLastTicket").hidden=true;drawPos();});}
+function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,e.target.value.trim()===""?NaN:Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",guardRegisterAction(submitPos,"posStatus",true));$("posNew").addEventListener("click",()=>{if(!registerBusy&&!posBusy&&(!posCart.size||confirm(window.samaTranslateLabel?.("Vider le panier ?",$("language")?.value)||"Vider le panier ?"))){posCart.clear();$("posForm").reset();$("posStatus").textContent="";drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printLastPosTicket().catch(()=>setMessage("posStatus","Ticket indisponible. Vérifiez l’historique des ventes.",true)));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posForm").reset();$("posStatus").textContent="";$("posSearch").value="";$("posLastTicket").hidden=true;drawPos();});}
 
 async function renderSaleProductResults(query = "", products = null) {
   const target = $("saleProductResults");
@@ -7411,6 +7433,114 @@ const samaI18nPhase4 = [
   ]
 ];
 for (const [source,en,wo] of samaI18nPhase4) {
+  if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
+  if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
+}
+
+/* Phase 5: receipt labels. */
+const samaI18nPhase5 = [
+  [
+    "Référence de vente",
+    "Sale reference",
+    "Màndargay njaay"
+  ],
+  [
+    "Prix unitaire",
+    "Unit price",
+    "Njëgu benn"
+  ],
+  [
+    "Total à payer",
+    "Total due",
+    "Limu xaalis bi war a fay"
+  ],
+  [
+    "Montant ou paiement invalide.",
+    "Invalid amount or payment method.",
+    "Limu xaalis walla yoonu fay bi baaxul."
+  ],
+  [
+    "Stock ou prix modifié : actualisez la vente.",
+    "Stock or price changed: refresh the sale.",
+    "Stock walla njëg bi soppeeku na: yeesal njaay bi."
+  ],
+  [
+    "Vente enregistrée sur cet appareil. Synchronisation en attente.",
+    "Sale saved on this device. Sync pending.",
+    "Aar nañu njaay bi ci aparey bii. Synchronisation bi xaar na."
+  ],
+  [
+    "Vente enregistrée et synchronisée avec succès.",
+    "Sale recorded and synced successfully.",
+    "Aar nañu njaay bi te synchroniser na."
+  ],
+  [
+    "Enregistrement impossible.",
+    "Unable to save.",
+    "Mëneesul aar."
+  ],
+  [
+    "Vider le panier ?",
+    "Clear the basket?",
+    "Dindi lépp ci paniye bi?"
+  ],
+  [
+    "Document provisoire — vente en attente de synchronisation",
+    "Provisional document — sale pending synchronization",
+    "Kayit bu provisional — njaay bi xaar na synchronisation"
+  ],
+  [
+    "Merci pour votre achat !",
+    "Thank you for your purchase!",
+    "Jërëjëf ci sa jënd !"
+  ],
+  [
+    "Date de vente",
+    "Sale date",
+    "Bésu njaay bi"
+  ],
+  [
+    "Imprimer le ticket",
+    "Print receipt",
+    "Móol kayitu njaay bi"
+  ],
+  [
+    "Nombre d’articles",
+    "Number of items",
+    "Limu mbir yi"
+  ],
+  [
+    "Autres moyens",
+    "Other payment methods",
+    "Yeneeni yoonu fay"
+  ],
+  [
+    "Aucun produit disponible correspondant.",
+    "No matching products available.",
+    "Amul mbir bu dëppoo."
+  ],
+  [
+    "Panier vide.",
+    "Empty basket.",
+    "Paniye bi du dara."
+  ],
+  [
+    "Nouvelle vente",
+    "New sale",
+    "Njaay bu bees"
+  ],
+  [
+    "Retirer",
+    "Remove",
+    "Dindi"
+  ],
+  [
+    "Sélection des produits",
+    "Select products",
+    "Tànn mbir yi"
+  ]
+];
+for (const [source,en,wo] of samaI18nPhase5) {
   if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
   if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
 }
