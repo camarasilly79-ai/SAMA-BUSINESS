@@ -3242,7 +3242,7 @@ async function renderSaleProductResults(query = "", products = null) {
       class="record sale-product-option"
       data-sale-product-id="${escapeHTML(product.id)}"
     >
-      <strong>${escapeHTML(product.name)}</strong>
+      <strong data-sama-user-text>${escapeHTML(product.name)}</strong>
       <span>${formatMoney(product.price)}</span>
       <small class="muted">
         Stock disponible : ${escapeHTML(product.stock)}
@@ -3929,7 +3929,7 @@ async function refreshTradeStatus(){
     && (profile.role!=="cashier" || profile.id===r.operator_id));
   if(!rows.length || business!==currentBusinessId || profile!==window.SamaStaffSession.getActiveProfile())return;
   const summary=document.createElement("summary");
-  summary.textContent="Achats et retours à synchroniser ("+rows.length+")";
+  summary.dataset.samaI18n="sync-purchases"; summary.dataset.samaCount=String(rows.length); summary.textContent="Achats et retours à synchroniser ("+rows.length+")";
   panel.append(summary);
   for(const r of rows){
     const line=document.createElement("p");
@@ -4195,8 +4195,8 @@ function renderSales(sales) {
       return `
         <div class="sale-return-line">
           <div class="sale-record-heading">
-            <strong>${escapeHTML(item.productName || "Produit")}</strong>
-            <span>${soldQty} unité(s)</span>
+            <strong data-sama-user-text>${escapeHTML(item.productName || "Produit")}</strong>
+            <span data-sama-i18n="quantity" data-sama-count="${escapeHTML(soldQty)}">${soldQty} unité(s)</span>
           </div>
           ${returnedQty > 0 ? `
             <div class="sale-return-summary">
@@ -4263,7 +4263,7 @@ function renderSales(sales) {
         ${canProcessReturns && !items.some(i=>i.id) ? '<p class="muted">Le retour sera disponible après synchronisation du détail des articles.</p>' : ""}
         ${saleReturnedQty > 0 ? `
           <div class="sale-return-summary">
-            <span>Total retourné : ${saleReturnedQty} unité(s)</span>
+            <span data-sama-i18n="returned-total" data-sama-count="${escapeHTML(saleReturnedQty)}">Total retourné : ${saleReturnedQty} unité(s)</span>
             <strong>Total remboursé : ${formatMoney(saleReturnedAmount)}</strong>
           </div>
         ` : ""}
@@ -4378,7 +4378,7 @@ function renderAlerts(products) {
       <div class="warning">
         Stock faible :
         <strong>${escapeHTML(product.name)}</strong>
-        — ${escapeHTML(product.stock)} restant(s)
+        <span data-sama-i18n="stock-remaining" data-sama-count="${escapeHTML(product.stock)}">— ${escapeHTML(product.stock)} restant(s)</span>
       </div>
     `).join("")
     : '<p class="muted">Aucune alerte de stock.</p>';
@@ -6983,6 +6983,19 @@ const samaOriginalAttributeValues = new WeakMap();
 let languageObserver = null;
 let applyingLanguage = false;
 
+/* Translate only explicitly marked UI templates, never arbitrary user text. */
+const samaDynamicLabels = {
+  "sync-purchases": {fr:"Achats et retours à synchroniser ({n})",en:"Purchases and returns to sync ({n})",wo:"Jënd ak delloo mbir yu war a synchroniser ({n})"},
+  "quantity": {fr:"{n} unité(s)",en:"{n} unit(s)",wo:"{n} benn(y)"},
+  "stock-remaining": {fr:"— {n} restant(s)",en:"— {n} remaining",wo:"— {n} des"},
+  "returned-total": {fr:"Total retourné : {n} unité(s)",en:"Total returned: {n} unit(s)",wo:"Li ñu delloo: {n} benn(y)"}
+};
+function samaDynamicLabel(key, n, lang) {
+  const template=samaDynamicLabels[key];
+  if (!template || !/^[0-9]+(?:[.,][0-9]+)?$/.test(String(n))) return null;
+  return (template[lang] || template.fr).replace("{n}",String(n));
+}
+
 function applyLanguage(code) {
   const dict = translations[code] || translations.fr;
   if (applyingLanguage) return;
@@ -6994,6 +7007,7 @@ function applyLanguage(code) {
     let node;
 
     while ((node = walker.nextNode())) {
+      if (node.parentElement?.closest("[data-sama-user-text], [data-sama-i18n], script, style")) continue;
       const raw = node.nodeValue;
       const trimmed = raw.trim();
       if (!trimmed) continue;
@@ -7017,6 +7031,10 @@ function applyLanguage(code) {
       record.rendered = translated;
     }
 
+    document.querySelectorAll("[data-sama-i18n][data-sama-count]").forEach(element=>{
+      const value=samaDynamicLabel(element.dataset.samaI18n,element.dataset.samaCount,code);
+      if(value!==null && element.textContent!==value) element.textContent=value;
+    });
     document.querySelectorAll("input, textarea, select, button").forEach((element) => {
       ["placeholder", "aria-label", "title", "value"].forEach((attribute) => {
         if (attribute === "value" && !(element instanceof HTMLInputElement && ["button", "submit", "reset"].includes(element.type))) return;
