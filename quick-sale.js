@@ -112,6 +112,11 @@
     el("Qty").value=line?.quantity||0;
     el("Qty").disabled=el("Minus").disabled=busy||!line;
     el("Plus").disabled=busy||!line||line.quantity>=Number(find(selected)?.stock);
+    if(el("Credit")){
+      el("Credit").disabled=busy||invalid||sum>999999999999;
+      el("Credit").textContent="📒 "+(lines.length?t("À crédit","On credit","Ci bor"):t("Crédits","Credit","Bor"));
+      el("Credit").style.background="#ffe5a1";
+    }
     el("Pay").disabled=busy||!lines.length||!cash.valid||invalid;
     el("Pay").querySelector("b").textContent=busy?"…":t("Encaisser","Charge","Fey");
     el("Pay").querySelector("strong").textContent=money(sum);
@@ -199,7 +204,7 @@
     dlg.innerHTML=`
       <header>
         <button type="button" id="qsExit" autofocus>‹ ${t("Menu","Menu","Menu")}</button>
-        <b>${label()}</b>
+        ${window.SamaOpenCredits&&["owner","manager"].includes(person?.role)?'<button type="button" id="qsCredit">📒 '+t("Crédits","Credit","Bor")+'</button>':'<b>'+label()+'</b>'}
         <button type="button" id="qsVoice" hidden aria-pressed="false" aria-label="${t("Écouter","Listen","Déglu")}">🔊</button>
       </header>
       <div class="qs-row">
@@ -235,6 +240,22 @@
       <button type="button" id="qsPay"><b></b><strong></strong></button>`;
     el("Method").value=payment().value;
     el("Received").value=multi?$("posReceived").value:"";
+    if(el("Credit"))el("Credit").onclick=()=>{
+      if(busy||!same()||registerBusy||posBusy)return;
+      if(!cart().length)return window.SamaOpenCredits();
+      const lines=cart().map(r=>({...r})),version=session;
+      const check=()=>same()&&version===session&&!busy&&!registerBusy&&!posBusy&&
+        JSON.stringify(cart())===JSON.stringify(lines)&&lines.every(r=>Number(find(r.id)?.price)===r.price&&Number(find(r.id)?.stock)>=r.quantity);
+      window.SamaOpenCredits({lines,check,saved(client){
+        if(!check())return;
+        const amount=total();
+        if(multi){posCart.clear();$("posReceived").value="";drawPos()}
+        else{$("saleProduct").value="";$("saleProductSearch").value="";$("saleQty").value=1}
+        selected=initialPrice=originalProduct=null;page=0;review=false;
+        el("Query").value=el("Received").value="";
+        render();notice("✓ "+t("Crédit","Credit","Bor")+" · "+client+" · "+money(amount));
+      }});
+    };
     el("Back").onclick=el("Exit").onclick=()=>{if(!busy)dlg.close()};
     el("Message").onclick=()=>{if(el("Message").textContent)alert(el("Message").textContent)};
     const updateVoice=()=>{
