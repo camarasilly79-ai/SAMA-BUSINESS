@@ -7999,6 +7999,109 @@ for (const [source,en,wo] of samaI18nPhase6) {
   if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
 }
 
+/* Phase 7: assistant labels. */
+const samaI18nPhase7 = [
+  [
+    "Assistant local Premium",
+    "Premium local assistant",
+    "Ndimbalu Premium ci aparey bi"
+  ],
+  [
+    "Boutique active · données synchronisées · questions en français, anglais et wolof · lecture seule · connexion requise",
+    "Active shop · synced data · French, English and Wolof questions · read-only · connection required",
+    "Butig biy dox · xibaar yi synchroniser · laaj ci français, anglais ak wolof · xool rekk · soxla Internet"
+  ],
+  [
+    "Demander",
+    "Ask",
+    "Laaj"
+  ],
+  [
+    "Quels produits commander demain ?",
+    "Which products should I order tomorrow?",
+    "Yan mbir laa war a jënd suba?"
+  ],
+  [
+    "Question sur la boutique",
+    "Question about the shop",
+    "Laaj ci butig bi"
+  ],
+  [
+    "Effacer la discussion",
+    "Clear conversation",
+    "Far waxtaan wi"
+  ],
+  [
+    "Mes priorités",
+    "My priorities",
+    "Li ma war a jiital"
+  ],
+  [
+    "Ventes du jour",
+    "Today's sales",
+    "Njaay yi tey"
+  ],
+  [
+    "Bénéfice",
+    "Profit",
+    "Njariñ"
+  ],
+  [
+    "Prévisions",
+    "Forecasts",
+    "Xayma yi"
+  ],
+  [
+    "Dicter une question",
+    "Dictate a question",
+    "Wax sa laaj"
+  ],
+  [
+    "Wolof · selon appareil",
+    "Wolof · device dependent",
+    "Wolof · aju ci aparey bi"
+  ],
+  [
+    "Relisez puis appuyez sur Demander.",
+    "Review the text, then press Ask.",
+    "Jàngaatal te bës Laaj."
+  ],
+  [
+    "Le navigateur peut transmettre l’audio à son service de dictée. Relisez le texte avant de valider.",
+    "Your browser may send audio to its dictation service. Review the text before submitting.",
+    "Navigateur bi mën na yónnee wax bi ci service dictée. Jàngaatal bala ngay dëggal."
+  ],
+  [
+    "Analyse en cours…",
+    "Analyzing…",
+    "Mi ngi seet…"
+  ],
+  [
+    "La date a changé. Relancez la question.",
+    "The date changed. Ask again.",
+    "Bés bi soppeeku na. Laajaatal."
+  ],
+  [
+    "Lecture impossible. Vérifiez la connexion et actualisez vos performances.",
+    "Unable to read data. Check your connection and refresh performance.",
+    "Mëneesul jàng xibaar yi. Seetal Internet te yeesal performance yi."
+  ],
+  [
+    "Dictée indisponible. Vérifiez la langue et l’accès au micro ou écrivez votre question.",
+    "Dictation unavailable. Check language and microphone access, or type your question.",
+    "Dictée jàppandiwul. Seetal làkk ak micro bi walla bind sa laaj."
+  ],
+  [
+    "Essayez « Mes priorités », « Ventes du jour », « Bénéfice cette semaine », « Dépenses atypiques », « Prévisions » ou « Lan laa war a jënd ? ».",
+    "Try My priorities, Today's sales, Profit this week, Unusual expenses, Forecasts or What should I order?",
+    "Jéemal laaj ci li nga war a jiital, njaay yi tey, njariñu ayu-bés, depaas yu wuute walla li nga war a jënd."
+  ]
+];
+for (const [source,en,wo] of samaI18nPhase7) {
+  if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
+  if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
+}
+
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";

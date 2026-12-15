@@ -33,3 +33,6 @@ jobs:
 
       - name: Check phase 1 translation coverage
         run: node --test tests/i18n-phase1.cjs
+
+      - name: Check local assistant in three languages
+        run: node tests/premium-v2.cjs

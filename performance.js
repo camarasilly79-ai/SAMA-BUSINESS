@@ -144,6 +144,14 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
  }
  function questionType(raw,last=""){
    const q=normalizeQuery(raw);
+   if(/\b(delete|remove|erase|record|register|cancel|refund|transfer|update|change|create|pay|buy|purchase|place|submit|send|month|year|yesterday|last week|next week|quarter)\b/.test(q))return "";
+   if(/^(and )?(why|more details|details|explain)$/.test(q))return last;
+   if(/^(and )?tomorrow$/.test(q))return ["forecast","tomorrow","sales"].includes(last)?"tomorrow":"";
+   if(/\b(priorities|priority|advice|recommendations|what should i do)\b/.test(q)&&!/stock|order|restock/.test(q))return "advice";
+   if(/\b(profit|earnings|net income)\b/.test(q))return /tomorrow|forecast|predict/.test(q)?"":"profit";
+   if(/\b(stock|restock|inventory|reorder|order)\b/.test(q))return "stock";
+   if(/\b(expenses?|spending|costs)\b/.test(q))return /week|tomorrow/.test(q)?"":"expense";
+   if(/\b(sales?|revenue|sell|sold|forecast|forecasts|predict|prediction)\b/.test(q)){if(/tomorrow/.test(q))return "tomorrow";if(/forecast|predict|next 7 days/.test(q))return "forecast";if(/today/.test(q))return "sales";}
    if(/mois|annee|hier|dernier|semaine prochaine|trimestre|demb|weer bi|at mi|supprime|efface|enregistre|achete pour moi|passe une commande/.test(q))return "";
    if(/^(et |te )?(pourquoi|plus de details|details|lu tax|explique moi)$/.test(q))return last;
    if(/^(et |te )?(demain|suba)$/.test(q))return ["forecast","tomorrow","sales"].includes(last)?"tomorrow":"";
@@ -159,16 +167,18 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    return "";
  }
  async function localAdvice(type,shop,today,gateway,money,wo){
+   const en=wo==="en";wo=wo===true||wo==="wo";
    const end=Date.parse(today),to=new Date(end+86400000).toISOString();
    if(type==="sales"){
      const sales=await gateway.getSales({from:new Date(end).toISOString(),to});
      const rows=sales.filter(s=>s.business_id===shop&&s.status==="completed"&&Date.parse(s.occurred_at)>=end&&Date.parse(s.occurred_at)<end+86400000);
      if(rows.some(s=>s.total_amount==null||!Number.isFinite(Number(s.total_amount))))throw Error("Montant absent");
-     return (wo?"Njaay yi tey, bala ñuy wàññi li ñu delloo":"Ventes brutes synchronisées aujourd’hui, avant retours")+" · "+rows.length+" · "+money(rows.reduce((a,s)=>a+Number(s.total_amount),0));
+     return (en?"Gross sales synced today, before returns":wo?"Njaay yi tey, bala ñuy wàññi li ñu delloo":"Ventes brutes synchronisées aujourd’hui, avant retours")+" · "+rows.length+" · "+money(rows.reduce((a,s)=>a+Number(s.total_amount),0));
    }
    const from=new Date(end-28*86400000).toISOString();
    const [reports,products,sales,expenses]=await Promise.all([gateway.getDailyReports(),gateway.getProducts(),gateway.getSales({from,to:new Date(end).toISOString()}),gateway.getExpenses({from,to})]);
    const {stock,alerts,skipped,days}=analyseOperations(shop,today,reports,products,sales,expenses);
+   if(en){const lines=["Cash closings over 28 days · "+days];for(const x of stock.slice(0,3))lines.push(x.name+" · Stock "+x.left+" · "+(x.order==null?"Check quantity in store":"Suggested purchase for 7 days · "+x.order));if(stock.length)lines.push("Deduct orders already placed before buying.");for(const x of alerts.slice(0,2))lines.push("Check receipt · "+x.label+" · "+money(x.value)+" (median "+money(x.typical)+")");if(!alerts.length&&!stock.length)lines.push("No alerts in the available data.");if(skipped)lines.push("Categories without sufficient history · "+skipped);if(products.length>=500)lines.push("Catalog limited to 500 products.");return lines.join("\n");}
    const lines=[(wo?"Fan yi ñu tëj kès bi":"Clôtures sur 28 jours")+" · "+days];
    for(const x of stock.slice(0,3))lines.push(x.name+" · "+(wo?"Li des ":"Stock ")+x.left+" · "+(x.order==null?(wo?"Seetal li des":"Vérifiez la quantité sur place"):(wo?"Lu ñu la digal nga jënd ":"Achat suggéré pour 7 jours d’activité · ")+x.order));
    if(stock.length)lines.push(wo?"Wàññil li nga komande ba noppi.":"Déduisez les commandes en cours avant tout achat.");
@@ -183,8 +193,8 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
    if(!Engine){node(area,"small","Dictée indisponible ici. Utilisez le clavier ou son micro.");return}
    const lang=node(area,"select");lang.setAttribute("aria-label","Langue de dictée");
-   for(const [code,label] of [["fr-FR","Français"],["wo-SN","Wolof · selon appareil"]])node(lang,"option",label).value=code;
-   lang.value=document.getElementById("language")?.value==="wo"?"wo-SN":"fr-FR";
+   for(const [code,label] of [["fr-FR","Français"],["en-GB","English"],["wo-SN","Wolof · selon appareil"]])node(lang,"option",label).value=code;
+   lang.value=({wo:"wo-SN",en:"en-GB"})[document.getElementById("language")?.value]||"fr-FR";
    lang.style.cssText="width:100%;font-size:16px;min-height:44px";
    const mic=node(area,"button","Dicter une question");mic.type="button";
    node(area,"small","Le navigateur peut transmettre l’audio à son service de dictée. Relisez le texte avant de valider.");
@@ -211,12 +221,13 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    };
  }
  function profitAnswer(reports,shop,today,money,wo=false){
+   const en=wo==="en";wo=wo===true||wo==="wo";
    const day=86400000,end=Date.parse(today),monday=end-((new Date(end).getUTCDay()+6)%7)*day;
    const map=new Map(),iso=t=>new Date(t).toISOString().slice(0,10);
    const keys=["net_profit","net_sales_total","cost_of_goods","expenses_total"];
    for(const r of reports){
      if(r.business_id!==shop||!(r.business_date>=iso(monday-7*day)&&r.business_date<=today))continue;
-     if(map.has(r.business_date))return "Deux rapports portent la même date. Vérifiez les clôtures.";
+     if(map.has(r.business_date))return en?"Two reports share the same date. Check cash closings.":wo?"Ñaari rapoor am nañu benn bés. Seetal tëj kaas yi.":"Deux rapports portent la même date. Vérifiez les clôtures.";
      map.set(r.business_date,r);
    }
    const now=[0,0,0,0],before=[0,0,0,0],dates=[];
@@ -224,42 +235,48 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
      const a=map.get(iso(t)),b=map.get(iso(t-7*day));
      if(!a||!b)continue;
      if([a,b].some(r=>keys.some(k=>r[k]==null||r[k]===""||!Number.isFinite(Number(r[k])))))
-       return "Rapports incomplets. Vérifiez les montants des clôtures.";
+       return en?"Incomplete reports. Check closing amounts.":wo?"Rapoor yi matuñu. Seetal limu tëj kaas yi.":"Rapports incomplets. Vérifiez les montants des clôtures.";
      dates.push(iso(t).slice(5).split("-").reverse().join("/"));
      keys.forEach((k,i)=>{now[i]+=Number(a[k]);before[i]+=Number(b[k])});
    }
+   if(!dates.length&&en)return "No comparable cash closing this week. At least one matching closed day in both weeks is required.";
    if(!dates.length&&wo)return "Amul fan yu ñu mën a méngale ci ñaari ayu-bés yi.";
    if(!dates.length)return "Aucune clôture comparable cette semaine. Il faut au moins un même jour clôturé cette semaine et la semaine passée.";
    const delta=now[0]-before[0],signed=x=>(x>0?"+":"")+money(x);
    const effects=[["Ventes nettes",now[1]-before[1]],["Coût des articles vendus",before[2]-now[2]],["Dépenses",before[3]-now[3]]];
    const residual=delta-effects.reduce((s,x)=>s+x[1],0);
    if(residual)effects.push(["Écart à vérifier dans les rapports",residual]);
+   if(en){const names=["Net sales","Cost of goods sold","Expenses","Discrepancy to review"];return "Comparable days only ("+dates.join(", ")+") against the same days last week.\nNet profit "+money(now[0])+" versus "+money(before[0])+" ("+signed(delta)+").\nEffects on profit, largest first\n"+effects.map((x,i)=>[names[i],x[1]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>k+" · "+signed(v)).join("\n");}
    if(wo)return "Njariñ li ci fan yii ("+dates.join(", ")+") · "+money(now[0])+" · Ayu-bés bi weesu "+money(before[0])+" · Wuute bi "+signed(delta)+"\nNjaay "+signed(effects[0][1])+" · Njëgu ndab yi "+signed(effects[1][1])+" · Depaas "+signed(effects[2][1])+(residual?" · Seetal "+signed(residual):"");
    return "Jours comparables uniquement ("+dates.join(", ")+") face aux mêmes jours de la semaine passée.\nBénéfice net "+money(now[0])+" contre "+money(before[0])+" ("+signed(delta)+").\nEffets sur le bénéfice, du plus important au plus faible\n"+effects.sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>k+" · "+signed(v)).join("\n");
  }
  async function answerQuestion(type,shop,today,gateway,money,wo=false){
    if(type==="sales"||type==="advice")return localAdvice(type,shop,today,gateway,money,wo);
+   const en=wo==="en",language=wo;wo=wo===true||wo==="wo";
+   if(!["profit","forecast","tomorrow","expense","stock"].includes(type))return "";
    const reports=await gateway.getDailyReports();
-   if(type==="profit")return profitAnswer(reports,shop,today,money,wo);
+   if(type==="profit")return profitAnswer(reports,shop,today,money,language);
    if(type==="forecast"||type==="tomorrow"){
      const forecast=predictWeek(reports,shop,today);
-     if(forecast.error)return wo?"Limu njaay yi doyul ngir xayma li ëllëg.":forecast.error;
+     if(forecast.error)return en?"Insufficient or irregular closing history for a reliable forecast.":wo?"Limu njaay yi doyul ngir xayma li ëllëg.":forecast.error;
      if(type==="tomorrow"){
        const tomorrow=new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
        const item=forecast.days.find(x=>x.date===tomorrow);
-       return item?(wo?"Njaay li ñu xayma suba · ":"CA net estimé demain · ")+money(item.value):(wo?"Limu njaay yi doyul.":"Historique insuffisant pour demain.");
+       return item?(en?"Estimated net sales tomorrow · ":wo?"Njaay li ñu xayma suba · ":"CA net estimé demain · ")+money(item.value):(en?"Insufficient history for tomorrow.":wo?"Limu njaay yi doyul.":"Historique insuffisant pour demain.");
      }
-     return (wo?"Xayma njaay yi ci 7 fan, dale ko tey. Fan yi amul lim yu doy bokkuñu.\n":"CA net estimé sur les 7 prochains jours, aujourd’hui inclus. Jours sans historique suffisant exclus.\n")+forecast.days.map(d=>date(d.date)+" · "+money(d.value)).join("\n");
+     return (en?"Estimated net sales for the next 7 days, including today. Days without enough history are excluded.\n":wo?"Xayma njaay yi ci 7 fan, dale ko tey. Fan yi amul lim yu doy bokkuñu.\n":"CA net estimé sur les 7 prochains jours, aujourd’hui inclus. Jours sans historique suffisant exclus.\n")+forecast.days.map(d=>date(d.date)+" · "+money(d.value)).join("\n");
    }
    const end=Date.parse(today),from=new Date(end-28*86400000).toISOString();
    if(type==="expense"){
      const expenses=await gateway.getExpenses({from,to:new Date(end+86400000).toISOString()});
      const {alerts,skipped}=analyseOperations(shop,today,reports,[],[],expenses);
+     if(en)return "Unusual expenses today · "+alerts.length+". Categories without enough history · "+skipped+".\n"+alerts.slice(0,5).map(x=>x.label+" · "+money(x.value)+" (median "+money(x.typical)+")").join("\n");
      if(wo)return "Depaas yu yéeme tey · "+alerts.length+" · Xeet yi amul lim yu doy · "+skipped+"\n"+alerts.slice(0,5).map(x=>x.label+" · "+money(x.value)).join("\n");
      return "Dépenses atypiques du jour · "+alerts.length+". Catégories sans historique suffisant · "+skipped+".\n"+alerts.slice(0,5).map(x=>x.label+" · "+money(x.value)+" pour une médiane de "+money(x.typical)).join("\n");
    }
    const [products,sales]=await Promise.all([gateway.getProducts(),gateway.getSales({from,to:new Date(end).toISOString()})]);
    const {stock,days}=analyseOperations(shop,today,reports,products,sales,[]);
+   if(en)return "Review before ordering for 7 days · "+days+" closings over 28 days. Deduct orders already placed.\n"+(stock.length?stock.slice(0,5).map(x=>x.name+" · Stock "+x.left+" · "+(x.order==null?"Check quantity; insufficient history":x.order+" suggested units")).join("\n"):"No threshold or risk detected in analyzed products.")+(stock.length>5?"\n5 priorities out of "+stock.length+". See alerts for more.":"")+(products.length>=500?"\nCatalog limited to 500 products.":"");
    if(wo)return "Li nga mën a jënd ngir 7 fan. Wàññil li nga komande ba noppi.\n"+(stock.length?stock.slice(0,5).map(x=>x.name+" · Li des "+x.left+" · "+(x.order==null?"Seetal li des":"Jënd "+x.order)).join("\n"):"Gisunu lenn lu jeex ci li ñu seet.")+(products.length>=500?"\n500 rekk lañu seet.":"");
    return "À vérifier avant de commander pour 7 jours d’activité · "+days+" clôtures sur 28. Déduisez les commandes en cours.\n"+
      (stock.length?stock.slice(0,5).map(x=>x.name+" · stock "+x.left+" · "+(x.order==null?"quantité à vérifier, historique insuffisant":x.order+" unité(s) suggérée(s)")).join("\n"):"Aucun seuil ou risque détecté sur les articles analysés.")+
@@ -269,7 +286,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
    const area=document.createElement("section");box.prepend(area);
    area.style.cssText="background:#f1f8f4;border-radius:16px;padding:14px;border-top:3px solid #c69c47;overflow-wrap:anywhere";
    node(area,"h3","Assistant local Premium");
-   node(area,"small","Boutique active · données synchronisées · questions en français et wolof · lecture seule · connexion requise");
+   node(area,"small","Boutique active · données synchronisées · questions en français, anglais et wolof · lecture seule · connexion requise");
    const shortcuts=node(area,"div");
    shortcuts.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0";
    const log=node(area,"div");log.setAttribute("role","log");
@@ -294,7 +311,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
      const q=input.value.trim(),type=questionType(q,last),today=getDakarDateKey();
      input.value="";busy=true;
      area.querySelectorAll("button,input").forEach(b=>b.disabled=true);
-     const turn=node(log,"div","","kRow");node(turn,"b",q);
+     const turn=node(log,"div","","kRow");node(turn,"b",q).setAttribute("data-sama-user-text","");
      const reply=node(turn,"p","Analyse en cours…");
      if(log.childElementCount>6)log.firstElementChild.remove();
      log.scrollTop=log.scrollHeight;
@@ -310,7 +327,7 @@ function analyseOperations(shop,today,reports,products,sales,expenses){
        const result=await answerQuestion(type,shop,today,{
          getDailyReports:read("getDailyReports"),getProducts:read("getProducts"),
          getSales:read("getSales"),getExpenses:read("getExpenses")
-       },cash,document.getElementById("language")?.value==="wo"||/\b(tey|suba|lan|lu|jënd|jaay|njarin|depaas|jeex|jend)\b/i.test(normalizeQuery(q)));
+       },cash,document.getElementById("language")?.value==="en"?"en":(document.getElementById("language")?.value==="wo"||/\b(tey|suba|lan|lu|jënd|jaay|njarin|depaas|jeex|jend)\b/i.test(normalizeQuery(q))));
        if(!valid()||!window.SamaStaffSession.getSessionToken()){log.replaceChildren();return}
        reply.textContent=today===getDakarDateKey()?result:"La date a changé. Relancez la question.";
        last=type;
