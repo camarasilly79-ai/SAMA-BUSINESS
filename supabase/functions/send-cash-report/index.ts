@@ -170,7 +170,7 @@ Deno.serve(async (req: Request) => {
       console.error("REPORT_SETTINGS_READ_ERROR", settingsError);
       throw new Error("Lecture des paramètres d'envoi impossible.");
     }
-    if (!settings?.enabled || settings.channel !== "email") {
+    if (!settings?.enabled || !["email","both"].includes(settings.channel)) {
       return json({ skipped: true, message: "L'envoi par e-mail n'est pas activé dans les paramètres." });
     }
 
