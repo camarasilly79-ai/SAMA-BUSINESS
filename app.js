@@ -251,6 +251,27 @@ async function saveCachedAccountContext() {
   });
 }
 
+async function saveOfflineShopContext(profile){
+ const account=storedAccount();
+ if(!navigator.onLine||profile?.role!=="owner"||!account?.sid||account.user.id!==currentUser?.id||!currentBusinessId||getEffectiveSubscriptionPlan()!=="premium"||!subscriptionAllowsNewWrites(currentSubscription))return;
+ await put("app_context",{id:"offline-shop:"+account.user.id+":"+account.sid+":"+currentBusinessId,user_id:account.user.id,sid:account.sid,business_id:currentBusinessId,business_name:currentBusinessName,subscription:currentSubscription});
+}
+async function offlineShopDirectory(){
+ const account=storedAccount();
+ if(!account||account.user.id!==currentUser?.id)return [];
+ const rows=await all("app_context");
+ const result=[];
+ for(const r of rows){
+ if(r.id!=="offline-shop:"+account.user.id+":"+account.sid+":"+r.business_id||r.user_id!==account.user.id||r.sid!==account.sid||!offlinePremiumSubscription(r.subscription))continue;
+ if(await window.SamaStaffSession.hasOfflineShopGrant(r.business_id,account.user.id))result.push(r);
+ }
+ return result;
+}
+function offlinePremiumSubscription(sub,now=Date.now()){
+ if(!subscriptionAllowsNewWrites(sub,now))return false;
+ const start=Date.parse(sub.promo_started_at),end=Date.parse(sub.promo_ends_at);
+ return (sub.promo_plan&&now>=start&&now<end?sub.promo_plan:sub.plan)==="premium";
+}
 async function getCachedAccountContext(userId) {
   if (!userId) return null;
   const cached = await getLocalRecord("app_context", "account:" + userId);
@@ -1244,13 +1265,70 @@ function quickShopAllowed(){
 function drawQuickShop(){
  const box=$("quickShop"),pick=$("quickShopSelect");
  if(!box||!pick)return;
+ if(!navigator.onLine){void refreshOfflineShopPicker();return;}
  box.hidden=!quickShopAllowed();
  if(box.hidden)return;
  pick.replaceChildren();
  for(const row of outletDirectory)pick.add(new Option(row.name,row.business_id,false,row.business_id===currentBusinessId));
- pick.disabled=quickShopBusy||!navigator.onLine;
+ pick.disabled=quickShopBusy;
+ if(!navigator.onLine)void refreshOfflineShopPicker();
+
+}
+let offlineShopRows=[],offlineShopPickerRevision=0;
+async function refreshOfflineShopPicker(){
+ const revision=++offlineShopPickerRevision,source=currentBusinessId,profile=window.SamaStaffSession?.getActiveProfile();
+ try{
+ const rows=await offlineShopDirectory();
+ if(revision!==offlineShopPickerRevision||navigator.onLine||source!==currentBusinessId||profile!==window.SamaStaffSession?.getActiveProfile())return;
+ offlineShopRows=rows;
+ const box=$("quickShop"),pick=$("quickShopSelect");
+ if(!box||!pick)return;
+ box.hidden=profile?.role!=="owner"||!offlinePremiumSubscription(currentSubscription)||!rows.some(r=>r.business_id===source)||rows.length<2;
+ if(box.hidden)return;
+ outletDirectory=rows.map(r=>({business_id:r.business_id,name:r.business_name}));
+ pick.replaceChildren();
+ for(const row of outletDirectory){const option=new Option(row.name,row.business_id,false,row.business_id===source);option.setAttribute("data-sama-user-text","");pick.add(option);}
+ pick.disabled=quickShopBusy;
+ setMessage("quickShopMessage","Hors connexion · PIN de la boutique requis.");
+ }catch{if(revision===offlineShopPickerRevision&&!navigator.onLine&&$("quickShop"))$("quickShop").hidden=true;}
+}
+async function switchOfflineShop(next){
+ const session=window.SamaStaffSession,profile=session?.getActiveProfile(),source=currentBusinessId;
+ if(quickShopBusy||navigator.onLine||profile?.role!=="owner"||!offlinePremiumSubscription(currentSubscription)||!session.hasGrant())return;
+ const msg=(text,error=false)=>setMessage("quickShopMessage",text,error);
+ if(posBusy||registerBusy||purchaseBusy||inventoryBusy||supplierPaymentBusy||window.__samaSyncRunning||posCart.size||purchaseRows.length||inventoryDraft.size){msg("Enregistrez ou videz les opérations en cours avant de changer de boutique.",true);return;}
+ quickShopBusy=true;
+ const shell=$("appShell"),veil=$("quickShopVeil"),dialog=$("offlineShopPinDialog"),input=$("offlineShopPin");
+ let committed=false;
+ try{
+ const rows=await offlineShopDirectory(),row=rows.find(r=>r.business_id===next);
+ if(!row||!rows.some(r=>r.business_id===source)||next===source)throw Error("Boutique non préparée hors connexion.");
+ if(navigator.onLine||source!==currentBusinessId||profile!==session.getActiveProfile())throw Error("Espace modifié.");
+ const pin=await new Promise(resolve=>{
+ input.value="";dialog.returnValue="";
+ dialog.onclose=()=>{const value=dialog.returnValue==="unlock"?input.value:null;input.value="";resolve(value);};
+ dialog.showModal();input.focus();
+ });
+ if(pin===null)return;
+ if(!/^\d{4}$/.test(pin))throw Error("Entre un PIN de 4 chiffres.");
+ if(navigator.onLine||source!==currentBusinessId||profile!==session.getActiveProfile())throw Error("Espace modifié.");
+ if(shell)shell.inert=true;if(veil)veil.hidden=false;
+ const grant=await session.verifyOfflineShop(row,pin);
+ if(navigator.onLine||source!==currentBusinessId||profile!==session.getActiveProfile()||posBusy||registerBusy||purchaseBusy||inventoryBusy||supplierPaymentBusy||window.__samaSyncRunning||posCart.size||purchaseRows.length||inventoryDraft.size)throw Error("Espace modifié.");
+ // Keep queued operations in their original shop and original operator. Never migrate records.
+ committed=true;session.logoutProfile();
+ currentBusinessId=row.business_id;currentBusinessName=row.business_name;currentSubscription=row.subscription;
+ session.acceptOfflineShop(grant,row);
+ try{localStorage.setItem(outletKey(),next);await saveCachedAccountContext();}catch{}
+ document.querySelectorAll(".view").forEach(v=>{const active=v.id==="view-dashboard";v.hidden=!active;v.classList.toggle("active",active);v.classList.toggle("hidden",!active);});
+ document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view==="dashboard"));
+ await startApplication();
+ msg("Boutique sélectionnée.");
+ }catch(e){if(committed){session.logoutProfile();await showProfileSelection();}else msg(e.message||"Changement de boutique impossible.",true);}
+ finally{quickShopBusy=false;if(shell)shell.inert=false;if(veil)veil.hidden=true;if($("quickShopSelect"))$("quickShopSelect").disabled=false;}
 }
 async function switchQuickShop(next){
+ if(!navigator.onLine)return switchOfflineShop(next);
  const session=window.SamaStaffSession,profile=session?.getActiveProfile(),source=currentBusinessId;
  if(quickShopBusy||!quickShopAllowed()||next===source||!outletDirectory.some(r=>r.business_id===next))return;
  const msg=(text,error=false)=>setMessage("quickShopMessage",text,error);
@@ -1292,7 +1370,8 @@ function setupQuickShop(){
  const pick=$("quickShopSelect");if(!pick)return;
  pick.addEventListener("change",()=>{const next=pick.value;pick.value=currentBusinessId;void switchQuickShop(next);});
  window.addEventListener("sama:profile-changed",drawQuickShop);
- window.addEventListener("online",drawQuickShop);window.addEventListener("offline",drawQuickShop);
+ window.addEventListener("online",()=>{offlineShopPickerRevision++;drawQuickShop();});
+ window.addEventListener("offline",()=>{void refreshOfflineShopPicker();});
 }
 
 let outletRevision=0;
@@ -3078,6 +3157,7 @@ try {
     }
 
     if(!current())return;
+    if(navigator.onLine && profile.role==="owner" && window.SamaStaffSession.hasGrant())try{await saveOfflineShopContext(profile)}catch{}
     await render();
 
     if(!current())return;
@@ -8164,6 +8244,12 @@ for (const [source,en,wo] of samaI18nPhase7) {
 
 const samaI18nShop = [["Changer de boutique","Switch shop","Soppi butig"],["Changement de boutique…","Switching shop…","Mi ngi soppi butig…"],["Connexion requise pour changer de boutique.","Connection required to switch shops.","Soxla nga Internet ngir soppi butig."],["Terminez l’opération en cours.","Finish the current operation.","Jeexal liggéey bi nga tàmbali."],["Enregistrez ou videz les opérations en cours avant de changer de boutique.","Save or clear current operations before switching shops.","Aaral walla dindil liggéey yi nga tàmbali bala ngay soppi butig."],["Boutique sélectionnée.","Shop selected.","Tànn nañu butig bi."],["Changement de boutique impossible.","Unable to switch shops.","Mëneesul soppi butig."]];
 for(const [fr,en,wo] of samaI18nShop){translations.en[fr]=en;translations.wo[fr]=wo;}
+for(const [fr,en,wo] of [
+ ["Hors connexion · PIN de la boutique requis.","Offline · shop PIN required.","Internet amul · PIN bu butig bi lañu soxla."],
+ ["Boutique non préparée hors connexion.","Shop not prepared for offline access.","Butig bi parewul ngir dox te amul Internet."],
+ ["Confirmer le PIN de la boutique","Confirm shop PIN","Dëggal PIN bu butig bi"],
+ ["Ouvrir la boutique","Open shop","Ubbi butig bi"]
+]){translations.en[fr]=en;translations.wo[fr]=wo;}
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
@@ -9970,6 +10056,49 @@ async function authenticate(payload) {
     return true;
   }
   let unlocking=false;
+  function offlineShopGrantKey(shop,user){
+    return ["pin102",user,shop,getDeviceId(),user].join(":");
+  }
+  async function hasOfflineShopGrant(shop,user){
+    const row=await getLocalRecord("app_context",offlineShopGrantKey(shop,user));
+    return !!(row?.sealed&&row.deviceKey&&row.last<=Date.now());
+  }
+  // Uses the same encrypted ticket, signing key, account/session binding and five-attempt lockout as normal offline PIN login.
+  const verifiedShopGrants=new WeakSet();
+  async function verifyOfflineShop(row,pin){
+    const account=storedAccount(),source=getBusinessId(),prior=getActiveProfile();
+    if(navigator.onLine||prior?.role!=="owner"||!account||account.user.id!==currentUser?.id||row.user_id!==account.user.id||row.sid!==account.sid||!offlinePremiumSubscription(row.subscription)||!/^\d{4}$/.test(pin))throw Error("Boutique non préparée hors connexion.");
+    const id=offlineShopGrantKey(row.business_id,account.user.id);
+    const work=async()=>{
+      const cached=await getLocalRecord("app_context",id),now=Date.now();
+      if(!cached||cached.last>now)throw Error("Boutique non préparée hors connexion.");
+      if(cached.until>now)throw Error("Profil verrouillé 15 minutes.");
+      let value;
+      try{
+        const key=await pinKey(pin,cached.salt,cached.deviceKey);
+        const bytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:cached.iv,additionalData:new TextEncoder().encode(id)},key,cached.sealed);
+        value=JSON.parse(new TextDecoder().decode(bytes));
+      }catch{
+        const fails=(cached.fails||0)+1,locked=fails>=5;
+        await put("app_context",{...cached,last:now,fails:locked?0:fails,until:locked?now+900000:0});
+        throw Error(locked?"Profil verrouillé 15 minutes.":"Code PIN incorrect.");
+      }
+      const claims=await verifyOfflineAuthorization(value.ticket,{user_id:account.user.id,staff_id:account.user.id,business_id:row.business_id,device_id:getDeviceId(),role:"owner",plan:"premium",sid:account.sid});
+      if(!claims||navigator.onLine||source!==getBusinessId()||prior!==getActiveProfile()||storedAccount()?.sid!==account.sid)throw Error("Accès hors connexion expiré ou indisponible. Rouvre cet espace avec Internet.");
+      await put("app_context",{...cached,last:now,fails:0,until:0});
+      const grant={claims,value,shop:row.business_id};verifiedShopGrants.add(grant);return grant;
+    };
+    return navigator.locks?navigator.locks.request(id,work):work();
+  }
+  function acceptOfflineShop(grant,row){
+    const account=storedAccount(),now=Date.now();
+    if(!verifiedShopGrants.has(grant)||navigator.onLine||grant.shop!==getBusinessId()||grant.shop!==row.business_id||grant.claims.sid!==account?.sid||grant.claims.user_id!==currentUser?.id||now>=grant.claims.expires||now<grant.claims.issued||!offlinePremiumSubscription(row.subscription))throw Error("Session invalide.");
+    verifiedShopGrants.delete(grant);
+    activeProfile={id:currentUser.id,role:"owner",full_name:"Propriétaire"};
+    sessionToken=Date.parse(grant.value.expiry)>now?grant.value.token:null;sessionExpiresAt=sessionToken?grant.value.expiry:null;
+    localAuthorizationExpires=grant.claims.expires;localAuthorizationIssued=grant.claims.issued;lastOfflineClock=now;
+    window.dispatchEvent(new CustomEvent("sama:profile-changed",{detail:{profile:activeProfile}}));
+  }
   async function unlock(profile,pin) {
     if(unlocking)throw Error("Vérification en cours.");
     unlocking=true;
@@ -10099,6 +10228,9 @@ async function authenticate(payload) {
     loginOwner,
     requestShopSession,
     acceptShopSession,
+    hasOfflineShopGrant,
+    verifyOfflineShop,
+    acceptOfflineShop,
     loginStaff,
     unlock,
     loginViewer,

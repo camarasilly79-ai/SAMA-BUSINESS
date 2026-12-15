@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=109.4-i18n" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=111" defer></script>
+<script src="app.js?v=111.1" defer></script>
 <script src="commerce.js?v=110.1" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
@@ -1193,6 +1193,6 @@ window.addEventListener("load",()=>{
  check();
 });
 </script>
-<div id="quickShopVeil" hidden role="status" style="position:fixed;inset:0;background:#123c32e8;color:white;z-index:99999;text-align:center;padding-top:35vh;font-size:20px">Changement de boutique…</div><style>#quickShop[hidden],#quickShopVeil[hidden]{display:none!important}</style></body>
+<div id="quickShopVeil" hidden role="status" style="position:fixed;inset:0;background:#123c32e8;color:white;z-index:99999;text-align:center;padding-top:35vh;font-size:20px">Changement de boutique…</div><style>#quickShop[hidden],#quickShopVeil[hidden]{display:none!important}</style><dialog id="offlineShopPinDialog" style="width:min(90vw,360px);border:1px solid #97bdb0;border-radius:16px;padding:20px"><form method="dialog"><label for="offlineShopPin">Confirmer le PIN de la boutique</label><input id="offlineShopPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" style="width:100%;min-height:44px;font-size:20px"><button value="unlock">Ouvrir la boutique</button><button value="cancel" formnovalidate>Annuler</button></form></dialog></body>
 </html>
 
