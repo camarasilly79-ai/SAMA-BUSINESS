@@ -1,0 +1,303 @@
+"use strict";
+(() => {
+  const sales = $("view-sales");
+  if (!sales || !window.HTMLDialogElement?.prototype.showModal) return;
+  const lang = () => $("language")?.value || "fr";
+  const t = (fr,en,wo) => ({en,wo}[lang()] || fr);
+  const active = () => window.SamaStaffSession?.getActiveProfile?.();
+  const label = () => t("Vente rapide","Quick sale","Jaay léegi");
+  const money = n => Number(n).toLocaleString("fr-FR") + " F";
+  const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  const art = [
+    [/\briz\b|ceeb|rice/,"🍚"], [/pain|mburu|bread/,"🥖"], [/huile|\boil\b/,"🫗"],
+    [/lait|milk|meew/,"🥛"], [/\beau\b|ndox|water/,"💧"], [/sucre|sugar|sukar/,"🧊"],
+    [/oeuf|œuf|egg|nen /,"🥚"], [/oignon|onion/,"🧅"], [/tomat/,"🍅"], [/banan/,"🍌"],
+    [/poulet|chicken|ginaar/,"🍗"], [/poisson|fish|jen/,"🐟"], [/cafe|coffee|kafe/,"☕"],
+    [/jus|juice|bissap/,"🧃"], [/biscuit|cookie/,"🍪"], [/savon|soap/,"🧼"],
+    [/telephone|phone/,"📱"], [/chaussure|shoe/,"👟"], [/pantalon|jean/,"👖"], [/shirt|chemise/,"👕"]
+  ];
+  const picture = name => art.find(([test])=>test.test(norm(name)))?.[1] || "📦";
+  const launcher = document.createElement("button");
+  launcher.type="button";
+  launcher.className="qs-launch";
+  launcher.textContent="🛒 "+label();
+  sales.prepend(launcher);
+  const dlg=document.createElement("dialog");
+  dlg.id="quickSale";
+  document.body.append(dlg);
+  const el=id=>dlg.querySelector("#qs"+id);
+  const icon=value=>'<span aria-hidden="true">'+value+'</span>';
+  let business,person,plan,multi,selected,page,review,busy=false,session=0,voice=false;
+  let initialPrice=null,originalProduct=null;
+  const permitted=()=>currentBusinessId && canOperateRegister(active()?.role) &&
+    subscriptionAllowsNewWrites(currentSubscription) && sales.classList.contains("active") &&
+    sales.getClientRects().length>0 && !$("appShell").classList.contains("hidden");
+  const same=()=>dlg.open && permitted() && business===currentBusinessId && person===active() &&
+    plan===getEffectiveSubscriptionPlan() && multi===posAllowed();
+  const catalog=()=>posCatalog.filter(p=>(!p.business_id||p.business_id===business)&&Number(p.stock)>0);
+  const find=id=>catalog().find(p=>p.id===id);
+  const cart=()=>multi?[...posCart.values()]:(originalProduct?[originalProduct]:[]);
+  const total=()=>multi?posTotal():(originalProduct?.quantity||0)*(initialPrice||0);
+  const payment=()=>$(multi?"posPayment":"salePayment");
+  const status=()=>multi?"posStatus":"saleMessage";
+  function announce(message){
+    if(!voice)return;
+    const speech=window.speechSynthesis;
+    const local=speech?.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith(lang()));
+    if(!local)return;
+    speech.cancel();
+    const u=new SpeechSynthesisUtterance(message);
+    u.voice=local;u.lang=local.lang;speech.speak(u);
+  }
+  function notice(text="",error=false){
+    el("Message").textContent=text;
+    el("Message").classList.toggle("warn",error);
+    if(text)announce(text);
+  }
+  function layout(){
+    if(!dlg.open)return;
+    const v=window.visualViewport;
+    const h=Math.floor(v?.height||innerHeight);
+    dlg.style.setProperty("--height",h+"px");
+    dlg.style.setProperty("--top",(v?.offsetTop||0)+"px");
+    dlg.classList.toggle("compact",h<520);
+    dlg.classList.toggle("tiny",h<346);
+    grid();
+  }
+  function grid(){
+    const box=el("Grid");
+    const query=norm(el("Query").value);
+    const items=review?cart():catalog().filter(p=>norm(p.name).includes(query));
+    const cols=box.clientWidth>=530?3:box.clientWidth<260?1:2;
+    const rows=Math.max(1,Math.floor((box.clientHeight+8)/(dlg.classList.contains("compact")?63:95)));
+    const size=rows*cols;
+    const pages=Math.max(1,Math.ceil(items.length/size));
+    page=Math.max(0,Math.min(page,pages-1));
+    box.style.gridTemplateColumns="repeat("+cols+",minmax(0,1fr))";
+    box.style.gridTemplateRows="repeat("+rows+",minmax(0,1fr))";
+    box.textContent="";
+    const quantities=new Map(cart().map(r=>[r.id,r.quantity]));
+    for(const item of items.slice(page*size,(page+1)*size)){
+      const b=document.createElement("button");
+      b.type="button";b.dataset.id=item.id;
+      const qty=quantities.get(item.id)||0;
+      b.setAttribute("aria-pressed",String(selected===item.id));
+      b.disabled=busy;
+      b.innerHTML=icon(picture(item.name))+"<b></b><strong></strong><small></small>";
+      b.querySelector("b").textContent=item.name;
+      b.querySelector("strong").textContent=money(item.price*(review?qty:1));
+      b.querySelector("small").textContent=qty?"×"+qty: "＋";
+      b.setAttribute("aria-label",item.name+", "+money(item.price)+", ×"+qty);
+      box.append(b);
+    }
+    if(!items.length)box.textContent=review?t("Panier vide","Empty cart","Panier bi dafa féex"):
+      t("Aucun produit en stock","No products in stock","Amul ci stok bi");
+    el("Prev").disabled=busy||!page;
+    el("Next").disabled=busy||page+1>=pages;
+    el("Page").textContent=(page+1)+" / "+pages;
+  }
+  function render(){
+    if(!same()){dlg.close();return}
+    const lines=cart(),line=lines.find(r=>r.id===selected)||lines[lines.length-1];
+    selected=line?.id;
+    const sum=total();
+    const cash=posPaymentState(sum,el("Method").value,multi?el("Received").value:"");
+    const invalid=lines.some(r=>{
+      const p=find(r.id);
+      return !Number.isSafeInteger(r.quantity)||r.quantity<=0||!p||Number(p.price)!==r.price||r.quantity>Number(p.stock);
+    });
+    el("Cart").textContent=review?"📦 "+t("Produits","Products","Mbir yi"):"🛒 "+lines.length;
+    el("Cart").setAttribute("aria-pressed",String(review));
+    el("Title").textContent=line?line.name:t("Choisir un produit","Pick an item","Tànnal benn mbir");
+    el("Qty").value=line?.quantity||0;
+    el("Qty").disabled=el("Minus").disabled=busy||!line;
+    el("Plus").disabled=busy||!line||line.quantity>=Number(find(selected)?.stock);
+    el("Pay").disabled=busy||!lines.length||!cash.valid||invalid;
+    el("Pay").querySelector("b").textContent=busy?"…":t("Encaisser","Charge","Fey");
+    el("Pay").querySelector("strong").textContent=money(sum);
+    el("Pay").setAttribute("aria-label",el("Pay").querySelector("b").textContent+" "+sum+" FCFA");
+    el("Page").setAttribute("aria-live","polite");
+    el("Cash").hidden=!multi||el("Method").value!=="cash";
+    el("Change").textContent=cash.valid?"↩ "+money(cash.change):"—";
+    el("Exit").disabled=el("Back").disabled=el("Query").disabled=el("Cart").disabled=el("Method").disabled=el("Received").disabled=busy;
+    if(invalid&&!busy)notice(t("Prix ou stock modifié. Retirez le produit.","Price or stock changed. Remove item.","Dindi mbir mi, njëg walla stok soppeeku na."),true);
+    grid();
+  }
+  function change(id,n){
+    if(!same()||busy||registerBusy||posBusy)return;
+    const p=find(id);
+    if(!Number.isSafeInteger(n)||n<0||n>1000000||(n&&(!p||n>Number(p.stock)||!Number.isSafeInteger(Number(p.price))||Number(p.price)<=0))){
+      render();notice(t("Vérifiez le stock et la quantité","Check stock and quantity","Seetal stok bi ak lim bi"),true);return;
+    }
+    notice();
+    if(multi){
+      setMessage("posStatus","");
+      changePos(id,n);
+      if($("posStatus").textContent)notice($("posStatus").textContent,true);
+    }else{
+      originalProduct=n?{id,name:p.name,price:Number(p.price),quantity:n}:null;
+      initialPrice=originalProduct?.price;
+      $("saleProduct").value=originalProduct?.id||"";
+      $("saleProductSearch").value=originalProduct?.name||"";
+      $("saleQty").value=n||1;
+    }
+    selected=id;
+    if(!cart().length)review=false;
+    render();
+    if(!el("Message").textContent)announce((p?.name||"")+", "+n+", "+total()+" francs");
+  }
+  async function charge(event){
+    if(!same()||busy||registerBusy||posBusy)return;
+    if(document.activeElement===el("Qty"))el("Qty").blur();
+    render();
+    if(el("Pay").disabled)return;
+    const version=session, destination=status(),amount=total(),items=JSON.stringify(cart());
+    payment().value=el("Method").value;
+    if(multi){$("posReceived").value=el("Received").value;posChange()}
+    else{
+      $("saleProduct").value=originalProduct.id;
+      $("saleQty").value=originalProduct.quantity;
+    }
+    let reset=false;
+    const markReset=()=>{reset=true};
+    $("saleForm").addEventListener("reset",markReset);
+    busy=true;notice();setMessage(destination,"");render();
+    try{
+      await guardRegisterAction(async e=>{
+        if(version!==session||!same()||amount!==total()||items!==JSON.stringify(cart())||
+           cart().some(r=>Number(find(r.id)?.price)!==r.price||r.quantity>Number(find(r.id)?.stock)))
+          throw Error(t("Vérifiez le panier","Check cart","Seetal panier bi"));
+        await (multi?submitPos:addSale)(e);
+      },destination,true)(event);
+    }finally{
+      $("saleForm").removeEventListener("reset",markReset);
+      busy=false;
+      if(version===session&&same()){
+        const message=$(destination).textContent;
+        const cleared=multi?!posCart.size:reset;
+        if(cleared){
+          if(!multi){$("saleProduct").value="";$("saleProductSearch").value="";}
+          selected=initialPrice=originalProduct=null;page=0;review=false;
+          el("Query").value="";el("Received").value="";el("Method").value=payment().value;
+        }
+        const error=!cleared||$(destination).style.color==="rgb(180, 35, 24)";
+        notice((error?"⚠ ":"✓ "+money(amount)+" · ")+message,error);
+        render();
+      }else if(dlg.open)dlg.close();
+    }
+  }
+  function open(){
+    if(dlg.open||busy||!permitted())return;
+    session++;person=active();business=currentBusinessId;plan=getEffectiveSubscriptionPlan();
+    multi=posAllowed();page=0;review=false;voice=false;selected=initialPrice=originalProduct=null;
+    const previous=find($("saleProduct").value);
+    if(!multi&&previous&&$("saleProductSearch").value===previous.name){
+      initialPrice=Number(previous.price);
+      originalProduct={id:previous.id,name:previous.name,price:initialPrice,quantity:Number($("saleQty").value)};
+    }
+    dlg.setAttribute("aria-label",label());
+    dlg.innerHTML=`
+      <header>
+        <button type="button" id="qsExit" autofocus>‹ ${t("Menu","Menu","Menu")}</button>
+        <b>${label()}</b>
+        <button type="button" id="qsVoice" hidden aria-pressed="false" aria-label="${t("Écouter","Listen","Déglu")}">🔊</button>
+      </header>
+      <div class="qs-row">
+        <button id="qsBack" type="button" aria-label="Menu">‹</button>
+        <input type="search" id="qsQuery" autocomplete="off" enterkeyhint="search"
+          aria-label="${t("Chercher un produit","Find product","Seet mbir")}" placeholder="🔍  ${t("Chercher","Search","Seet")}">
+        <button type="button" id="qsCart" aria-label="${t("Panier ou produits","Cart or products","Panier walla mbir yi")}"></button>
+      </div>
+      <div id="qsGrid"></div>
+      <div class="qs-row qs-pages">
+        <button type="button" id="qsPrev" aria-label="${t("Précédent","Previous","Bi jiitu")}">‹</button>
+        <b id="qsPage"></b>
+        <button type="button" id="qsNext" aria-label="${t("Suivant","Next","Bi ci topp")}">›</button>
+      </div>
+      <div class="qs-row qs-line">
+        <b id="qsTitle"></b>
+        <button type="button" id="qsMinus" aria-label="${t("Retirer un","Remove one","Wàññi")}">−</button>
+        <input id="qsQty" inputmode="numeric" type="number" min="0" max="1000000" aria-label="${t("Quantité","Quantity","Lim")}">
+        <button type="button" id="qsPlus" aria-label="${t("Ajouter un","Add one","Yokk")}">+</button>
+      </div>
+      <div class="qs-row qs-payment">
+        <select id="qsMethod" aria-label="${t("Paiement","Payment","Fey")}">
+          <option value="cash">💵 ${t("Espèces","Cash","Xaalis")}</option>
+          <option value="wave">🔵 Wave</option><option value="orange_money">🟠 Orange Money</option>
+          <option value="other">${t("Autre","Other","Yeneen")}</option>
+        </select>
+        <div id="qsCash">
+          <input id="qsReceived" type="number" min="0" inputmode="numeric" placeholder="${t("Reçu","Paid","Jot")}" aria-label="${t("Reçu, vide si exact","Cash, blank if exact","Xaalis bi nga jot")}">
+          <output id="qsChange" aria-label="${t("Monnaie","Change","Weccit")}"></output>
+        </div>
+      </div>
+      <button type="button" id="qsMessage" role="status" aria-live="polite"></button>
+      <button type="button" id="qsPay"><b></b><strong></strong></button>`;
+    el("Method").value=payment().value;
+    el("Received").value=multi?$("posReceived").value:"";
+    el("Back").onclick=el("Exit").onclick=()=>{if(!busy)dlg.close()};
+    el("Message").onclick=()=>{if(el("Message").textContent)alert(el("Message").textContent)};
+    const updateVoice=()=>{
+      if(dlg.open)el("Voice").hidden=!window.speechSynthesis?.getVoices().some(v=>v.localService&&v.lang.toLowerCase().startsWith(lang()));
+    };
+    el("Voice").onclick=()=>{
+      voice=!voice;el("Voice").setAttribute("aria-pressed",String(voice));
+      if(voice)announce(label()+", "+(cart().map(r=>r.name+" × "+r.quantity).join(", ")||t("Choisir un produit","Choose a product","Tànnal benn mbir"))+", "+total()+" francs");else window.speechSynthesis?.cancel();
+    };
+    el("Query").oninput=()=>{review=false;page=0;render()};
+    el("Query").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}};
+    el("Cart").onclick=()=>{review=!review;page=0;el("Query").value="";render()};
+    el("Prev").onclick=()=>{page--;grid()};
+    el("Next").onclick=()=>{page++;grid()};
+    el("Grid").onclick=e=>{
+      const id=e.target.closest("button")?.dataset.id;
+      if(!id||busy)return;
+      const entry=cart().find(r=>r.id===id);
+      if(review){selected=id;render();announce(entry?.name||"");return}
+      change(id,(entry?.quantity||0)+1);
+      if(selected===id&&el("Query").value){el("Query").value="";el("Query").blur();page=0;grid()}
+    };
+    el("Plus").onclick=()=>change(selected,Number(el("Qty").value)+1);
+    el("Minus").onclick=()=>change(selected,Number(el("Qty").value)-1);
+    el("Qty").onchange=()=>change(selected,el("Qty").value===""?NaN:Number(el("Qty").value));
+    el("Qty").onfocus=e=>e.target.select();
+    for(const input of [el("Qty"),el("Received")])input.onkeydown=e=>{
+      if(e.key==="Enter"){e.preventDefault();input.blur()}
+    };
+    el("Method").onchange=()=>{payment().value=el("Method").value;el("Received").value="";if(multi){$("posReceived").value="";posChange()}notice();render()};
+    el("Received").oninput=()=>{
+      if(multi){$("posReceived").value=el("Received").value;posChange()}
+      render();
+      notice(Number(el("Received").value)>0&&Number(el("Received").value)<total()?t("Montant insuffisant","Not enough cash","Xaalis bi doyul"):"",true);
+    };
+    el("Pay").onclick=charge;
+    dlg.oncancel=e=>{if(busy)e.preventDefault()};
+    dlg.onclose=()=>{
+      if(dlg.open)return;
+      if(voice)window.speechSynthesis?.cancel();
+      window.speechSynthesis?.removeEventListener("voiceschanged",updateVoice);
+      document.documentElement.classList.remove("qs-open");
+      dlg.textContent="";
+    };
+    dlg.showModal();
+    document.documentElement.classList.add("qs-open");
+    window.speechSynthesis?.addEventListener("voiceschanged",updateVoice);
+    updateVoice();render();layout();
+    if(!multi)notice(t("Un produit par vente","One product per sale","Benn mbir ci njaay bu nekk"));
+  }
+  launcher.onclick=open;
+  const mobile=window.matchMedia("(max-width: 900px), (pointer: coarse)");
+  document.querySelectorAll('[data-view="sales"]').forEach(b=>b.addEventListener("click",()=>{
+    launcher.textContent="🛒 "+label();
+    if(mobile.matches)requestAnimationFrame(open);
+  }));
+  new MutationObserver(()=>{
+    if(dlg.open&&!same())dlg.close();
+    const hide=!permitted();if(launcher.hidden!==hide)launcher.hidden=hide;
+  }).observe($("appShell"),{attributes:true,subtree:true,attributeFilter:["class","hidden"]});
+  new MutationObserver(()=>{if(dlg.open&&!busy)render()}).observe($("saleProductResults"),{childList:true});
+  window.addEventListener("sama:profile-changed",()=>{session++;if(dlg.open)dlg.close()});
+  window.addEventListener("resize",layout);
+  window.visualViewport?.addEventListener("resize",layout);
+  window.visualViewport?.addEventListener("scroll",layout);
+})();
