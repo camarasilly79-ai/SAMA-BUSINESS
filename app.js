@@ -976,6 +976,7 @@ function showAuth(panel = "loginSection") {
 
 function showApp() {
   drawOutlets();
+  drawQuickShop();
   const authScreen = $("authScreen");
   const appShell = $("appShell");
 
@@ -1236,6 +1237,64 @@ function drawOutletPicker(){
     }catch(e){setMessage("profileSelectionMessage",e.message,true);pick.disabled=false}
   };
 }
+let quickShopBusy=false;
+function quickShopAllowed(){
+ return window.SamaStaffSession?.getActiveProfile?.()?.role==="owner" && getEffectiveSubscriptionPlan()==="premium" && subscriptionAllowsNewWrites(currentSubscription) && outletDirectory.length>1;
+}
+function drawQuickShop(){
+ const box=$("quickShop"),pick=$("quickShopSelect");
+ if(!box||!pick)return;
+ box.hidden=!quickShopAllowed();
+ if(box.hidden)return;
+ pick.replaceChildren();
+ for(const row of outletDirectory)pick.add(new Option(row.name,row.business_id,false,row.business_id===currentBusinessId));
+ pick.disabled=quickShopBusy||!navigator.onLine;
+}
+async function switchQuickShop(next){
+ const session=window.SamaStaffSession,profile=session?.getActiveProfile(),source=currentBusinessId;
+ if(quickShopBusy||!quickShopAllowed()||next===source||!outletDirectory.some(r=>r.business_id===next))return;
+ const msg=(text,error=false)=>setMessage("quickShopMessage",text,error);
+ if(!navigator.onLine||!session.getSessionToken()){msg("Connexion requise pour changer de boutique.",true);return;}
+ if(posBusy||registerBusy||purchaseBusy||inventoryBusy||supplierPaymentBusy||window.__samaSyncRunning){msg("Terminez l’opération en cours.",true);return;}
+ if(posCart.size||purchaseRows.length||inventoryDraft.size){msg("Enregistrez ou videz les opérations en cours avant de changer de boutique.",true);return;}
+ quickShopBusy=true;drawQuickShop();
+ const shell=$("appShell"),veil=$("quickShopVeil");
+ const same=()=>source===currentBusinessId&&profile===session.getActiveProfile();
+ let committed=false;
+ try{
+ if(shell)shell.inert=true;if(veil)veil.hidden=false;
+ if((await all("sync_queue")).some(o=>o.business_id===source))throw Error("Terminez la synchronisation avant de changer de boutique.");
+ if(!same())throw Error("Espace modifié.");
+ const {data:directory,error:dirError}=await supabaseClient.rpc("sama_directory");
+ const row=directory?.find(r=>r.business_id===next);
+ if(dirError||!row)throw Error("Accès indisponible. Actualisez la liste.");
+ const {data:sub,error:subError}=await supabaseClient.from("subscriptions").select("plan,status,current_period_end,trial_ends_at,base_plan,promo_plan,promo_started_at,promo_ends_at,plan_started_at,upgrade_window_ends_at,billing_period,period_months").eq("business_id",next).maybeSingle();
+ if(subError||!subscriptionAllowsNewWrites(sub)||!same())throw Error("Accès indisponible. Actualisez la liste.");
+ const grant=await session.requestShopSession(next);
+ if(!same()||!navigator.onLine||window.__samaSyncRunning||posBusy||registerBusy||purchaseBusy||inventoryBusy||supplierPaymentBusy)throw Error("Espace modifié.");
+ if((await all("sync_queue")).some(o=>o.business_id===source)||!same())throw Error("Terminez la synchronisation avant de changer de boutique.");
+ // Clear old profile views before binding the destination. No token is stored in browser storage.
+ committed=true;
+ session.logoutProfile();
+ currentBusinessId=next;currentBusinessName=row.name;currentSubscription=sub;outletDirectory=directory;
+ session.acceptShopSession(grant,next);
+ try{localStorage.setItem(outletKey(),next);await saveCachedAccountContext();}catch{}
+ document.querySelectorAll(".view").forEach(v=>{const active=v.id==="view-dashboard";v.hidden=!active;v.classList.toggle("active",active);v.classList.toggle("hidden",!active);});
+ document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view==="dashboard"));
+ await startApplication();
+ msg("Boutique sélectionnée.");
+ }catch(e){
+ if(committed){session.logoutProfile();await showProfileSelection();}
+ else msg(e.message||"Changement de boutique impossible.",true);
+ }finally{quickShopBusy=false;if(shell)shell.inert=false;if(veil)veil.hidden=true;drawQuickShop();}
+}
+function setupQuickShop(){
+ const pick=$("quickShopSelect");if(!pick)return;
+ pick.addEventListener("change",()=>{const next=pick.value;pick.value=currentBusinessId;void switchQuickShop(next);});
+ window.addEventListener("sama:profile-changed",drawQuickShop);
+ window.addEventListener("online",drawQuickShop);window.addEventListener("offline",drawQuickShop);
+}
+
 let outletRevision=0;
 async function drawOutlets(action="list",name=null,shop=null){
   const box=$("outletPanel"), body=$("outletBody"), msg=$("outletMessage");
@@ -1258,6 +1317,7 @@ async function drawOutlets(action="list",name=null,shop=null){
       if(revision!==outletRevision)return;
       if(result.error)throw Error("Enregistré. Rechargez pour actualiser la liste.");
       outletDirectory=result.data;
+      drawQuickShop();
       transferAccess();
       void loadGroup(true);
     }
@@ -8102,6 +8162,8 @@ for (const [source,en,wo] of samaI18nPhase7) {
   if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
 }
 
+const samaI18nShop = [["Changer de boutique","Switch shop","Soppi butig"],["Changement de boutique…","Switching shop…","Mi ngi soppi butig…"],["Connexion requise pour changer de boutique.","Connection required to switch shops.","Soxla nga Internet ngir soppi butig."],["Terminez l’opération en cours.","Finish the current operation.","Jeexal liggéey bi nga tàmbali."],["Enregistrez ou videz les opérations en cours avant de changer de boutique.","Save or clear current operations before switching shops.","Aaral walla dindil liggéey yi nga tàmbali bala ngay soppi butig."],["Boutique sélectionnée.","Shop selected.","Tànn nañu butig bi."],["Changement de boutique impossible.","Unable to switch shops.","Mëneesul soppi butig."]];
+for(const [fr,en,wo] of samaI18nShop){translations.en[fr]=en;translations.wo[fr]=wo;}
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
@@ -9232,6 +9294,7 @@ async function init() {
     );
 
     setupNavigation();
+    setupQuickShop();
     setupLanguage();
     setupCashAndReports();
     setupReportSettings();
@@ -9852,6 +9915,19 @@ async function authenticate(payload) {
 }
 
 
+  async function requestShopSession(next){
+    const from=getBusinessId(),profile=getActiveProfile(),token=getSessionToken();
+    if(!navigator.onLine||profile?.role!=="owner"||!token)throw Error("Connexion requise pour changer de boutique.");
+    const {data,error}=await getClient().functions.invoke("switch-owner-shop",{body:{source:from,target:next,owner_session:token,device_id:getDeviceId()}});
+    if(error||!data?.success||data.business_id!==next||data.profile?.role!=="owner"||data.profile.id!==profile.id||typeof data.session_token!=="string"||Date.parse(data.expires_at)>Date.parse(getSessionExpiry())||Date.parse(data.expires_at)<=Date.now()||from!==getBusinessId()||profile!==getActiveProfile())throw Error("Changement de boutique impossible.");
+    return data;
+  }
+  function acceptShopSession(data,next){
+    if(getBusinessId()!==next||data.business_id!==next||data.profile?.id!==currentUser?.id||data.profile.role!=="owner"||!data.session_token||!(Date.parse(data.expires_at)>Date.now()))throw Error("Session invalide.");
+    activeProfile=data.profile;sessionToken=data.session_token;sessionExpiresAt=data.expires_at;
+    localAuthorizationExpires=0;localAuthorizationIssued=0;lastOfflineClock=0;
+    window.dispatchEvent(new CustomEvent("sama:profile-changed",{detail:{profile:activeProfile}}));
+  }
   async function loginOwner(pin) {
     return authenticate({
       action: "verify_pin",
@@ -10021,6 +10097,8 @@ async function authenticate(payload) {
 
   return {
     loginOwner,
+    requestShopSession,
+    acceptShopSession,
     loginStaff,
     unlock,
     loginViewer,

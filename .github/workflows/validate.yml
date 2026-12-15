@@ -51,3 +51,6 @@ jobs:
         run: |
           node --check commerce.js
           node tests/commerce-v110.cjs
+
+      - name: Check quick shop session safeguards
+        run: node --test tests/shop-switch-v111.test.cjs

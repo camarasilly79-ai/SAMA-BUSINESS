@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=109.4-i18n" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=110.1-i18n" defer></script>
+<script src="app.js?v=111" defer></script>
 <script src="commerce.js?v=110.1" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
@@ -355,6 +355,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       </div>
     </header>
 
+    <section id="quickShop" hidden style="padding:8px 12px;background:#f4fbf8;color:#104f42"><label for="quickShopSelect">Changer de boutique</label><select id="quickShopSelect" aria-label="Changer de boutique" style="width:100%;min-height:44px;font-size:16px;border:1px solid #97bdb0;border-radius:10px;background:white;color:#133f35"></select><small id="quickShopMessage" role="status"></small></section>
     <nav class="main-navigation" aria-label="Navigation principale">
       <button type="button" data-view="dashboard" class="active"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg><span>Accueil</span></button>
       <button type="button" data-view="sales"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2 11h12l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>Ventes</span></button>
@@ -1192,6 +1193,6 @@ window.addEventListener("load",()=>{
  check();
 });
 </script>
-</body>
+<div id="quickShopVeil" hidden role="status" style="position:fixed;inset:0;background:#123c32e8;color:white;z-index:99999;text-align:center;padding-top:35vh;font-size:20px">Changement de boutique…</div><style>#quickShop[hidden],#quickShopVeil[hidden]{display:none!important}</style></body>
 </html>
 
