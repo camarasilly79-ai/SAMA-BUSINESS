@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const app=fs.readFileSync('app.js','utf8');
 const start=app.indexOf('const translations = {'),end=app.indexOf('function translateSubscriptionStatus');
-const {translations,rows}=vm.runInNewContext(app.slice(start,end)+';({translations,rows:[...samaI18nPhase1,...samaI18nPhase2,...samaI18nPhase3,...samaI18nPhase4,...samaI18nPhase5]})');
+const {translations,rows}=vm.runInNewContext(app.slice(start,end)+';({translations,rows:[...samaI18nPhase1,...samaI18nPhase2,...samaI18nPhase3,...samaI18nPhase4,...samaI18nPhase5,...samaI18nPhase6]})');
 test('phase 1 labels exist in both dictionaries',()=>{for(const [fr] of rows){for(const lang of ['en','wo']){assert.equal(typeof translations[lang][fr],'string',fr+' '+lang);assert.ok(translations[lang][fr].trim(),fr+' '+lang);}}});
 test('French fallback and matching offline cache revision',()=>{assert.equal(translations.fr['Ticket de vente'],undefined);const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');const version=html.match(/app\.js\?v=([^"']+)/)[1];assert.ok(sw.includes('app.js?v='+version+'"'));});
 
@@ -31,3 +31,5 @@ test('receipts preserve financial values, escape names and mark pending sales in
  const out=build(sale,'Boutique & Fils',lang,tr);assert.ok(out.includes('lang="'+lang+'"'));assert.ok(out.includes(tr('Ticket de vente',lang)));assert.ok(out.includes(tr('Document provisoire — vente en attente de synchronisation',lang)));assert.ok(out.includes('Riz &lt;mil&gt;'));assert.ok(out.includes('Boutique &amp; Fils'));for(const n of [200,400,500,100])assert.ok(out.includes(n+' FCFA'));const mobile=build({...sale,payment:'wave',sync_status:'synced'},'Boutique',lang,tr);assert.ok(!mobile.includes(tr('Monnaie à rendre',lang)));assert.ok(!mobile.includes('class="pending"'));}
 });
 test('printing rejects other businesses and rejected or blocked sales',()=>{let printed=0;const ctx={currentBusinessId:'A',currentBusinessName:'Boutique',posAllowed:()=>true,window:{open:()=>({document:{write(){printed++},close(){}},print(){}})},$:()=>({value:'fr'}),escapeHTML:String,formatMoney:String};const print=vm.runInNewContext(receiptSrc+';printPosTicket',ctx);for(const sale of [{business_id:'B',sync_status:'synced'},{business_id:'A',sync_status:'rejected'},{business_id:'A',sync_status:'blocked'}])print(sale);assert.equal(printed,0);});
+
+test('plan labels and security settings are available in both languages',()=>{for(const key of ['Passer à Business →','Passer à Premium →','Modifier le PIN propriétaire','Envoi des rapports','Grille tarifaire','Gestion de plusieurs boutiques'])for(const lang of ['en','wo'])assert.ok(translations[lang][key],key+' '+lang);assert.ok(app.includes('button.textContent = "Passer à " + name + " →";'));});

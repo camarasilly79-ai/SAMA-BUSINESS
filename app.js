@@ -1533,7 +1533,7 @@ function renderSubscription() {
     button.disabled = !(targetRank > currentRank || (targetRank === currentRank && renewalOpen));
     if (!upgradeOpen && targetRank > currentRank) {
       const name = button.dataset.unitechPlan === "premium" ? "Premium" : "Business";
-      button.textContent = ($("language")?.value==="en" ? "Upgrade to " : $("language")?.value==="wo" ? "Dem ci " : "Passer à ") + name + " →";
+      button.textContent = "Passer à " + name + " →";
     }
     if (upgradeOpen && targetRank > currentRank) button.textContent = "Passer à " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " au prorata →";
     else if (button.dataset.unitechPlan === sub.plan && renewalOpen) button.textContent = "Renouveler " + button.dataset.unitechPlan.charAt(0).toUpperCase() + button.dataset.unitechPlan.slice(1) + " →";
@@ -1542,11 +1542,7 @@ function renderSubscription() {
   if (help) help.textContent = "Les remises sont appliquées automatiquement au montant total.";
   if (upgradeOpen && help) help.textContent = "Vous êtes dans les 72 heures suivant l’achat : choisissez votre durée et consultez le montant à payer avant confirmation.";
   else if (active && help) {
-    const lang=$("language")?.value;
-    help.textContent=lang==="en" ? "You can upgrade now at the standard price. No credit for the remaining days." :
-      lang==="wo" ? "Mën nga dem ci abonmaa bu gën a kaw ci njëgam. Bés yi des duñu leen wàññi." :
-      "Passez à une formule supérieure au tarif normal. Les jours restants ne sont pas déduits.";
-    if(renewalOpen) help.textContent+=lang==="en"?" Renewal is also available.":lang==="wo"?" Mën nga yeesal itam.":" Vous pouvez aussi renouveler votre forfait actuel.";
+    help.textContent="Passez à une formule supérieure au tarif normal. Les jours restants ne sont pas déduits."+(renewalOpen?" Vous pouvez aussi renouveler votre forfait actuel.":"");
   }
   if(active && sub.plan==="premium" && help) help.textContent=renewalOpen ?
     "Tu peux renouveler Premium dès maintenant." : "Premium est le forfait le plus complet. Renouvellement disponible 7 jours avant l’échéance.";
@@ -7541,6 +7537,464 @@ const samaI18nPhase5 = [
   ]
 ];
 for (const [source,en,wo] of samaI18nPhase5) {
+  if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
+  if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
+}
+
+/* Phase 6: plan and settings labels, without changing entitlements. */
+const samaI18nPhase6 = [
+  [
+    "Les tarifs ci-dessous sont consultables même lorsque le changement de durée est temporairement indisponible.",
+    "The prices below remain visible even when changing the billing period is temporarily unavailable.",
+    "Njëg yi ci suuf mën nga leen xool doonte soppi diiru abonmaa bi jàppandiwul."
+  ],
+  [
+    "/ mois",
+    "/ month",
+    "/ weer"
+  ],
+  [
+    "Grille tarifaire",
+    "Pricing table",
+    "Tablo njëg yi"
+  ],
+  [
+    "Tarifs et économies",
+    "Prices and savings",
+    "Njëg yi ak wàññi yi"
+  ],
+  [
+    "1 mois",
+    "1 month",
+    "1 weer"
+  ],
+  [
+    "3 mois",
+    "3 months",
+    "3 weer"
+  ],
+  [
+    "12 mois",
+    "12 months",
+    "12 weer"
+  ],
+  [
+    "Sans remise",
+    "No discount",
+    "Amul wàññi"
+  ],
+  [
+    "économisés",
+    "saved",
+    "yu ñu wàññi"
+  ],
+  [
+    "Panier multiproduit et ticket de vente",
+    "Multi-item basket and sales receipt",
+    "Paniye bu am ay mbir ak resi jaay"
+  ],
+  [
+    "Inventaires et suivi du stock",
+    "Inventory counts and stock tracking",
+    "Lim stock ak saytu stock"
+  ],
+  [
+    "Rapports mensuels et trimestriels",
+    "Monthly and quarterly reports",
+    "Rapooru weer ak ñetti weer"
+  ],
+  [
+    "Tout ce qui est inclus dans Business",
+    "Everything included in Business",
+    "Lépp li nekk ci Business"
+  ],
+  [
+    "Rapports semestriels et annuels",
+    "Half-yearly and annual reports",
+    "Rapooru juróom-benni weer ak at"
+  ],
+  [
+    "Gestion de plusieurs boutiques",
+    "Multi-shop management",
+    "Saytu ay butig"
+  ],
+  [
+    "Indicateurs de performance avancés et objectifs mensuels",
+    "Advanced performance indicators and monthly targets",
+    "Màndargay performance yu xóot ak jubluwaayi weer"
+  ],
+  [
+    "Analyses approfondies et assistant local",
+    "In-depth analytics and local assistant",
+    "Njàngat yu xóot ak ndimbal ci aparey bi"
+  ],
+  [
+    "(V2 · pilote)",
+    "(V2 · pilot)",
+    "(V2 · test)"
+  ],
+  [
+    "Prévisions de ventes et conseils de réapprovisionnement",
+    "Sales forecasts and restocking advice",
+    "Xaymay njaay ak ndigalu jëndaat"
+  ],
+  [
+    "Alertes de stock et dépenses atypiques",
+    "Stock alerts and unusual expenses",
+    "Yëgle stock ak depaas yu wuute"
+  ],
+  [
+    "V2 · Analyses et alertes dans Performances pour le propriétaire Premium. Prévisions selon les clôtures disponibles.",
+    "V2 · Analytics and alerts in Performance for Premium owners. Forecasts depend on available closing reports.",
+    "V2 · Njàngat ak yëgle ci Performances ngir boroom Premium. Xayma yi aju nañu ci rapooru tëj kaas yi am."
+  ],
+  [
+    "VOTRE ESPACE COMMERCIAL",
+    "YOUR BUSINESS WORKSPACE",
+    "SA BARABU JAAY"
+  ],
+  [
+    "Bienvenue dans votre espace de gestion.",
+    "Welcome to your management workspace.",
+    "Dalal jàmm ci sa barabu saytu."
+  ],
+  [
+    "Identité du commerce",
+    "Business identity",
+    "Xibaaru jaay bi"
+  ],
+  [
+    "Ces informations identifient votre établissement dans SAMA BUSINESS et pourront être reprises sur les reçus.",
+    "This information identifies your shop in SAMA BUSINESS and may appear on receipts.",
+    "Xibaar yii ñoo di xamle sa jaay ci SAMA BUSINESS te mën nañu feeñ ci resi yi."
+  ],
+  [
+    "Mes boutiques",
+    "My shops",
+    "Samay butig"
+  ],
+  [
+    "Les champs NINEA et RCCM sont facultatifs.",
+    "NINEA and RCCM fields are optional.",
+    "NINEA ak RCCM waruñu."
+  ],
+  [
+    "Paramètres régionaux",
+    "Regional settings",
+    "Réglage réew mi"
+  ],
+  [
+    "Sénégal · Franc CFA (XOF) · Fuseau horaire Africa/Dakar",
+    "Senegal · CFA franc (XOF) · Africa/Dakar time zone",
+    "Senegaal · Franc CFA (XOF) · Waxtu Africa/Dakar"
+  ],
+  [
+    "PREMIUM · SIÈGE",
+    "PREMIUM · HEAD OFFICE",
+    "PREMIUM · BUTIG BU MAG"
+  ],
+  [
+    "Équipe multi-boutiques",
+    "Multi-shop team",
+    "Ekibu butig yi"
+  ],
+  [
+    "Collaborateurs",
+    "Staff",
+    "Liggéeykat yi"
+  ],
+  [
+    "Boutiques",
+    "Shops",
+    "Butig yi"
+  ],
+  [
+    "Rechercher un collaborateur",
+    "Search staff",
+    "Seet liggéeykat"
+  ],
+  [
+    "Rechercher un nom",
+    "Search a name",
+    "Seet tur"
+  ],
+  [
+    "Filtrer par boutique",
+    "Filter by shop",
+    "Tànn butig"
+  ],
+  [
+    "Toutes les boutiques",
+    "All shops",
+    "Butig yépp"
+  ],
+  [
+    "Période",
+    "Period",
+    "Diir"
+  ],
+  [
+    "Aujourd’hui",
+    "Today",
+    "Tey"
+  ],
+  [
+    "7 jours",
+    "7 days",
+    "7 fan"
+  ],
+  [
+    "30 jours",
+    "30 days",
+    "30 fan"
+  ],
+  [
+    "7 derniers jours",
+    "Last 7 days",
+    "7 fan yi weesu"
+  ],
+  [
+    "30 derniers jours",
+    "Last 30 days",
+    "30 fan yi weesu"
+  ],
+  [
+    "Ventes attribuées aux collaborateurs, hors propriétaire. Le CA net déduit les retours de la période. Les fiches affichent les 10 dernières opérations par accès.",
+    "Sales attributed to staff, excluding the owner. Net revenue deducts returns for the period. Each profile shows its last 10 operations.",
+    "Njaay yi ñu boole ak liggéeykat yi, boroom jaay bi bokkul. CA net wàññi na delloo yi ci diir bi. Profil bu nekk won na 10 liggéey yu mujj."
+  ],
+  [
+    "＋ Ajouter un collaborateur",
+    "＋ Add staff member",
+    "＋ Yokk liggéeykat"
+  ],
+  [
+    "Nom du collaborateur",
+    "Staff member name",
+    "Turu liggéeykat bi"
+  ],
+  [
+    "Code PIN personnel (4 chiffres)",
+    "Personal PIN (4 digits)",
+    "PIN bopp (4 lim)"
+  ],
+  [
+    "Chaque collaborateur utilise son propre code, y compris le caissier et le profil consultation.",
+    "Each staff member uses their own code, including cashiers and viewers.",
+    "Liggéeykat bu nekk am na kodam, caissier ak ku xool rekk itam."
+  ],
+  [
+    "Activité de l’équipe",
+    "Team activity",
+    "Liggéeyu ekib bi"
+  ],
+  [
+    "Suivi des opérations confirmées par le serveur.",
+    "Track operations confirmed by the server.",
+    "Saytu liggéey yi serveur bi dëggal."
+  ],
+  [
+    "Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.",
+    "Unsynced offline operations are not counted. Operations without an assigned profile are grouped separately.",
+    "Liggéey yi synchroniserul duñu leen lim. Yi amul profil ñu boole leen ci benn wet."
+  ],
+  [
+    "Envoi des rapports",
+    "Report delivery",
+    "Yónnee rapoor yi"
+  ],
+  [
+    "Choisissez où recevoir votre bilan après la clôture de caisse.",
+    "Choose where to receive your summary after closing the cash register.",
+    "Tànnal fu nga bëgg jot sa rapoor ginnaaw tëj kaas."
+  ],
+  [
+    "E-mail et WhatsApp",
+    "Email and WhatsApp",
+    "Email ak WhatsApp"
+  ],
+  [
+    "Vérifier mon numéro",
+    "Verify my number",
+    "Seetal sama nimero"
+  ],
+  [
+    "Code WhatsApp · valable 10 minutes",
+    "WhatsApp code · valid for 10 minutes",
+    "Kod WhatsApp · diir 10 simili"
+  ],
+  [
+    "6 chiffres",
+    "6 digits",
+    "6 lim"
+  ],
+  [
+    "Valider le code",
+    "Confirm code",
+    "Dëggal kod bi"
+  ],
+  [
+    "Historique des envois",
+    "Delivery history",
+    "Jaar-jaaru yónnee yi"
+  ],
+  [
+    "E-mails journaliers et rapports WhatsApp. Un message accepté par Meta peut encore être en attente de livraison.",
+    "Daily emails and WhatsApp reports. A message accepted by Meta may still be awaiting delivery.",
+    "Email yu bés ak rapoor WhatsApp. Bataaxal bu Meta nangu mën na xaar ba tey ngir jot."
+  ],
+  [
+    "Actualiser l’historique",
+    "Refresh history",
+    "Yeesal jaar-jaar bi"
+  ],
+  [
+    "Le rapport récapitule la semaine du lundi au dimanche et est généré après la clôture du dimanche.",
+    "The report covers Monday through Sunday and is generated after Sunday closing.",
+    "Rapoor bi tënk na ayu-bés bi altine ba dibéer, ñu sos ko ginnaaw tëj kaas dibéer."
+  ],
+  [
+    "Sécurité du compte et des accès",
+    "Account and access security",
+    "Kaarange kont bi ak dugg yi"
+  ],
+  [
+    "Protégez le compte propriétaire et l'accès à votre espace. Ces réglages sont réservés au propriétaire.",
+    "Protect the owner account and workspace access. These settings are for the owner only.",
+    "Aaral kontu boroom jaay bi ak dugg ci sa barab. Boroom jaay bi rekk moo man a soppi réglage yii."
+  ],
+  [
+    "Mot de passe du compte",
+    "Account password",
+    "Baatu jàllu kont bi"
+  ],
+  [
+    "Modifiez le mot de passe utilisé avec votre adresse e-mail pour vous connecter à SAMA BUSINESS.",
+    "Change the password used with your email to sign in to SAMA BUSINESS.",
+    "Soppil baatu jàll bi ngay jëfandikoo ak email ngir dugg ci SAMA BUSINESS."
+  ],
+  [
+    "Modifier le mot de passe",
+    "Change password",
+    "Soppi baatu jàll"
+  ],
+  [
+    "Code PIN propriétaire",
+    "Owner PIN",
+    "PIN boroom jaay bi"
+  ],
+  [
+    "Le PIN protège l'ouverture de votre espace propriétaire après la connexion au compte.",
+    "The PIN protects access to the owner workspace after signing in.",
+    "PIN bi day aar dugg ci barabu boroom jaay bi ginnaaw connexion."
+  ],
+  [
+    "Modifier le PIN propriétaire",
+    "Change owner PIN",
+    "Soppi PIN boroom jaay bi"
+  ],
+  [
+    "Codes PIN des collaborateurs",
+    "Staff PIN codes",
+    "PIN yu liggéeykat yi"
+  ],
+  [
+    "Définissez ou réinitialisez le code personnel à 4 chiffres de chaque collaborateur.",
+    "Set or reset each staff member's personal four-digit code.",
+    "Defal walla yeesal kodu 4 lim yu liggéeykat bu nekk."
+  ],
+  [
+    "Chargement des collaborateurs…",
+    "Loading staff…",
+    "Mi ngi yeb liggéeykat yi…"
+  ],
+  [
+    "Appareils connectés",
+    "Connected devices",
+    "Aparey yi dugg"
+  ],
+  [
+    "Consulte les appareils ayant ouvert une session sur ce commerce. Tu peux révoquer à distance un appareil pour invalider ses sessions actives.",
+    "View devices signed in to this shop. You can remotely revoke a device to invalidate its active sessions.",
+    "Xool aparey yi dugg ci sa jaay. Mën nga leen tere dugg fu nga nekk."
+  ],
+  [
+    "Chargement des appareils…",
+    "Loading devices…",
+    "Mi ngi yeb aparey yi…"
+  ],
+  [
+    "Langue et préférences",
+    "Language and preferences",
+    "Làkk ak tànneef yi"
+  ],
+  [
+    "La langue actuelle se modifie depuis le sélecteur en haut de l'application.",
+    "Change the language using the selector at the top of the app.",
+    "Soppil làkk bi ci tànneekaay bi nekk ci kaw application bi."
+  ],
+  [
+    "Aide",
+    "Help",
+    "Ndimbal"
+  ],
+  [
+    "Conditions d’utilisation",
+    "Terms of use",
+    "Sàrtu jëfandikoo"
+  ],
+  [
+    "Confidentialité",
+    "Privacy",
+    "Sutura"
+  ],
+  [
+    "Les remises sont appliquées automatiquement au montant total.",
+    "Discounts are automatically applied to the total.",
+    "Wàññi yi dañuy wàññiku ci limu lépp."
+  ],
+  [
+    "Tu peux renouveler Premium dès maintenant.",
+    "You can renew Premium now.",
+    "Mën nga yeesal Premium léegi."
+  ],
+  [
+    "Premium est le forfait le plus complet. Renouvellement disponible 7 jours avant l’échéance.",
+    "Premium is the most complete plan. Renewal opens 7 days before expiry.",
+    "Premium mooy abonmaa bi gën a mat. Yeesal mën na am 7 fan bala muy jeex."
+  ],
+  [
+    "Paiement depuis la boutique principale uniquement.",
+    "Payment from the main shop only.",
+    "Fay ci butig bu mag bi rekk."
+  ],
+  [
+    "Session ou commerce introuvable. Reconnecte-toi.",
+    "Session or shop not found. Sign in again.",
+    "Gisuñu session walla jaay bi. Duggaat."
+  ],
+  [
+    "Passer à Business →",
+    "Upgrade to Business →",
+    "Dem ci Business →"
+  ],
+  [
+    "Passer à Premium →",
+    "Upgrade to Premium →",
+    "Dem ci Premium →"
+  ],
+  [
+    "Passez à une formule supérieure au tarif normal. Les jours restants ne sont pas déduits.",
+    "You can upgrade now at the standard price. No credit for the remaining days.",
+    "Mën nga dem ci abonmaa bu gën a kaw ci njëgam. Bés yi des duñu leen wàññi."
+  ],
+  [
+    "Passez à une formule supérieure au tarif normal. Les jours restants ne sont pas déduits. Vous pouvez aussi renouveler votre forfait actuel.",
+    "You can upgrade now at the standard price. No credit for the remaining days. Renewal is also available.",
+    "Mën nga dem ci abonmaa bu gën a kaw ci njëgam. Bés yi des duñu leen wàññi. Mën nga yeesal itam."
+  ]
+];
+for (const [source,en,wo] of samaI18nPhase6) {
   if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
   if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
 }
