@@ -6086,6 +6086,249 @@ Object.assign(translations.wo, {
   "Renouveler Premium →": "Yeesal Premium →"
 });
 
+/* I18N: shared exact labels; preserve existing reviewed translations. */
+const samaI18nPhase1 = [
+  [
+    "Commerce introuvable : opération hors connexion non enregistrée.",
+    "Shop not found: offline operation not saved.",
+    "Gisuñu sa jaay bi: liggéey bi ci hors connexion aaruwul."
+  ],
+  [
+    "Une opération est déjà en cours. Patientez.",
+    "An operation is already in progress. Please wait.",
+    "Liggéey bi mi ngi dox. Xaaral."
+  ],
+  [
+    "Profil ou forfait non autorisé.",
+    "Profile or plan not authorized.",
+    "Sa profil walla abonmaa amul ndigal."
+  ],
+  [
+    "Session expirée. Rouvrez votre profil.",
+    "Session expired. Reopen your profile.",
+    "Diiru dugg bi jeex na. Ubbil sa profil."
+  ],
+  [
+    "Profil modifié. Veuillez réessayer.",
+    "Profile changed. Please try again.",
+    "Profil bi soppeeku na. Jéemaatal."
+  ],
+  [
+    "Caisse locale différente.",
+    "Different local cash register.",
+    "Kaas bi ci aparey bi wuute na."
+  ],
+  [
+    "Chargement…",
+    "Loading…",
+    "Mi ngi yeb…"
+  ],
+  [
+    "Ex. Boutique Médina",
+    "E.g. Medina shop",
+    "Misaal: Butig Médina"
+  ],
+  [
+    "Sélectionne un espace.",
+    "Select a workspace.",
+    "Tànnal sa barab liggéey."
+  ],
+  [
+    "Accès indisponible pour cet espace.",
+    "Access unavailable for this workspace.",
+    "Mënuloo dugg ci barab bii."
+  ],
+  [
+    "Espace modifié.",
+    "Workspace changed.",
+    "Barab liggéey bi soppeeku na."
+  ],
+  [
+    "Données non disponibles hors connexion. Connecte-toi pour les télécharger.",
+    "Data unavailable offline. Connect to download it.",
+    "Xibaar yi amul ci hors connexion. Dugg ci Internet ngir yeb leen."
+  ],
+  [
+    "Commerce modifié. Actualise la caisse.",
+    "Shop changed. Refresh the cash register.",
+    "Jaay bi soppeeku na. Yeesal kaas bi."
+  ],
+  [
+    "Période de caisse invalide.",
+    "Invalid cash register period.",
+    "Diiru kaas bi baaxul."
+  ],
+  [
+    "Le service sécurisé est indisponible.",
+    "The secure service is unavailable.",
+    "Service bi ñu aar jàppandiwul."
+  ],
+  [
+    "Une caisse existe déjà pour cette journée.",
+    "A cash register already exists for this day.",
+    "Kaas am na ba noppi ci bés bii."
+  ],
+  [
+    "Saisissez le montant compté.",
+    "Enter the counted amount.",
+    "Bindal xaalis bi nga lim."
+  ],
+  [
+    "Le montant compté est invalide.",
+    "The counted amount is invalid.",
+    "Limu xaalis bi baaxul."
+  ],
+  [
+    "La caisse demandée est introuvable.",
+    "The requested cash register was not found.",
+    "Gisuñu kaas bi nga laaj."
+  ],
+  [
+    "Cette caisse est déjà clôturée.",
+    "This cash register is already closed.",
+    "Tëj nañu kaas bii ba noppi."
+  ],
+  [
+    "Vérifier les alertes",
+    "Check alerts",
+    "Seetal yégle yi"
+  ],
+  [
+    "Aucun signal sur les données analysées.",
+    "No alerts in the analyzed data.",
+    "Amul yégle ci xibaar yi ñu seet."
+  ],
+  [
+    "Langue de dictée",
+    "Dictation language",
+    "Làkku wax bi"
+  ],
+  [
+    "Annuler la dictée",
+    "Cancel dictation",
+    "Bayyi wax bi"
+  ],
+  [
+    "Écoute en cours…",
+    "Listening…",
+    "Mi ngi déglu…"
+  ],
+  [
+    "Dictée indisponible sur cet appareil.",
+    "Dictation unavailable on this device.",
+    "Wax ngir bind jàppandiwul ci aparey bii."
+  ],
+  [
+    "Aucune donnée sur la période.",
+    "No data for this period.",
+    "Amul xibaar ci diir bii."
+  ],
+  [
+    "Ce rôle est déjà attribué.",
+    "This role is already assigned.",
+    "Jox nañu sas bii ba noppi."
+  ],
+  [
+    "Ex. Écart de caisse",
+    "E.g. Cash discrepancy",
+    "Misaal: Wuute ci kaas bi"
+  ],
+  [
+    "Votre message…",
+    "Your message…",
+    "Sa bataaxal…"
+  ],
+  [
+    "Modifiez la priorité ou le statut.",
+    "Change the priority or status.",
+    "Soppil li jiitu walla tolluwaay bi."
+  ],
+  [
+    "Ex. Boutique, supérette, alimentation",
+    "E.g. Shop, minimarket, grocery",
+    "Misaal: Butig, supeereet, jaayukaayu lekk"
+  ],
+  [
+    "Rue, quartier, repère…",
+    "Street, neighborhood, landmark…",
+    "Mbed, gox, màndarga…"
+  ],
+  [
+    "Numéro NINEA (facultatif)",
+    "NINEA number (optional)",
+    "Nimero NINEA (warul)"
+  ],
+  [
+    "Numéro RCCM (facultatif)",
+    "RCCM number (optional)",
+    "Nimero RCCM (warul)"
+  ],
+  [
+    "Merci pour votre achat et à bientôt !",
+    "Thank you for your purchase. See you soon!",
+    "Jërëjëf ci sa jënd. Ba beneen yoon !"
+  ],
+  [
+    "Dettes fournisseurs",
+    "Supplier debts",
+    "Bor yu joxekat yi"
+  ],
+  [
+    "Reste à payer",
+    "Outstanding balance",
+    "Li des a fay"
+  ],
+  [
+    "Ticket de vente",
+    "Sales receipt",
+    "Kayitu njaay"
+  ],
+  [
+    "Montant reçu du client",
+    "Amount received from customer",
+    "Xaalis bi jëndkat bi joxe"
+  ],
+  [
+    "Monnaie à rendre",
+    "Change to give",
+    "Weccit wi war a dellu"
+  ],
+  [
+    "Synchronisation en attente",
+    "Sync pending",
+    "Synchronisation bi xaar na"
+  ],
+  [
+    "Autorisez les fenêtres surgissantes pour imprimer.",
+    "Allow pop-up windows to print.",
+    "Mayal palanteer yiy ubbeeku ngir móol."
+  ],
+  [
+    "Bon d’approvisionnement",
+    "Purchase order",
+    "Kayitu jënd"
+  ],
+  [
+    "Accès rapide",
+    "Quick access",
+    "Dugg bu gaaw"
+  ],
+  [
+    "Fournisseur",
+    "Supplier",
+    "Joxekat"
+  ],
+  [
+    "Approvisionnements et dettes fournisseurs",
+    "Purchases and supplier debts",
+    "Jënd ak bor yu joxekat yi"
+  ]
+];
+for (const [source,en,wo] of samaI18nPhase1) {
+  if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
+  if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
+}
+
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
