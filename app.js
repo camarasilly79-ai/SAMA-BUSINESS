@@ -6329,6 +6329,464 @@ for (const [source,en,wo] of samaI18nPhase1) {
   if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
 }
 
+/* Phase 2: additional exact interface messages. */
+const samaI18nPhase2 = [
+  [
+    "Internet rétabli. Rouvre ton espace avec le PIN pour synchroniser les opérations en attente.",
+    "Internet restored. Reopen your workspace with your PIN to sync pending operations.",
+    "Internet dellusi na. Ubbil sa barab ak PIN ngir synchroniser liggéey yi des."
+  ],
+  [
+    "Connecte-toi pour gérer les boutiques.",
+    "Sign in to manage shops.",
+    "Dugg ngir saytu butig yi."
+  ],
+  [
+    "Abonnement géré par la boutique principale. Pour changer de boutique, revenez aux profils.",
+    "Subscription managed by the main shop. Return to profiles to switch shops.",
+    "Butig bu mag bi moo saytu abonmaa bi. Dellul ci profil yi ngir soppi butig."
+  ],
+  [
+    "Boutique rattachée. Revenez aux profils pour changer de boutique.",
+    "Shop linked. Return to profiles to switch shops.",
+    "Lënkale nañu butig bi. Dellul ci profil yi ngir soppi butig."
+  ],
+  [
+    "Hors connexion · Choisis un espace déjà ouvert avec son PIN sur cet appareil.",
+    "Offline · Select a workspace previously opened with its PIN on this device.",
+    "Hors connexion · Tànnal barab bi nga ubbi woon ak PIN ci aparey bii."
+  ],
+  [
+    "Abonnement expiré ou non vérifié. Les nouvelles opérations sont bloquées.",
+    "Subscription expired or unverified. New operations are blocked.",
+    "Abonmaa bi jeex na walla seetuwul. Liggéey yu bees tëj nañu."
+  ],
+  [
+    "Rouvre ton profil propriétaire pour continuer.",
+    "Reopen your owner profile to continue.",
+    "Ubbil sa profil boroom jaay ngir kontine."
+  ],
+  [
+    "Préparation du paiement sécurisé…",
+    "Preparing secure payment…",
+    "Mi ngi waajal fay bi bu wóor…"
+  ],
+  [
+    "Seul le propriétaire peut modifier ces informations.",
+    "Only the owner can edit this information.",
+    "Boroom jaay bi rekk moo man a soppi xibaar yii."
+  ],
+  [
+    "Révocation de l’appareil…",
+    "Revoking device access…",
+    "Mi ngi tere aparey bi dugg…"
+  ],
+  [
+    "Appareil révoqué. Ses sessions actives ont été invalidées.",
+    "Device access revoked. Active sessions invalidated.",
+    "Tere nañu aparey bi dugg. Session yi doxoon jeex nañu."
+  ],
+  [
+    "Accès réservé au propriétaire.",
+    "Owner access only.",
+    "Boroom jaay bi rekk moo man a dugg."
+  ],
+  [
+    "Le nouveau mot de passe doit contenir au moins 8 caractères.",
+    "The new password must contain at least 8 characters.",
+    "Baatu jàll bu bees bi war na am lu néew 8 araf."
+  ],
+  [
+    "Mot de passe du compte modifié avec succès.",
+    "Account password changed successfully.",
+    "Soppi nañu baatu jàll bi."
+  ],
+  [
+    "Choisis un PIN différent de l'ancien.",
+    "Choose a PIN different from the old one.",
+    "Tànnal PIN bu wuute ak bu njëkk bi."
+  ],
+  [
+    "PIN propriétaire modifié avec succès.",
+    "Owner PIN changed successfully.",
+    "Soppi nañu PIN boroom jaay bi."
+  ],
+  [
+    "Seul le propriétaire peut modifier ces PIN.",
+    "Only the owner can change these PINs.",
+    "Boroom jaay bi rekk moo man a soppi PIN yii."
+  ],
+  [
+    "PIN du collaborateur modifié avec succès. Le nouveau code est enregistré.",
+    "Staff PIN changed successfully. The new code is saved.",
+    "Soppi nañu PIN liggéeykat bi. Aar nañu kod bu bees bi."
+  ],
+  [
+    "Chargement de l’activité…",
+    "Loading activity…",
+    "Mi ngi yeb liggéey yi…"
+  ],
+  [
+    "Connectez-vous à Internet pour consulter l’activité de l’équipe.",
+    "Connect to the Internet to view team activity.",
+    "Dugg ci Internet ngir xool liggéeyu ekib bi."
+  ],
+  [
+    "Seul le propriétaire peut gérer les profils.",
+    "Only the owner can manage profiles.",
+    "Boroom jaay bi rekk moo man a saytu profil yi."
+  ],
+  [
+    "Seul le propriétaire peut modifier les profils.",
+    "Only the owner can edit profiles.",
+    "Boroom jaay bi rekk moo man a soppi profil yi."
+  ],
+  [
+    "Vérifie le nom et le rôle du collaborateur.",
+    "Check the staff member's name and role.",
+    "Seetal tur ak sasu liggéeykat bi."
+  ],
+  [
+    "Aucun envoi enregistré.",
+    "No deliveries recorded.",
+    "Aaruñu benn yónnee."
+  ],
+  [
+    "Envoi non confirmé. Actualisez l’historique.",
+    "Delivery unconfirmed. Refresh history.",
+    "Dëggaluñu yónnee bi. Yeesal jaar-jaar bi."
+  ],
+  [
+    "Connexion Internet nécessaire.",
+    "Internet connection required.",
+    "Soxla na Internet."
+  ],
+  [
+    "Indiquez le numéro avec son indicatif, par exemple +221.",
+    "Enter the number with its country code, e.g. +221.",
+    "Bindal nimero bi ak kodu réew mi, misaal +221."
+  ],
+  [
+    "Vérification indisponible.",
+    "Verification unavailable.",
+    "Seet bi jàppandiwul."
+  ],
+  [
+    "Vérifiez le numéro avant d’activer WhatsApp.",
+    "Verify the number before enabling WhatsApp.",
+    "Seetal nimero bi bala ngay tàmbali WhatsApp."
+  ],
+  [
+    "Module de sécurité indisponible.",
+    "Security module unavailable.",
+    "Module kaarange bi jàppandiwul."
+  ],
+  [
+    "La session propriétaire n'a pas pu être ouverte.",
+    "Could not open owner session.",
+    "Mënuñu ubbi session boroom jaay bi."
+  ],
+  [
+    "Seul le propriétaire peut sauvegarder les anciennes données.",
+    "Only the owner can back up old data.",
+    "Boroom jaay bi rekk moo man a aar xibaar yu yàgg yi."
+  ],
+  [
+    "Seul le propriétaire peut récupérer ces données.",
+    "Only the owner can recover this data.",
+    "Boroom jaay bi rekk moo man a delloo xibaar yii."
+  ],
+  [
+    "Télécharge d'abord une sauvegarde de sécurité.",
+    "Download a backup first.",
+    "Jëkkal yeb koppi kaarange."
+  ],
+  [
+    "Le commerce actif a changé. Relance la récupération.",
+    "Active shop changed. Restart recovery.",
+    "Jaay biy dox soppeeku na. Tàmbaliwaat delloo xibaar yi."
+  ],
+  [
+    "Aucun profil actif",
+    "No active profile",
+    "Amul profil buy dox"
+  ],
+  [
+    "Stock, prix ou quantité invalide.",
+    "Invalid stock, price or quantity.",
+    "Stock, njëg walla lim baaxul."
+  ],
+  [
+    "Vente en conflit : vérification manuelle nécessaire.",
+    "Sale conflict: manual review required.",
+    "Njaay bi am na jafe-jafe: war nañu ko seet."
+  ],
+  [
+    "Ticket indisponible. Vérifiez l’historique des ventes.",
+    "Receipt unavailable. Check sales history.",
+    "Kayitu njaay bi jàppandiwul. Seetal jaar-jaaru njaay yi."
+  ],
+  [
+    "Connectez-vous à Internet pour consulter les analyses avancées.",
+    "Connect to the Internet to view advanced analytics.",
+    "Dugg ci Internet ngir xool njàngat yu xóot yi."
+  ],
+  [
+    "Chargement des analyses…",
+    "Loading analytics…",
+    "Mi ngi yeb njàngat yi…"
+  ],
+  [
+    "Calcul des résultats…",
+    "Calculating results…",
+    "Mi ngi xayma njuréef yi…"
+  ],
+  [
+    "Chargement des rapports…",
+    "Loading reports…",
+    "Mi ngi yeb raapoor yi…"
+  ],
+  [
+    "Autorisez les fenêtres surgissantes pour exporter le PDF.",
+    "Allow pop-ups to export the PDF.",
+    "Mayal palanteer yiy ubbeeku ngir génne PDF bi."
+  ],
+  [
+    "Synthèse des ventes et de la caisse",
+    "Sales and cash register summary",
+    "Tënk njaay yi ak kaas bi"
+  ],
+  [
+    "Chargement du stock…",
+    "Loading stock…",
+    "Mi ngi yeb stock bi…"
+  ],
+  [
+    "Limite de 100 produits par validation dépassée.",
+    "Limit of 100 products per confirmation exceeded.",
+    "Jéggi nga digalu 100 mbir ci benn dëggal."
+  ],
+  [
+    "Vérifiez les quantités et le motif du comptage.",
+    "Check quantities and the reason for counting.",
+    "Seetal lim yi ak sabab lim bi."
+  ],
+  [
+    "Vérification…",
+    "Checking…",
+    "Mi ngi seet…"
+  ],
+  [
+    "Transfert enregistré. Mise à jour du stock…",
+    "Transfer saved. Updating stock…",
+    "Aar nañu transfert bi. Ñu ngi yeesal stock bi…"
+  ],
+  [
+    "Transfert enregistré. Synchronisez le stock avant toute vente.",
+    "Transfer saved. Sync stock before selling.",
+    "Aar nañu transfert bi. Synchroniser stock bi bala ngay jaay."
+  ],
+  [
+    "Chargement...",
+    "Loading...",
+    "Mi ngi yeb..."
+  ],
+  [
+    "Règlement enregistré avec succès.",
+    "Payment recorded successfully.",
+    "Aar nañu fay bi."
+  ],
+  [
+    "Réessayer avec la même référence",
+    "Retry with the same reference",
+    "Jéemaat ak màndarga bi"
+  ],
+  [
+    "Vérifiez le fournisseur, la facture et le paiement.",
+    "Check the supplier, invoice and payment.",
+    "Seetal joxekat bi, faktuur bi ak fay bi."
+  ],
+  [
+    "Vérifiez les produits, quantités et prix.",
+    "Check products, quantities and prices.",
+    "Seetal mbir yi, lim yi ak njëg yi."
+  ],
+  [
+    "Regroupez les quantités du même produit sur une seule ligne.",
+    "Combine quantities of the same product on one line.",
+    "Bennal lim yu benn mbir ci benn rëdd."
+  ],
+  [
+    "Ex. Produit défectueux, erreur de vente…",
+    "E.g. Damaged product, sale error…",
+    "Misaal: mbir bu yàqu, njuumte ci njaay…"
+  ],
+  [
+    "Enregistrement sécurisé du retour…",
+    "Securely recording return…",
+    "Mi ngi aar delloo mbir bi…"
+  ],
+  [
+    "Le serveur n'a pas confirmé le produit.",
+    "The server did not confirm the product.",
+    "Serveur bi dëggalul mbir bi."
+  ],
+  [
+    "Le consultant ne peut pas clôturer la caisse.",
+    "The viewer cannot close the cash register.",
+    "Ku xool rekk mënul tëj kaas bi."
+  ],
+  [
+    "Caisse clôturée localement. Rapport définitif et envoi après synchronisation.",
+    "Cash register closed locally. Final report and delivery after sync.",
+    "Tëj nañu kaas bi ci aparey bi. Raapoor ak yónnee ginnaaw synchronisation."
+  ],
+  [
+    "Commerce non identifié.",
+    "Shop not identified.",
+    "Xamewuñu jaay bi."
+  ],
+  [
+    "Autorisation expirée. Reconnecte-toi à Internet.",
+    "Authorization expired. Reconnect to the Internet.",
+    "Ndigal bi jeex na. Dellul ci Internet."
+  ],
+  [
+    "Session employé indisponible.",
+    "Staff session unavailable.",
+    "Session liggéeykat bi jàppandiwul."
+  ],
+  [
+    "Cette opération nécessite Internet.",
+    "This operation requires Internet.",
+    "Liggéey bii soxla na Internet."
+  ],
+  [
+    "Session modifiée. Actualisez les données.",
+    "Session changed. Refresh data.",
+    "Session bi soppeeku na. Yeesal xibaar yi."
+  ],
+  [
+    "Produit non sélectionné.",
+    "No product selected.",
+    "Tànnoo benn mbir."
+  ],
+  [
+    "Quantité invalide.",
+    "Invalid quantity.",
+    "Lim bi baaxul."
+  ],
+  [
+    "Libellé de dépense invalide.",
+    "Invalid expense description.",
+    "Tur depaas bi baaxul."
+  ],
+  [
+    "Montant de dépense invalide.",
+    "Invalid expense amount.",
+    "Limu depaas bi baaxul."
+  ],
+  [
+    "Connexion Internet requise pour clôturer la caisse.",
+    "Internet connection required to close the cash register.",
+    "Soxla na Internet ngir tëj kaas bi."
+  ],
+  [
+    "Synchronisation en cours. Réessaie après sa fin.",
+    "Sync in progress. Retry when it finishes.",
+    "Synchronisation mi ngi dox. Jéemaat bu jeexee."
+  ],
+  [
+    "Clôture bloquée : des opérations restent à synchroniser ou à régulariser.",
+    "Closing blocked: operations still need syncing or correction.",
+    "Tëj kaas bi taxaw na: am na liggéey yu war a synchroniser walla jubanti."
+  ],
+  [
+    "Clôture bloquée : vérifiez les opérations en conflit.",
+    "Closing blocked: review conflicting operations.",
+    "Tëj kaas bi taxaw na: seetal liggéey yi am jafe-jafe."
+  ],
+  [
+    "Clôture enregistrée. Rouvrez le profil pour consulter le rapport.",
+    "Closing saved. Reopen your profile to view the report.",
+    "Aar nañu tëj kaas bi. Ubbil sa profil ngir xool raapoor bi."
+  ],
+  [
+    "Stocks et dépenses · 28 derniers jours",
+    "Stock and expenses · Last 28 days",
+    "Stock ak depaas · 28 fan yi weesu"
+  ],
+  [
+    "Analyse indisponible. Actualisez les performances puis réessayez.",
+    "Analytics unavailable. Refresh performance and retry.",
+    "Njàngat bi jàppandiwul. Yeesal performance yi te jéemaat."
+  ],
+  [
+    "Dictée indisponible ici. Utilisez le clavier ou son micro.",
+    "Dictation unavailable here. Use the keyboard or its microphone.",
+    "Wax ngir bind jàppandiwul fii. Jëfandikool clavier bi walla micro bi."
+  ],
+  [
+    "Aucun texte reconnu. Réessayez ou utilisez le clavier.",
+    "No text recognized. Retry or use the keyboard.",
+    "Xamewuñu benn mbind. Jéemaatal walla jëfandikoo clavier bi."
+  ],
+  [
+    "Analyse Premium · période choisie",
+    "Premium analytics · Selected period",
+    "Njàngat Premium · Diir bi nga tànn"
+  ],
+  [
+    "Prévisions IA · dès aujourd’hui",
+    "AI forecasts · Starting today",
+    "Xayma IA · Dale ko tey"
+  ],
+  [
+    "Lecture des clôtures synchronisées…",
+    "Reading synced cash closings…",
+    "Mi ngi jàng tëj kaas yi synchroniser…"
+  ],
+  [
+    "Détail par jour",
+    "Daily breakdown",
+    "Benn bés bu nekk"
+  ],
+  [
+    "Prévisions indisponibles. Actualisez les rapports.",
+    "Forecasts unavailable. Refresh reports.",
+    "Xayma yi jàppandiwuñu. Yeesal raapoor yi."
+  ],
+  [
+    "Connexion requise pour consulter les chiffres synchronisés.",
+    "Connection required to view synced figures.",
+    "Soxla na Internet ngir xool lim yi synchroniser."
+  ],
+  [
+    "Que s’est-il passé ? À quel moment ?",
+    "What happened? When?",
+    "Lan moo xew? Kañ la xew?"
+  ],
+  [
+    "Complétez les champs sans espaces inutiles.",
+    "Complete fields without unnecessary spaces.",
+    "Bindal li ñu laaj, bul yokk barab yu amul solo."
+  ],
+  [
+    "Consulte ta boîte mail et tes courriers indésirables.",
+    "Check your inbox and spam folder.",
+    "Xoolal sa email ak bataaxal yi ñu tëye."
+  ],
+  [
+    "Envoi impossible. Vérifie ta connexion et réessaie dans une minute.",
+    "Unable to send. Check your connection and retry in a minute.",
+    "Mënuñu yónnee. Seetal Internet bi te jéemaat ci benn simili."
+  ]
+];
+for (const [source,en,wo] of samaI18nPhase2) {
+  if (!Object.prototype.hasOwnProperty.call(translations.en,source)) translations.en[source]=en;
+  if (!Object.prototype.hasOwnProperty.call(translations.wo,source)) translations.wo[source]=wo;
+}
+
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
