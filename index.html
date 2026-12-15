@@ -18,7 +18,7 @@
    <script src="features.js?v=109.4-i18n" defer></script>
 <script src="pilot.js?v=release88" defer></script>
 <script src="app.js?v=111.3.1" defer></script>
-<script src="commerce.js?v=110.1" defer></script>
+<script src="commerce.js?v=111.3.2" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=110.2" defer></script>
 <link rel="stylesheet" href="mobile-tools.css?v=111.3.1">
@@ -156,6 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
+<link rel="stylesheet" href="compact-nav.css?v=111.3.2">
+<script defer src="compact-nav.js?v=111.3.2"></script>
 </head>
 
 <body>
@@ -430,15 +432,15 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                   <div class="subscription-rate-row"><div><span>12 mois</span><small>−10 % · 3 600 FCFA <span>économisés</span></small></div><strong>32 400 <small>FCFA</small></strong></div>
                 </section>
                 <ul class="subscription-feature-list">
-              <li>Ventes et retours</li>
+              <li>Vente rapide, retours et reçus imprimables</li>
+              <li>Partage des reçus par WhatsApp</li>
               <li>Produits, stock et alertes</li>
-              <li>Dépenses et caisse</li>
-              <li>Carnet de crédits clients</li>
-              <li>Calcul des bénéfices</li>
+              <li>Caisse, dépenses et bénéfices</li>
+              <li>Crédits clients et remboursements partiels</li>
               <li>Rapports journaliers et hebdomadaires</li>
-              <li>Espaces propriétaire et gestionnaire</li>
-              <li>Fonctionnement hors connexion</li>
-              <li>Français, anglais et wolof</li>
+              <li>Propriétaire et gestionnaire</li>
+              <li>Hors connexion après une première connexion</li>
+              <li>Français, wolof et anglais</li>
             </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
                 <button type="button" class="subscription-plan-button" data-unitech-plan="starter">Choisir Starter <span aria-hidden="true">→</span></button>
@@ -460,14 +462,14 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 </section>
                 <ul class="subscription-feature-list">
               <li>Tout Starter, plus</li>
-              <li>Espace caissier</li>
-              <li>Fournisseurs, dettes et achats groupés</li>
-              <li>Factures et devis</li>
-              <li>Tickets WhatsApp et Bluetooth BLE compatible · pilote</li>
-              <li>Codes-barres · lecteur ou caméra compatible</li>
+              <li>Profil caissier et panier multiproduit</li>
+              <li>Fournisseurs, achats groupés et dettes</li>
+              <li>Devis et factures</li>
+              <li>Codes-barres et impression Bluetooth compatible (pilote)</li>
+              <li>Échéances et relances manuelles des clients</li>
+              <li>Inventaires et mouvements de stock</li>
+              <li>Statistiques détaillées</li>
               <li>Rapports mensuels et trimestriels</li>
-              <li>Créances, échéances et relances manuelles</li>
-              <li>Statistiques détaillées et inventaires</li>
             </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
                 <button type="button" class="subscription-plan-button" data-unitech-plan="business">Choisir Business <span aria-hidden="true">→</span></button>
@@ -489,15 +491,13 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 </section>
                 <ul class="subscription-feature-list">
               <li>Tout Business, plus</li>
-              <li>Gestion multi-boutiques</li>
+              <li>Gestion et changement de boutique</li>
+              <li>Équipes et transferts de stock entre boutiques</li>
+              <li>Ventes, bénéfices et dépenses consolidés</li>
+              <li>Suivi des stocks et caisses du groupe</li>
               <li>Rapports semestriels et annuels</li>
-              <li>Transferts de stock entre boutiques</li>
-              <li>Tableau de bord consolidé</li>
-              <li>Indicateurs de performance avancés</li>
-              <li>Prévisions et recommandations IA locale · pilote</li>
-              <li>Alertes intelligentes · pilote</li>
-              <li>Assistance vocale en wolof · à venir</li>
-              <li>Support prioritaire · à venir</li>
+              <li>Objectifs de vente et indicateurs avancés</li>
+              <li>Prévisions locales et alertes intelligentes (pilote)</li>
             </ul>
                 <p class="subscription-plan-note">Facturation mensuelle</p>
                 <button type="button" class="subscription-plan-button" data-unitech-plan="premium">Choisir Premium <span aria-hidden="true">→</span></button>

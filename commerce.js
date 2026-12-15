@@ -5,41 +5,13 @@ for(const [fr,[en,wo]] of Object.entries({
   "The essentials for your shop.",
   "Li sa bitig soxla."
  ],
- "Ventes et retours": [
-  "Sales and returns",
-  "Njaay ak delloo"
- ],
  "Produits, stock et alertes": [
   "Products, stock and alerts",
   "Mbir yi, stok ak yégle yi"
  ],
- "Dépenses et caisse": [
-  "Expenses and cash register",
-  "Génne ak kese"
- ],
- "Carnet de crédits clients": [
-  "Customer credit book",
-  "Kaye boru kiliyaan yi"
- ],
- "Calcul des bénéfices": [
-  "Profit calculation",
-  "Waññi njariñ"
- ],
  "Rapports journaliers et hebdomadaires": [
   "Daily and weekly reports",
   "Rapooru bés ak ayu-bés"
- ],
- "Espaces propriétaire et gestionnaire": [
-  "Owner and manager profiles",
-  "Boroom ak saytukat"
- ],
- "Fonctionnement hors connexion": [
-  "Offline mode",
-  "Doxal te amul internet"
- ],
- "Français, anglais et wolof": [
-  "French, English and Wolof",
-  "Farañse, Àngale ak Wolof"
  ],
  "Pour les commerces en croissance.": [
   "For growing businesses.",
@@ -49,37 +21,9 @@ for(const [fr,[en,wo]] of Object.entries({
   "Everything in Starter, plus",
   "Lépp lu ci Starter ak"
  ],
- "Espace caissier": [
-  "Cashier profile",
-  "Palaasu caissier"
- ],
- "Fournisseurs, dettes et achats groupés": [
-  "Suppliers, debts and bulk purchases",
-  "Fournisèer yi, bor ak jënd yu bokk"
- ],
- "Factures et devis": [
-  "Invoices and quotes",
-  "Faktuur ak devis"
- ],
- "Tickets WhatsApp et Bluetooth BLE compatible · pilote": [
-  "WhatsApp and compatible BLE receipts · pilot",
-  "Tike WhatsApp ak BLE · ci seetlu"
- ],
- "Codes-barres · lecteur ou caméra compatible": [
-  "Barcodes · reader or supported camera",
-  "Kood · lektër walla kamera"
- ],
  "Rapports mensuels et trimestriels": [
   "Monthly and quarterly reports",
   "Rapooru weer ak ñetti weer"
- ],
- "Créances, échéances et relances manuelles": [
-  "Receivables, due dates and manual reminders",
-  "Bor, bésub fey ak fàttali"
- ],
- "Statistiques détaillées et inventaires": [
-  "Detailed statistics and inventories",
-  "Xibaar yu leer ak limu stok"
  ],
  "Le pilotage complet de son entreprise.": [
   "Manage your entire business.",
@@ -89,41 +33,89 @@ for(const [fr,[en,wo]] of Object.entries({
   "Everything in Business, plus",
   "Lépp lu ci Business ak"
  ],
- "Gestion multi-boutiques": [
-  "Multiple stores",
-  "Saytu ay bitig"
- ],
  "Rapports semestriels et annuels": [
   "Half-year and annual reports",
   "Rapooru juróom-benn weer ak at"
  ],
- "Transferts de stock entre boutiques": [
-  "Stock transfers between stores",
-  "Yóbbu stok ci beneen bitig"
+ "Vente rapide, retours et reçus imprimables": [
+  "Quick sales, returns and printable receipts",
+  "Jaay léegi, delloo ak móol tike"
  ],
- "Tableau de bord consolidé": [
-  "Consolidated dashboard",
-  "Tablo bu bokk"
+ "Partage des reçus par WhatsApp": [
+  "Share receipts via WhatsApp",
+  "Séddoo tike ci WhatsApp"
  ],
- "Indicateurs de performance avancés": [
-  "Advanced performance metrics",
-  "Xibaaru doxinu liggéey"
+ "Caisse, dépenses et bénéfices": [
+  "Cash register, expenses and profit",
+  "Kese, génne ak njariñ"
  ],
- "Prévisions et recommandations IA locale · pilote": [
-  "Local AI forecasts and recommendations · pilot",
-  "Yéene ak xelal IA · ci seetlu"
+ "Crédits clients et remboursements partiels": [
+  "Customer credit and partial repayments",
+  "Boru kiliyaan ak fey ndànk-ndànk"
  ],
- "Alertes intelligentes · pilote": [
-  "Smart alerts · pilot",
-  "Yégle yu xarañ · ci seetlu"
+ "Propriétaire et gestionnaire": [
+  "Owner and manager",
+  "Boroom ak saytukat"
  ],
- "Assistance vocale en wolof · à venir": [
-  "Wolof voice assistance · planned",
-  "Ndimbalu baat ci wolof · dina ñëw"
+ "Hors connexion après une première connexion": [
+  "Offline after the first sign-in",
+  "Doxal te amul internet gannaaw njëkk a dugg"
  ],
- "Support prioritaire · à venir": [
-  "Priority support · planned",
-  "Ndimbal bu jiitu · dina ñëw"
+ "Français, wolof et anglais": [
+  "French, Wolof and English",
+  "Farañse, wolof ak àngale"
+ ],
+ "Profil caissier et panier multiproduit": [
+  "Cashier profile and multi-item cart",
+  "Palaasu caissier ak jaay ay mbir benn yoon"
+ ],
+ "Fournisseurs, achats groupés et dettes": [
+  "Suppliers, bulk purchases and debts",
+  "Fournisèer yi, jënd yu bokk ak bor"
+ ],
+ "Devis et factures": [
+  "Quotes and invoices",
+  "Devis ak faktuur"
+ ],
+ "Codes-barres et impression Bluetooth compatible (pilote)": [
+  "Barcodes and compatible Bluetooth printing (pilot)",
+  "Kood ak móol ci Bluetooth bu ànd (ci seetlu)"
+ ],
+ "Échéances et relances manuelles des clients": [
+  "Due dates and manual customer reminders",
+  "Bésub fey ak fàttali kiliyaan yi"
+ ],
+ "Inventaires et mouvements de stock": [
+  "Inventory counts and stock movements",
+  "Limu stok ak dugg ak génn"
+ ],
+ "Statistiques détaillées": [
+  "Detailed statistics",
+  "Xibaar yu leer"
+ ],
+ "Gestion et changement de boutique": [
+  "Manage and switch stores",
+  "Saytu ak soppi bitig"
+ ],
+ "Équipes et transferts de stock entre boutiques": [
+  "Teams and stock transfers across stores",
+  "Ékip ak yóbbu stok ci beneen bitig"
+ ],
+ "Ventes, bénéfices et dépenses consolidés": [
+  "Combined sales, profit and expenses",
+  "Njaay, njariñ ak génne ci bitig yépp"
+ ],
+ "Suivi des stocks et caisses du groupe": [
+  "Stock and cash registers across stores",
+  "Stok ak kese ci bitig yépp"
+ ],
+ "Objectifs de vente et indicateurs avancés": [
+  "Sales goals and advanced metrics",
+  "Li ñu bëgg jaay ak xibaaru liggéey"
+ ],
+ "Prévisions locales et alertes intelligentes (pilote)": [
+  "Local forecasts and smart alerts (pilot)",
+  "Xalaatu njaay ak yégle yu xarañ (ci seetlu)"
  ]
 })){
  translations.en[fr]=en;
