@@ -15,10 +15,10 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=113" defer></script>
+   <script src="features.js?v=113.1" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=113" defer></script>
-<script src="commerce.js?v=113" defer></script>
+<script src="app.js?v=113.1" defer></script>
+<script src="commerce.js?v=113.1" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
 <link rel="stylesheet" href="mobile-tools.css?v=111.3.1">
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=113">
-<script defer src="compact-nav.js?v=113"></script>
+<link rel="stylesheet" href="compact-nav.css?v=113.1">
+<script defer src="compact-nav.js?v=113.1"></script>
 </head>
 
 <body>
@@ -724,7 +724,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <details class="inventory-section"><summary>Inventaire physique</summary><p class="muted">Renseignez uniquement les produits comptés. Les champs vides ne modifient pas le stock.</p>
             <p class="muted" id="inventoryHelp" data-sama-user-text></p><label for="inventorySearch">Rechercher un produit</label><input id="inventorySearch" type="search" autocomplete="off">
             <div id="inventoryCountList" class="inventory-count-list"></div>
-            <div id="inventoryPreview" role="status" data-sama-user-text style="white-space:pre-line;font-weight:600;line-height:1.6"></div><label for="inventoryReason">Motif obligatoire</label><input id="inventoryReason" maxlength="200" minlength="5" placeholder="Ex. : inventaire physique, perte, casse...">
+            <p id="countNotice" role="status" data-sama-user-text></p><div id="inventoryPreview" role="status" data-sama-user-text style="white-space:pre-line;font-weight:600;line-height:1.6"></div><label for="inventoryReason">Motif obligatoire</label><input id="inventoryReason" maxlength="200" minlength="5" placeholder="Ex. : inventaire physique, perte, casse...">
             <button type="button" id="inventorySubmit" class="button primary">Valider le comptage</button><p class="muted">Renseignez les quantités réellement comptées pour actualiser votre stock.</p>
           </details>
           <details class="inventory-section"><summary>Historique des mouvements</summary><p class="muted">100 derniers mouvements confirmés</p><div id="inventoryMovements"></div></details>
