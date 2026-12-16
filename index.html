@@ -15,15 +15,15 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=113.2" defer></script>
+   <script src="features.js?v=113.3" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=113.2" defer></script>
-<script src="commerce.js?v=113.2" defer></script>
+<script src="app.js?v=113.3" defer></script>
+<script src="commerce.js?v=113.3" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
-<link rel="stylesheet" href="mobile-tools.css?v=111.3.1">
+<link rel="stylesheet" href="mobile-tools.css?v=113.3">
 <script src="sale-receipt.js?v=111.3.1" defer></script>
-<script src="mobile-tools.js?v=111.3.1" defer></script>
+<script src="mobile-tools.js?v=113.3" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
 .sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=113.2">
-<script defer src="compact-nav.js?v=113.2"></script>
+<link rel="stylesheet" href="compact-nav.css?v=113.3">
+<script defer src="compact-nav.js?v=113.3"></script>
 </head>
 
 <body>
@@ -675,10 +675,10 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           </form>
         </div>
 
-        <div class="panel" id="posHistoryPanel">
-          <h2>Historique des ventes</h2>
+        <details class="panel" id="posHistoryPanel">
+          <summary>Historique des ventes</summary>
           <div id="salesList"></div>
-        </div>
+        </details>
       </section>
 
       <!-- PRODUITS -->
@@ -691,7 +691,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
         </div>
 
         <section id="purchaseHub" class="reports-surface" hidden><div class="reports-section-heading"><h2>Accès rapide</h2></div><div class="reports-shortcuts"><button type="button" data-product-jump="productForm">＋ <span>Ajouter un produit</span></button><button type="button" id="purchaseOpen">＋ <span>Réapprovisionnement</span></button><button type="button" data-product-jump="inventoryCountList">▤ <span>Inventaire physique</span></button><button type="button" data-product-jump="supplierDebtPanel">▤ <span>Dettes fournisseurs</span></button><button type="button" data-product-jump="inventoryMovements">↻ <span>Historique des mouvements</span></button></div></section>
-        <section id="purchasePanel" class="panel" hidden><h2>Bon d’approvisionnement</h2><form id="purchaseForm"><label for="purchaseSupplier">Fournisseur</label><input id="purchaseSupplier" maxlength="120" required list="purchaseSuppliers"><datalist id="purchaseSuppliers"></datalist><label for="purchaseInvoice">Référence de facture (facultatif)</label><input id="purchaseInvoice" maxlength="100"><div id="purchaseLines"></div><button type="button" id="purchaseAdd" class="button secondary">Ajouter une marchandise</button><label for="purchasePayment">Mode de paiement</label><select id="purchasePayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autre</option><option value="credit">Achat à crédit fournisseur</option></select><div class="purchase-total"><span>Montant total</span><strong id="purchaseTotal">0 FCFA</strong></div><button type="submit" id="purchaseSubmit">Valider l’approvisionnement</button><p id="purchaseStatus" role="status"></p></form><button type="button" id="purchaseCancel" class="button secondary">Fermer</button></section>
+        <details id="supplierOrders" class="inventory-section" hidden data-sama-user-text><summary></summary><div class="inventory-body"></div></details>
+        <section id="purchasePanel" class="panel" hidden><h2>Bon d’approvisionnement</h2><form id="purchaseForm"><label for="purchaseSupplier">Fournisseur</label><input id="purchaseSupplier" maxlength="120" required list="purchaseSuppliers"><datalist id="purchaseSuppliers"></datalist><label for="purchaseInvoice">Référence de facture (facultatif)</label><input id="purchaseInvoice" maxlength="100"><div id="purchaseLines"></div><button type="button" id="purchaseAdd" class="button secondary">Ajouter une marchandise</button><label for="purchasePayment">Mode de paiement</label><select id="purchasePayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autre</option><option value="credit">Achat à crédit fournisseur</option></select><div class="purchase-total"><span>Montant total</span><strong id="purchaseTotal">0 FCFA</strong></div><button type="button" class="button secondary" data-sama-user-text id="orderSave"></button><button type="submit" id="purchaseSubmit">Valider l’approvisionnement</button><p id="purchaseStatus" role="status"></p></form><button type="button" id="purchaseCancel" class="button secondary">Fermer</button></section>
         <section id="supplierDebtPanel" class="panel" hidden><h2>Dettes fournisseurs</h2><div class="purchase-total"><span>Reste à payer</span><strong id="supplierDebtTotal">0 FCFA</strong></div><button type="button" id="supplierDebtRefresh" class="button secondary">Actualiser</button><p id="supplierDebtStatus" role="status"></p><div id="supplierDebtList"></div></section><details id="purchaseHistory" class="panel" hidden><summary>Historique des approvisionnements</summary><button type="button" id="purchaseRefresh" class="button secondary">Actualiser</button><div id="purchaseHistoryList"></div></details>
         <div class="panel">
           <h2>Ajouter un produit</h2>
