@@ -20,7 +20,7 @@ ${html.slice(html.indexOf('<section id="view-settings"'),html.indexOf('</main>',
 const $=id=>document.getElementById(id),q=s=>document.querySelector(s),qa=s=>Array.from(document.querySelectorAll(s));
 const currentSubscription={plan:location.hash.slice(1)},user={role:"owner"};
 window.SamaStaffSession={getActiveProfile:()=>user};
-function loadBusinessSettings(){}function loadStaffSettings(){}function loadSecuritySettings(){}function loadReportSettings(){}
+function checkShopBackup(){}function loadBusinessSettings(){}function loadStaffSettings(){}function loadSecuritySettings(){}function loadReportSettings(){}
 ${["getEffectiveSubscriptionPlan","setupSettingsNavigation","updateSubscriptionPricing"].map(fn).join("\n")}
 setupSettingsNavigation();
 $("subscriptionPlans").hidden=false;
@@ -49,7 +49,7 @@ for(const n of qa("[data-view]"))n.onclick=()=>qa(".view").forEach(v=>{
  user.role="cashier";window.dispatchEvent(new Event("sama:profile-changed"));
  assert(!visible(q(".cn-home button:nth-child(2)")),"cashier");
  user.role="owner";click('[data-view=settings]');fit(".settings-menu");
- assert(qa(".settings-menu-item").filter(visible).length===6,"settings");
+ assert(qa(".settings-menu-item").filter(visible).length===7,"settings");
  for(const b of qa(".settings-menu-item")){
    b.click();
    assert(visible(q('[data-settings-content="'+b.dataset.settingsPanel+'"]'))&&!visible(q(".settings-menu")),"section "+b.dataset.settingsPanel);

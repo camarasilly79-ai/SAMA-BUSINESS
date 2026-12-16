@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.6")};
-     reg.active.postMessage("check-112.6",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.7")};
+     reg.active.postMessage("check-112.7",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -436,12 +436,14 @@ async function mergeLocalRecords(storeName, cloudRecords, business, profile,vers
   return new Promise((resolve,reject) => {
     const tx = db.transaction([storeName,"sync_queue","app_context"],"readwrite");
     const store = tx.objectStore(storeName);
-    tx.oncomplete = () => resolve();
+    let merged=false;
+    tx.oncomplete = () => resolve(merged && sameContext());
     tx.onabort = () => reject(tx.error || new Error("Actualisation interrompue."));
     const marker=tx.objectStore("app_context").get("write:"+business);
     const request = tx.objectStore("sync_queue").getAll();
     request.onsuccess = () => {
       if (!sameContext()||marker.result?.version!==version) return;
+      merged=true;
       const protectedIds = new Set();
       request.result.forEach(operation => {
         if (!shouldProtectLocalRecordFromCloudMerge(operation)) return;
@@ -458,7 +460,7 @@ async function mergeLocalRecords(storeName, cloudRecords, business, profile,vers
         if (!row.id || row.business_id !== business || protectedIds.has(row.id)) continue;
         const previous = store.get(row.id);
         previous.onsuccess = () => {
-          if (!sameContext()) return;
+          if (!sameContext()){merged=false;return}
           const local = previous.result;
           if (local && local.business_id !== business) return;
           if (storeName === "products" && Date.parse(local?.updated_at) > Date.parse(row.updated_at)) return;
@@ -1096,7 +1098,7 @@ async function syncProductsFromCloud() {
    * L'import local vers le cloud sera ajouté via Gateway.
    */
 
-  await mergeLocalRecords("products", cloudProducts, sourceBusiness, sourceProfile,version);
+  return mergeLocalRecords("products", cloudProducts, sourceBusiness, sourceProfile,version);
 }
 
 
@@ -1175,7 +1177,7 @@ async function syncSalesFromCloud() {
     };
   });
 
-  await mergeLocalRecords("sales", cloudSales, sourceBusiness, sourceProfile,version);
+  return mergeLocalRecords("sales", cloudSales, sourceBusiness, sourceProfile,version);
 }
 
 
@@ -1218,7 +1220,7 @@ async function syncExpensesFromCloud() {
     date: item.occurred_at
   }));
 
-  await mergeLocalRecords("expenses", cloudExpenses, sourceBusiness, sourceProfile,version);
+  return mergeLocalRecords("expenses", cloudExpenses, sourceBusiness, sourceProfile,version);
 }
 
 
@@ -2258,6 +2260,78 @@ async function saveBusinessSettings(event) {
   }
 }
 
+// Owner recovery uses the normal authenticated gateway and local outbox.
+let backupEpoch=0;
+function resetShopBackup(){
+ ++backupEpoch;
+ for(const id of ["backupShop","backupState","backupCount"])if($(id))$(id).textContent="";
+ if($("backupRun"))$("backupRun").disabled=false;
+ if($("backupReview"))$("backupReview").hidden=true;
+}
+async function checkShopBackup(run){
+ const session=window.SamaStaffSession,owner=session?.getActiveProfile(),shop=currentBusinessId;
+ if(!shop||owner?.role!=="owner"){resetShopBackup();return}
+ const button=$("backupRun"),state=$("backupState"),count=$("backupCount"),review=$("backupReview");
+ if(!button||button.disabled)return;
+ const epoch=++backupEpoch,t=offlineCopy;
+ const same=()=>epoch===backupEpoch&&shop===currentBusinessId&&owner===session.getActiveProfile();
+ const guard=()=>{if(!same())throw Error()};
+ const inspect=async()=>{
+   guard();
+   const queue=(await all("sync_queue")).filter(op=>op.business_id===shop);
+   guard();
+   const blocked=queue.filter(op=>op.status==="blocked").length;
+   count.textContent=t("En attente","Pending","Ci xaar")+" · "+(queue.length-blocked)+"   /   "+t("À vérifier","Check","Seetal")+" · "+blocked;
+   review.hidden=!queue.length;
+   return queue.length;
+ };
+ $("backupShop").textContent=currentBusinessName;
+ count.textContent="";review.hidden=true;button.disabled=run;
+ state.textContent=t("Vérification…","Checking…","Seet…");
+ const pending=t("Gardez cet appareil. Vérifiez les opérations restantes avec le profil d’origine.","Keep this device. Review remaining operations with the original profile.","Bul far dara. Seetal liggéey yi des ak profil bi leen def.");
+ try{
+   await restorePending(shop,true);
+   const n=await inspect();
+   if(!run){
+     state.textContent=n?pending:t("Lancez la vérification avec Internet.","Connect to check your data.","Jokkoo ak internet ngir seet.");
+     return;
+   }
+   if(!await verifyConnection()||!session.getSessionToken()){
+     guard();state.textContent=t("Connectez-vous à Internet et rouvrez le profil propriétaire avec le PIN.","Go online and reopen the owner profile with your PIN.","Jokkoo ak internet te ubbiwaat pàccu boroom bitig bi ak PIN.");return;
+   }
+   guard();
+   state.textContent=t("Synchronisation… Gardez cet écran ouvert.","Syncing… Keep this screen open.","Jokkoo… Bul tëj xët wi.");
+   await syncPendingOperations(true);
+   if(await inspect()){state.textContent=pending;return}
+   const marker=async()=>(await getLocalRecord("app_context","write:"+shop))?.version;
+   const start=await marker();
+   for(const task of [syncProductsFromCloud,syncSalesFromCloud,syncExpensesFromCloud]){
+     guard();
+     if(!await task())throw Error();
+   }
+   guard();
+   const book=await window.samaOwnerBookSync(shop,owner);
+   guard();
+   await render();
+   if(await inspect()){state.textContent=pending;return}
+   if(!book||start!==await marker()||!samaOnline())throw Error();
+   guard();
+   state.textContent=t("Produits, ventes, dépenses et crédits synchronisés","Products, sales, expenses and credits synced","Yëf yi, jaay yi, génne yi ak bor yi jokkoo nañu")+" · "+new Date().toLocaleTimeString("fr-FR",{timeZone:"Africa/Dakar"});
+ }catch{
+   if(same())state.textContent=t("Vérification incomplète. Gardez les données sur cet appareil et réessayez.","Check incomplete. Keep your data on this device and retry.","Seet bi matul. Bul far dara ci jumtukaay bii. Jéemaat.");
+ }finally{
+   if(epoch===backupEpoch){if(same())button.disabled=false;else resetShopBackup()}
+ }
+}
+$("backupRun")?.addEventListener("click",()=>checkShopBackup(true));
+$("backupReview")?.addEventListener("click",()=>{
+ if(window.SamaStaffSession?.getActiveProfile()?.role==="owner")void showSyncRecovery();
+});
+window.addEventListener("sama:profile-changed",resetShopBackup);
+$("language")?.addEventListener("change",()=>{
+ if($("backupRun")?.closest(".settings-panel")?.classList.contains("active"))void checkShopBackup(false);
+});
+
 function setupSettingsNavigation() {
   document.querySelectorAll("[data-settings-panel]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -2270,6 +2344,7 @@ function setupSettingsNavigation() {
         panel.hidden = !active;
         panel.classList.toggle("active", active);
       });
+      if (name === "backup") void checkShopBackup(false);
       if (name === "business") loadBusinessSettings();
       if (name === "team") loadStaffSettings();
       if (name === "security") loadSecuritySettings();
@@ -8697,6 +8772,14 @@ Object.assign(translations.wo,{
 });
 // Public UI labels only. Keep customer and shop names outside the translation pass.
 for(const [source,[en,wo]] of Object.entries({
+  "Sauvegarde":["Backup","Denc"],
+  "Changer de téléphone":["Change phones","Soppi telefon"],
+  "Sauvegarde et récupération":["Backup and recovery","Denc ak jëlaat"],
+  "Synchroniser et récupérer":["Sync and recover","Jokkoo te jëlaat"],
+  "Voir les opérations en attente":["Review pending operations","Seet liggéey yi xaar"],
+  "Sur chaque ancien appareil, synchronisez chaque boutique avant de supprimer quoi que ce soit.":["On every old device, sync each shop before deleting anything.","Ci bépp jumtukaay bu yàgg, jokkooleel bépp bitig bala ngay far dara."],
+  "Sur le nouveau téléphone, connectez-vous avec le même compte, ouvrez la boutique et lancez la récupération. Seules les données déjà synchronisées sont récupérables.":["On the new phone, sign in with the same account, open your shop and start recovery. Only previously synced data can be recovered.","Ci telefon bu bees bi, duggal ak sa koont, ubbi bitig bi te jëlaat say xibaar. Xibaar yi jokkoo woon rekk nga mën a jëlaat."],
+  "Produits actifs, ventes, dépenses et crédits clients. Les articles locaux sont conservés. Vérifiez aussi votre caisse et vos rapports.":["Active products, sales, expenses and customer credit. Local items are kept. Also check your register and reports.","Yëf yi, jaay yi, génne yi ak boru kiliyaan yi. Yëf yi ci telefon bi dañuy des. Seetal it sa kees ak say rapoor."],
   "Forfaits": ["Plans","Abonmaa yi"],
   "PREMIUM · STOCK": ["PREMIUM · STOCK","PREMIUM · STOK"],
   "Guide de démarrage": [
@@ -11023,7 +11106,7 @@ window.SamaGateway = (function () {
     if(!(window.samaOnline?.()??navigator.onLine))throw new Error("Cette opération nécessite Internet.");
     const token = getSessionToken();
 
-    const paged = ["get_sales","get_expenses","get_sale_returns"].includes(action);
+    const paged = ["get_products","get_sales","get_expenses","get_sale_returns"].includes(action);
     const business = currentBusinessId;
     const rows = [], ids = new Set();
     let total;
