@@ -64,6 +64,7 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
   window.addEventListener("sama:profile-changed",()=>{
     reportEpoch++;
+    currentRegister=null;
     currentReports=[]; currentWeeklyReports=[]; currentPeriodicReports=[]; currentWeeklyRecipients=[];
     reportDetailsOpen=null; weeklyDetailsOpen=null; isBusinessOwner=false;
     resetReportFilters();
