@@ -15,9 +15,9 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=112.5" defer></script>
+   <script src="features.js?v=112.6" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=112.5" defer></script>
+<script src="app.js?v=112.6" defer></script>
 <script src="commerce.js?v=112" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=111.3.2">
-<script defer src="compact-nav.js?v=111.3.2"></script>
+<link rel="stylesheet" href="compact-nav.css?v=112.6">
+<script defer src="compact-nav.js?v=112.6"></script>
 </head>
 
 <body>
@@ -336,11 +336,12 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
         <img class="brand-logo-image topbar-logo-image" src="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png" alt="SAMA BUSINESS — Votre commerce, mieux organisé.">
         <div>
           <strong>SAMA BUSINESS</strong>
-          <small id="businessLabel">Votre commerce</small><small id="samaConnectionStatus" role="status" aria-live="polite">En ligne</small><button type="button" id="retryConnection" hidden style="min-height:40px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit;padding:4px 10px">↻ Vérifier</button>
+          <small id="businessLabel" data-sama-user-text>Votre commerce</small><small id="samaConnectionStatus" role="status" aria-live="polite">En ligne</small><button type="button" id="retryConnection" hidden style="min-height:40px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit;padding:4px 10px">↻ Vérifier</button>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <button type="button" hidden id="navVoice" data-sama-user-text aria-pressed="false" aria-label="Écouter les rubriques"><span aria-hidden="true">🔈</span></button>
         <span id="connection" class="connection-status">Connexion</span>
         <select id="language" aria-label="Langue">
           <option value="fr">Français</option>
@@ -363,7 +364,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       </div>
     </header>
 
-    <section id="quickShop" hidden style="padding:8px 12px;background:#f4fbf8;color:#104f42"><label for="quickShopSelect">Changer de boutique</label><select id="quickShopSelect" aria-label="Changer de boutique" style="width:100%;min-height:44px;font-size:16px;border:1px solid #97bdb0;border-radius:10px;background:white;color:#133f35"></select><small id="quickShopMessage" role="status"></small></section>
+    <section id="quickShop" hidden style="padding:8px 12px;background:#f4fbf8;color:#104f42"><label for="quickShopSelect">Changer de boutique</label><select id="quickShopSelect" data-sama-user-text aria-label="Changer de boutique" style="width:100%;min-height:44px;font-size:16px;border:1px solid #97bdb0;border-radius:10px;background:white;color:#133f35"></select><small id="quickShopMessage" role="status"></small></section>
     <nav class="main-navigation" aria-label="Navigation principale">
       <button type="button" data-view="dashboard" class="active"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg><span>Accueil</span></button>
       <button type="button" data-view="sales"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2 11h12l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>Ventes</span></button>
@@ -371,7 +372,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       <button type="button" data-view="expenses"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M15 15h3"/></svg><span>Dépenses</span></button>
       <button type="button" data-view="cash"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8V4h10v4M7 12h10M8 16h1m3 0h1m3 0h1"/></svg><span>Caisse</span></button>
       <button type="button" data-view="reports"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v17h17M8 15v-4m5 4V6m5 9v-7"/></svg><span>Rapports</span></button>
-      <button type="button" data-view="subscription" id="subscriptionTab" class="hidden"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 5 4-8 4 8 5-5-2 12H5z"/></svg><span>Abonnements</span></button>
+      <button type="button" data-view="subscription" id="subscriptionTab" class="hidden"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 5 4-8 4 8 5-5-2 12H5z"/></svg><span>Forfaits</span></button>
       <button type="button" data-view="settings" id="reportSettingsTab" class="hidden"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-3 3 3 2v3l-1 3 4 2 3-2 3 2 4-2-1-3v-3l3-2-3-3-3-1-1-3z"/></svg><span>Paramètres</span></button>
     </nav>
 
@@ -580,7 +581,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
           <p class="sama-trend-note muted">Les ventes hors connexion en attente sont incluses. Les retours sont exclus de ce graphique.</p>
         </article>
         <section id="performance97" hidden aria-labelledby="kTitle">
- <div class="kHead"><div><small>PREMIUM · <span id="kShop"></span></small><h2 id="kTitle">Performances</h2></div><button type="button" id="kRefresh" aria-label="Actualiser les performances">↻</button></div>
+ <div class="kHead"><div><small>PREMIUM · <span id="kShop" data-sama-user-text></span></small><h2 id="kTitle">Performances</h2></div><button type="button" id="kRefresh" aria-label="Actualiser les performances">↻</button></div>
  <div class="kPeriods" role="group" aria-label="Période des performances"><button data-window="today" type="button">Aujourd’hui</button><button data-window="7" type="button">7 j</button><button data-window="30" type="button">30 j</button><button type="button" data-window="month" aria-pressed="true">Ce mois</button></div>
  <p id="kStatus" role="status"></p>
  <div id="kBody" hidden>

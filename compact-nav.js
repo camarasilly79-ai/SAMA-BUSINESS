@@ -196,3 +196,56 @@
     all(settings,".cn-fold").forEach(f=>f.open=false);resetPlans();
   });
 })();
+
+// Announce only built-in destinations, never balances or personal names.
+function setupSpokenNavigation(nav,toggle){
+  if(!nav||!toggle)return;
+  const tabs=Array.from(nav.querySelectorAll("button[data-view]"));
+  const audio=window.speechSynthesis;
+  let voice=null,enabled=false,language="";
+  const current=()=>{
+    for(const tab of tabs){
+      if(tab.classList.contains("active")&&!tab.hidden)tab.setAttribute("aria-current","page");
+      else tab.removeAttribute("aria-current");
+    }
+  };
+  const paint=()=>{
+    toggle.setAttribute("aria-pressed",String(enabled));
+    toggle.firstElementChild.textContent=enabled?"🔊":"🔈";
+  };
+  const stop=()=>{
+    if(enabled)audio?.cancel();
+    enabled=false;paint();
+  };
+  const refresh=()=>{
+    const lang=document.documentElement.lang||"fr";
+    if(language!==lang)stop();
+    language=lang;
+    const label=({fr:"Écouter les rubriques",en:"Read menu aloud",wo:"Déglu turu pàcc yi"})[lang];
+    toggle.title=label;toggle.setAttribute("aria-label",label);
+    voice=audio?.getVoices?.().find(v=>v.localService&&v.lang.toLowerCase().split(/[-_]/)[0]===lang);
+    toggle.hidden=!voice||!window.SpeechSynthesisUtterance;
+    if(toggle.hidden)stop();
+  };
+  function speak(tab){
+    if(!enabled||!voice||!tab||tab.hidden||tab.classList.contains("hidden"))return;
+    const name=tab.querySelector("span")?.textContent.trim();
+    if(!name)return;
+    audio.cancel();
+    const phrase=new window.SpeechSynthesisUtterance(name);
+    phrase.lang=voice.lang;phrase.voice=voice;phrase.rate=0.9;
+    audio.speak(phrase);
+  }
+  toggle.addEventListener("click",()=>{
+    if(enabled)return stop();
+    refresh();if(toggle.hidden)return;
+    enabled=true;paint();speak(tabs.find(t=>t.classList.contains("active")));
+  });
+  for(const tab of tabs)tab.addEventListener("click",()=>speak(tab));
+  new MutationObserver(current).observe(nav,{subtree:true,attributes:true,attributeFilter:["class","hidden"]});
+  new MutationObserver(refresh).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+  audio?.addEventListener?.("voiceschanged",refresh);
+  window.addEventListener("sama:profile-changed",stop);
+  current();refresh();
+}
+setupSpokenNavigation(document.querySelector(".main-navigation"),document.getElementById("navVoice"));

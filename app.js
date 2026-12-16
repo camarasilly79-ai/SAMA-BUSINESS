@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.5")};
-     reg.active.postMessage("check-112.5",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.6")};
+     reg.active.postMessage("check-112.6",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2823,7 +2823,9 @@ function updateReportChannelFields() {
   if(!verified)notes.push(rdData.otpReady?"Un code sera envoyé sur WhatsApp.":"Seul un numéro déjà confirmé sur votre compte peut être vérifié. Les codes WhatsApp sont indisponibles.");
   if(!rdData.reportsReady)notes.push("Envoi WhatsApp en attente d’activation. L’e-mail reste disponible.");
   $("rdAvailability").hidden=!notes.length;
-  $("rdAvailability").textContent=notes.join(" ");
+  $("rdAvailability").replaceChildren(...notes.map(text=>{
+    const span=document.createElement("span");span.textContent=text+" ";return span;
+  }));
 }
 function rdRenderHistory(){
   const root=$("rdHistory");root.replaceChildren();
@@ -3414,6 +3416,7 @@ function renderActiveProfile() {
   const panel = $("activeProfilePanel");
   if (!button || !label || !nameNode || !roleNode) return;
 
+  for(const el of [label,nameNode])el.toggleAttribute("data-sama-user-text",!!profile);
   if (!profile) {
     label.textContent = "Profil";
     nameNode.textContent = "Aucun profil actif";
@@ -8692,6 +8695,350 @@ Object.assign(translations.wo,{
   "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret.":"Tànnal PIN bu am 4 sifar te dëggal ko. Bul ko wax kenn.",
   "Confirmer le nouveau PIN":"Dëggal PIN bu bees bi"
 });
+// Public UI labels only. Keep customer and shop names outside the translation pass.
+for(const [source,[en,wo]] of Object.entries({
+  "Forfaits": ["Plans","Abonmaa yi"],
+  "PREMIUM · STOCK": ["PREMIUM · STOCK","PREMIUM · STOK"],
+  "Guide de démarrage": [
+    "Getting started",
+    "Njàng mu njëkk"
+  ],
+  "Choisissez votre espace": [
+    "Choose your workspace",
+    "Tànnal sa pàcc"
+  ],
+  "Pour utiliser un espace hors connexion, ouvrez-le une première fois avec Internet et votre PIN sur cet appareil.": [
+    "To work offline, first open this workspace online with your PIN on this device.",
+    "Ngir liggéey te amul internet, ubbiil sa pàcc benn yoon ci jumtukaay bii ak internet ak sa PIN."
+  ],
+  "Espace propriétaire": [
+    "Owner workspace",
+    "Pàccu boroom bitig bi"
+  ],
+  "Gestion complète du commerce et des paramètres": [
+    "Manage the shop and its settings",
+    "Saytu bitig bi ak ay tëralinam"
+  ],
+  "Boutique active": [
+    "Current shop",
+    "Bitig bi ngay liggéeye"
+  ],
+  "Ventes en attente de synchronisation": [
+    "Sales waiting to sync",
+    "Jaay yi xaar jokkoo"
+  ],
+  "↻ Réessayer en ligne": [
+    "↻ Retry online",
+    "↻ Jéemaat ak internet"
+  ],
+  "↻ Vérifier": [
+    "↻ Check",
+    "↻ Seet"
+  ],
+  "Profil": [
+    "Profile",
+    "Profil bi"
+  ],
+  "Profil actif": [
+    "Active profile",
+    "Profil bi ngay jëfandikoo"
+  ],
+  "Le passage à une formule supérieure reste possible après 72 heures, au tarif normal.": [
+    "After 72 hours you can still upgrade at the regular price.",
+    "Gannaaw 72 waxtu, mën nga yéeg ci forfait bu gën a kawe ci njëg wi ñu miin."
+  ],
+  "Premiers pas": [
+    "First steps",
+    "Jéego yu njëkk"
+  ],
+  "Plus tard": [
+    "Later",
+    "Ci kanam"
+  ],
+  "Reprendre": [
+    "Resume",
+    "Kontineel"
+  ],
+  "Fin de l’essai (heure de Dakar) :": [
+    "Trial ends (Dakar time) ·",
+    "Jeexitalu nattu bi (waxtu Ndakaaru) ·"
+  ],
+  "Performances": [
+    "Performance",
+    "Doxinu liggéey bi"
+  ],
+  "7 j": [
+    "7 days",
+    "7 fan"
+  ],
+  "30 j": [
+    "30 days",
+    "30 fan"
+  ],
+  "Ce mois": [
+    "This month",
+    "Weer wii"
+  ],
+  "Chiffre d’affaires net": [
+    "Net sales",
+    "Jaay yi ci des gannaaw delloo yi"
+  ],
+  "Panier moyen": [
+    "Average sale",
+    "Digg-dóomu jaay yi"
+  ],
+  "Marge brute": [
+    "Gross profit",
+    "Njariñ lu njëkk"
+  ],
+  "Marge / CA": [
+    "Profit / sales",
+    "Njariñ / jaay"
+  ],
+  "Taux de marge": [
+    "Markup",
+    "Tolluwaayu njariñ ci njëgu jënd"
+  ],
+  "Fixer un objectif": [
+    "Set a goal",
+    "Tëral ab jubluwaay"
+  ],
+  "Objectif mensuel en FCFA": [
+    "Monthly goal in FCFA",
+    "Jubluwaayu weer wi ci FCFA"
+  ],
+  "Enregistrer": [
+    "Save",
+    "Aar"
+  ],
+  "Comment lire ces chiffres ?": [
+    "How to read these figures",
+    "Naka lañuy jànge lim yii?"
+  ],
+  "Le panier moyen divise les ventes nettes de retours par le nombre de tickets. La marge brute déduit le coût des articles vendus, avant dépenses. Le taux de marge rapporte cette marge au coût, tandis que Marge / CA la rapporte au chiffre d’affaires net. Un coût laissé à zéro peut surestimer la marge.": [
+    "Average sale is net sales after returns divided by the number of receipts. Gross profit subtracts the cost of goods sold before expenses. Markup compares gross profit to cost, while profit / sales compares it to net sales. A zero cost can overstate profit.",
+    "Ngir xam digg-dóomu jaay yi, seddeeleel jaay yi ci des gannaaw delloo yi ci limu tiké yi. Njariñ lu njëkk mooy li des gannaaw wàññi njëgu jëndu yëf yi ñu jaay, bala ñuy wàññi yeneen génne yi. Ñu ngi méngale njariñ li ak njëgu jënd walla ak jaay yi ci des. Bu njëgu jënd bi dee 0, njariñ li mën na feeñ lu ëpp li mu doon."
+  ],
+  "La croissance compare deux périodes consécutives de même durée. La journée en cours est incluse. L’objectif reste celui du mois, quel que soit le filtre.": [
+    "Growth compares two consecutive periods of equal length, including today. The goal always covers the whole month.",
+    "Ñu ngi méngale ñaari diir yu toppante te yem, tey bokk na ci. Jubluwaay bi mooy bu weer wi yépp."
+  ],
+  "La rotation estimée divise les unités nettes vendues par le stock moyen entre le début et la fin de période. Elle dépend des mouvements enregistrés. Un tiret indique des données insuffisantes.": [
+    "Estimated turnover divides net units sold by average opening and closing stock. It depends on recorded movements. A dash means there is too little data.",
+    "Ñu ngi séddale limu yëf yi ñu jaay gannaaw delloo yi ci digg-dóomu stok bi ci ndoorte ak jeexital. Day aju ci dugg ak génn yi ñu bind. Rëdd wu gàtt dafay tekki ne xibaar yi doyul."
+  ],
+  "Les retours sont déduits à la date du remboursement et imputés au vendeur d’origine. Seules les données synchronisées sont incluses.": [
+    "Returns are deducted on the refund date and assigned to the original seller. Only synced data is included.",
+    "Ñu ngi wàññi delloo yi bés bi ñu delloo xaalis bi, ci turu ki jaayoon. Xibaar yi jokkoo rekk lañu jël."
+  ],
+  "PREMIUM · PROPRIÉTAIRE": [
+    "PREMIUM · OWNER",
+    "PREMIUM · BOROOM BITIG"
+  ],
+  "Vue consolidée des données synchronisées": [
+    "Synced data across shops",
+    "Xibaar yu jokkoo ci bitig yépp"
+  ],
+  "Récupération des anciennes données": [
+    "Recover previous data",
+    "Jëlaat xibaar yu yàgg yi"
+  ],
+  "Vérification des données locales en cours…": [
+    "Checking data on this device…",
+    "Ñu ngi seet xibaar yi ci jumtukaay bii…"
+  ],
+  "Les données sans commerce associé restent masquées pour éviter tout mélange entre commerces.": [
+    "Data without a shop stays hidden to keep shops separate.",
+    "Xibaar yu amul bitig dinañu leen nëbb ngir bañ a jaxase bitig yi."
+  ],
+  "Rattacher au commerce actuel": [
+    "Link to current shop",
+    "Boole ak bitig bii"
+  ],
+  "Enregistrer et suivre les ventes": [
+    "Record and track sales",
+    "Bind te topp jaay yi"
+  ],
+  "Historique": [
+    "History",
+    "Jaar-jaar"
+  ],
+  "Montant total": [
+    "Total amount",
+    "Mboolem xaalis bi"
+  ],
+  "Fermer": [
+    "Close",
+    "Tëj"
+  ],
+  "Transferts entre boutiques": [
+    "Stock transfers between shops",
+    "Yóbbu yëf ci beneen bitig"
+  ],
+  "Ouvrir / actualiser": [
+    "Open / refresh",
+    "Ubbi / yeesal"
+  ],
+  "Description": [
+    "Description",
+    "Melo"
+  ],
+  "🔎 Filtres": [
+    "🔎 Filters",
+    "🔎 Tànneef yi"
+  ],
+  "Rechercher par date": [
+    "Search by date",
+    "Seet ci bés"
+  ],
+  "Commerce": [
+    "Shop",
+    "Bitig"
+  ],
+  "Canaux et historique": [
+    "Delivery channels and history",
+    "Yoonu yónnee ak jaar-jaar"
+  ],
+  "Activer l’envoi automatique": [
+    "Enable automatic delivery",
+    "Tàmbalil yónnee ci boppam"
+  ],
+  "Nouveau PIN (4 chiffres)": [
+    "New PIN (4 digits)",
+    "PIN bu bees (4 lim)"
+  ],
+  "Choisissez votre durée": [
+    "Choose a duration",
+    "Tànnal diir bi"
+  ],
+  "Annuler": [
+    "Cancel",
+    "Neenal"
+  ],
+  "Continuer vers le paiement": [
+    "Continue to payment",
+    "Jall ci fey gi"
+  ],
+  "Fermer ×": [
+    "Close ×",
+    "Tëj ×"
+  ],
+  "Supprimer de l’équipe ?": [
+    "Remove from the team?",
+    "Dindi ko ci ekip bi?"
+  ],
+  "perdra son accès en ligne. Les opérations passées seront conservées. Un appareil hors connexion peut garder un accès temporaire.": [
+    "will lose online access. Past transactions will be kept. An offline device may retain temporary access.",
+    "du mënati dugg ak internet. Liggéey yi mu defoon dinañu leen denc. Bu amul internet, mën na des di dugg ab diir bu gàtt."
+  ],
+  "PIN du propriétaire": [
+    "Owner PIN",
+    "PIN bu boroom bitig bi"
+  ],
+  "Confirmer la suppression": [
+    "Confirm removal",
+    "Feddali dindi gi"
+  ],
+  "SAMA BUSINESS — Votre commerce, mieux organisé.": [
+    "SAMA BUSINESS — Your shop, better organised.",
+    "SAMA BUSINESS — Sa bitig, gën a tëral."
+  ],
+  "Navigation principale": [
+    "Main navigation",
+    "Tànnal fi ngay dem"
+  ],
+  "Essai gratuit Starter": [
+    "Starter free trial",
+    "Nattu Starter ci neen"
+  ],
+  "Actualiser les performances": [
+    "Refresh performance",
+    "Yeesal njureef yi"
+  ],
+  "Période des performances": [
+    "Performance period",
+    "Diiru liggéey bi"
+  ],
+  "Objectif de ventes mensuel": [
+    "Monthly sales goal",
+    "Jubluwaayu jaay ci weer wi"
+  ],
+  "Ex. 500 000": [
+    "E.g. 500 000",
+    "Misaal 500 000"
+  ],
+  "Analyse et prévisions": [
+    "Analysis and forecasts",
+    "Saytu ak xalaatu ëllëg"
+  ],
+  "Ex. : inventaire physique, perte, casse...": [
+    "E.g. stock count, loss, damage…",
+    "Misaal, limu stok, lu réer, lu dam…"
+  ],
+  "Ex. 12/2026": [
+    "E.g. 12/2026",
+    "Misaal 12/2026"
+  ],
+  "Aide et informations": [
+    "Help and information",
+    "Ndimbal ak xibaar"
+  ],
+  "Dépenses": [
+    "Expenses",
+    "Génne yi"
+  ],
+  "Produits": [
+    "Products",
+    "Yëf yi"
+  ],
+  "Caisse": [
+    "Cash desk",
+    "Kees bi"
+  ],
+  "Accueil": [
+    "Home",
+    "Dalal"
+  ],
+  "En attente": [
+    "Pending",
+    "Ci xaar"
+  ],
+  "Livré": [
+    "Delivered",
+    "Jot na"
+  ],
+  "Lu": [
+    "Read",
+    "Jàng na"
+  ],
+  "Relancer": [
+    "Retry",
+    "Jéemaat"
+  ],
+  "Numéro vérifié": [
+    "Verified number",
+    "Nimero bi wóor na"
+  ],
+  "Numéro à vérifier": [
+    "Verify number",
+    "Seetal nimero bi"
+  ],
+  "Envoi WhatsApp en attente d’activation. L’e-mail reste disponible.": [
+    "WhatsApp is awaiting activation. Email is available.",
+    "WhatsApp mi ngi xaar. Mën nga yónnee ci imeel."
+  ],
+  "Un code sera envoyé sur WhatsApp.": [
+    "A code will be sent via WhatsApp.",
+    "Dinañu la yónnee kóod ci WhatsApp."
+  ],
+  "Seul un numéro déjà confirmé sur votre compte peut être vérifié. Les codes WhatsApp sont indisponibles.": [
+    "Only a number already confirmed on your account can be verified. WhatsApp codes are unavailable.",
+    "Nimero bi nga feddali ci sa koont rekk lañu mën a seet. Kóodu WhatsApp amul léegi."
+  ]
+})){
+  translations.en[source]=en;
+  translations.wo[source]=wo;
+}
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 
@@ -8764,9 +9111,9 @@ function applyLanguage(code) {
       const value=samaDynamicLabel(element.dataset.samaI18n,element.dataset.samaCount,code);
       if(value!==null && element.textContent!==value) element.textContent=value;
     });
-    document.querySelectorAll("[placeholder], [aria-label], [title], input[type=button], input[type=submit], input[type=reset]").forEach((element) => {
+    document.querySelectorAll("[placeholder], [aria-label], [title], [alt], input[type=button], input[type=submit], input[type=reset]").forEach((element) => {
       if(element.closest("[data-sama-user-text], [contenteditable=true]"))return;
-      ["placeholder", "aria-label", "title", "value"].forEach((attribute) => {
+      ["placeholder", "aria-label", "title", "alt", "value"].forEach((attribute) => {
         if (attribute === "value" && !(element instanceof HTMLInputElement && ["button", "submit", "reset"].includes(element.type))) return;
         if (!element.hasAttribute(attribute)) return;
 
