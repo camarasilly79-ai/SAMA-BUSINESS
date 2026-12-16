@@ -78,7 +78,7 @@ document.addEventListener("visibilitychange",()=>{
 const offlineCopy=(fr,en,wo)=>({en,wo}[$("language")?.value]||fr);
 async function showOfflineReadiness(session){
  const note=$("pin102Status"),profile=session?.getActiveProfile();
- if(!note||!profile||!session.hasGrant())return;
+ if(!note||!profile||!session.hasGrant()||!session.grantStored())return;
  const deadline=session.localDeadline();
  const ready=offlineCopy("PIN utilisable sans Internet jusqu’au ","Offline PIN access until ","Dugg ak PIN ba ")+deadline;
  if(!samaOnline()){note.textContent=ready;return}
@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.5.1")};
-     reg.active.postMessage("check-111.5.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.5.2")};
+     reg.active.postMessage("check-111.5.2",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -854,7 +854,7 @@ function resumeProfileSync() {
       return;
     }
     const note=$("pin102Status");
-    if(note)note.textContent=session.hasGrant?.()?"PIN utilisable sans Internet jusqu’au "+session.localDeadline():"";
+    if(note&&session.grantStored?.())note.textContent=session.hasGrant?.()?"PIN utilisable sans Internet jusqu’au "+session.localDeadline():"";
     for(const task of [syncPendingOperations,syncProductsFromCloud,syncSalesFromCloud,syncExpensesFromCloud,render,refreshCashInterface]){
       if(!same())return;
       await task();
@@ -9955,6 +9955,27 @@ window.SamaStaffSession = (function () {
   let localAuthorizationExpires = 0;
   let localAuthorizationIssued = 0;
   let lastOfflineClock = 0;
+  let storedGrant=false;
+  let preparingProfile=null;
+  let localIssue="";
+  function activateGrant(claims,offset){
+    // Never extend a signed deadline. A slow device uses the earlier local cutoff.
+    localAuthorizationExpires=claims.expires-offset;
+    localAuthorizationIssued=claims.issued-offset;
+    lastOfflineClock=Date.now();
+  }
+  function grantError(code){
+    const error=new Error(code);
+    error.localCode=code;
+    return error;
+  }
+  function issueText(code){
+    if(code==="CLOCK")return offlineCopy("Vérifie la date et l’heure automatiques du téléphone, puis reconnecte-toi.","Check automatic date and time, then reconnect.","Seetal waxtu telefon bi te duggalaat.");
+    if(code==="STORAGE")return offlineCopy("Le téléphone n’a pas enregistré l’accès par PIN. Vérifie l’espace disponible avant de fermer l’application.","PIN access was not saved. Check available storage before closing.","Seetal ndax am na barab ci telefon bi.");
+    if(code==="SESSION")return offlineCopy("Session du compte introuvable. Reconnecte ton compte avec Internet.","Account session missing. Sign in online.","Duggalaat ak internet.");
+    if(code==="TICKET")return offlineCopy("Le serveur n’a pas délivré l’accès hors connexion. Vérifie ton abonnement et reconnecte le profil.","No offline pass issued. Check your subscription and sign in online.","Seetal sa abonmaa te duggalaat.");
+    return offlineCopy("Autorisation hors connexion non validée. Rouvre cet espace avec Internet.","Offline access could not be verified. Reopen online.","Duggalaat ak internet.");
+  }
 
 
   function getDeviceInfo() {
@@ -10052,10 +10073,16 @@ async function authenticate(payload) {
   localAuthorizationIssued = 0;
   lastOfflineClock = 0;
   if(payload.action==="verify_pin"){
-    let ready=false;
-    try {ready=await enroll(activeProfile,payload.pin,data)}catch{console.warn("Enregistrement local indisponible")}
+    const owner=activeProfile;
+    storedGrant=false;localIssue="";preparingProfile=owner;
+    try {await enroll(owner,payload.pin,data)}
+    catch(error){
+      if(activeProfile===owner)localIssue=issueText(error.localCode||"STORAGE");
+    }finally{if(preparingProfile===owner)preparingProfile=null}
+    if(activeProfile!==owner)throw Error("Profil modifié.");
     const note=$("pin102Status");
-    if(note) note.textContent=ready?"":offlineCopy("Accès hors connexion indisponible. Rouvre ce profil avec Internet.","Offline access unavailable. Reopen this profile online.","Duggalaat ci sa béréb ak internet.");
+    if(note)note.textContent=localIssue;
+    checkLocalExpiry();
   }
 
   window.dispatchEvent(
@@ -10106,23 +10133,35 @@ async function authenticate(payload) {
   async function enroll(profile,pin,data) {
     const id=grantKey(profile.id), identity=identityFor(profile);
     const ticket=data.offline_authorization;
-    const claims=await verifyOfflineAuthorization(ticket,identity);
+    // Calibrate only on a fresh online PIN response, never on an offline retry.
+    const received=Date.now();
+    let issued;
+    try{issued=JSON.parse(new TextDecoder().decode(decodeOfflineBase64(ticket.payload))).issued}catch{}
+    const offset=Number.isSafeInteger(issued)?Math.max(0,issued-received):0;
+    const claims=offset<=120000 && await verifyOfflineAuthorization(ticket,identity,received+offset);
+    if(grantKey(profile.id)!==id || activeProfile!==profile)throw grantError("SESSION");
+    if(!claims || !subscriptionAllowsNewWrites(currentSubscription,received+offset)){
+      await deleteLocal("app_context",id);
+      throw grantError(!identity.sid?"SESSION":!ticket?"TICKET":offset>120000?"CLOCK":"INVALID");
+    }
+    // A verified live profile can continue even if IndexedDB cannot persist a CryptoKey.
+    activateGrant(claims,offset);
     await deleteLocal("app_context",id);
-    if(!claims)return false;
-    if(grantKey(profile.id)!==id || activeProfile!==profile)return false;
     await saveCachedAccountContext();
     const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
     const deviceKey=await crypto.subtle.generateKey({name:"HMAC",hash:"SHA-256"},false,["sign"]);
     const key=await pinKey(pin,salt,deviceKey);
-    const payload=JSON.stringify({ticket,token:data.session_token,expiry:data.expires_at});
+    const payload=JSON.stringify({ticket,offset,token:data.session_token,expiry:data.expires_at});
     const sealed=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(id)},
       key,new TextEncoder().encode(payload));
-    if(grantKey(profile.id)!==id || activeProfile!==profile)return false;
+    if(grantKey(profile.id)!==id || activeProfile!==profile)throw grantError("SESSION");
     await put("app_context",{id,salt,iv,sealed,deviceKey,last:Date.now(),fails:0,until:0});
-    localAuthorizationExpires=claims.expires;
-    localAuthorizationIssued=claims.issued;
-    lastOfflineClock=Date.now();
-    return true;
+    // Verify the actual persisted key, rather than assuming that a successful write is enough.
+    const saved=await getLocalRecord("app_context",id);
+    const test=await crypto.subtle.sign("HMAC",saved.deviceKey,salt);
+    const original=await crypto.subtle.sign("HMAC",deviceKey,salt);
+    if(!new Uint8Array(test).every((v,i)=>v===new Uint8Array(original)[i]))throw grantError("STORAGE");
+    if(activeProfile===profile&&grantKey(profile.id)===id)storedGrant=true;
   }
   let unlocking=false;
   async function unlock(profile,pin) {
@@ -10133,7 +10172,8 @@ async function authenticate(payload) {
       const work=async()=>{
         const row=await getLocalRecord("app_context",id),now=Date.now();
         const online="Ouvre une fois cet espace avec ton PIN et Internet sur cet appareil.";
-        if(!row || row.last>now || !currentUser?.id || !currentBusinessId)throw Error(online);
+        if(row?.last>now)throw Error(issueText("CLOCK"));
+        if(!row || !currentUser?.id || !currentBusinessId)throw Error(localIssue||online);
         if(row.until>now)throw Error("Profil verrouillé. Réessaie à "+new Date(row.until).toLocaleTimeString()+".");
         const identity=identityFor(profile);
         if(profile.role==="owner" ? profile.id!==currentUser.id :
@@ -10148,26 +10188,27 @@ async function authenticate(payload) {
           await put("app_context",{...row,last:now,fails:locked?0:fails,until:locked?now+900000:0});
           throw Error(locked?"Profil verrouillé 15 minutes.":"Code PIN incorrect.");
         }
-        const claims=await verifyOfflineAuthorization(value.ticket,identity);
+        const offset=value.offset??0;
+        if(!Number.isSafeInteger(offset)||offset<0||offset>120000)throw Error(issueText("CLOCK"));
+        const claims=await verifyOfflineAuthorization(value.ticket,identity,Date.now()+offset);
         if(!claims || !subscriptionAllowsNewWrites(currentSubscription) || id!==grantKey(profile.id) || samaOnline() || window.samaSelectedProfile!==profile)
           throw Error("Accès hors connexion expiré ou indisponible. Rouvre cet espace avec Internet.");
         await put("app_context",{...row,last:now,fails:0,until:0});
-        if(window.samaSelectedProfile!==profile || samaOnline() || id!==grantKey(profile.id) || storedAccount()?.sid!==identity.sid || Date.now()>=claims.expires)throw Error(online);
+        if(window.samaSelectedProfile!==profile || samaOnline() || id!==grantKey(profile.id) || storedAccount()?.sid!==identity.sid || Date.now()+offset>=claims.expires)throw Error(online);
         activeProfile={id:profile.id,role:claims.role,full_name:profile.full_name};
         sessionToken=Date.parse(value.expiry)>Date.now()?value.token:null;
         sessionExpiresAt=sessionToken?value.expiry:null;
-        localAuthorizationExpires=claims.expires;
-        localAuthorizationIssued=claims.issued;
-        lastOfflineClock=Date.now();
+        activateGrant(claims,offset);storedGrant=true;localIssue="";
         window.dispatchEvent(new CustomEvent("sama:profile-changed",{detail:{profile:activeProfile}}));
       };
       return await (navigator.locks?navigator.locks.request(id,work):work());
     } finally {unlocking=false}
   }
   function checkLocalExpiry(){
-    if(!activeProfile || samaOnline() || getActiveProfile())return;
+    if(!activeProfile || preparingProfile===activeProfile || samaOnline() || getActiveProfile())return;
+    const reason=localIssue||"Autorisation expirée. Reconnecte-toi à Internet.";
     logoutProfile();
-    showProfileSelection().then(()=>setMessage("profileSelectionMessage","Autorisation expirée. Reconnecte-toi à Internet.",true));
+    showProfileSelection().then(()=>setMessage("profileSelectionMessage",reason,true));
   }
   setInterval(checkLocalExpiry,5000);
   document.addEventListener("visibilitychange",checkLocalExpiry);
@@ -10232,6 +10273,7 @@ async function authenticate(payload) {
 
   function logoutProfile() {
     activeProfile = null;
+    storedGrant=false;preparingProfile=null;localIssue="";
     sessionToken = null;
     sessionExpiresAt = null;
     localAuthorizationExpires = 0;
@@ -10264,6 +10306,7 @@ async function authenticate(payload) {
     getDeviceId,
     getSessionToken,
     getSessionExpiry,
+    grantStored:()=>storedGrant,
     hasGrant:()=>localAuthorizationExpires>Date.now(),
     localDeadline:()=>new Date(localAuthorizationExpires).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}),
     logoutProfile,
