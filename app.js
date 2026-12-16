@@ -31,6 +31,68 @@ let isBusinessOwner = false;
 
 const $ = (id) => document.getElementById(id);
 
+// A Wi-Fi connection alone does not mean that the service can be reached.
+let serviceUnavailable=false, networkProbe=null;
+function samaOnline(){return navigator.onLine && !serviceUnavailable}
+window.samaOnline=samaOnline;
+async function verifyConnection(){
+  if(!navigator.onLine){serviceUnavailable=true;return false}
+  if(networkProbe)return networkProbe;
+  networkProbe=(async()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),3500);
+    let reachable=false;
+    try{
+      // No credentials or customer data. Any HTTP response means the server
+      // is reachable; a refused login must never trigger local authentication.
+      await fetch(SUPABASE_URL+"/auth/v1/health",{method:"GET",mode:"no-cors",
+        credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
+      reachable=navigator.onLine;
+    }catch{}finally{clearTimeout(timer)}
+    const prior=serviceUnavailable;
+    serviceUnavailable=!reachable;
+    if(prior&&reachable){
+      window.dispatchEvent(new Event("sama:reconnected"));
+    }
+    return reachable;
+  })().finally(()=>{networkProbe=null});
+  return networkProbe;
+}
+window.addEventListener("offline",()=>{serviceUnavailable=true});
+window.addEventListener("online",()=>{serviceUnavailable=true;void verifyConnection()});
+window.addEventListener("sama:reconnected",()=>{
+  refreshConnectionStatus();
+  resumeProfileSync();
+});
+setInterval(()=>{if(serviceUnavailable&&navigator.onLine&&!document.hidden)void verifyConnection()},20000);
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&navigator.onLine&&serviceUnavailable)void verifyConnection();
+});
+const offlineCopy=(fr,en,wo)=>({en,wo}[$("language")?.value]||fr);
+async function showOfflineReadiness(session){
+ const note=$("pin102Status"),profile=session?.getActiveProfile();
+ if(!note||!profile||!session.hasGrant())return;
+ const deadline=session.localDeadline();
+ const ready=offlineCopy("Accès hors connexion par PIN jusqu’au ","Offline PIN access until ","Dugg ak PIN ba ")+deadline;
+ if(!samaOnline()){note.textContent=ready;return}
+ note.textContent=offlineCopy("Préparation hors connexion… Garde l’application ouverte.","Preparing offline access… Keep the app open.","Xaaral, bul tëj aplikasiyoŋ bi.");
+ try{
+   if(!navigator.serviceWorker)throw Error();
+   const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),30000))]);
+   if(!reg?.active)throw Error();
+   const cached=await new Promise(resolve=>{
+     const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.5")};
+     reg.active.postMessage("check-111.5",[ch.port2]);
+   });
+   if(!cached)throw Error();
+   if(session.getActiveProfile()===profile)note.textContent=ready;
+ }catch{
+   if(session.getActiveProfile()===profile)note.textContent=offlineCopy("Fichiers hors connexion à vérifier. Rouvre l’application avec Internet.","Reopen online to finish offline setup.","Ubbil aplikasiyoŋ bi ak internet.");
+ }
+}
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener("controllerchange",()=>showOfflineReadiness(window.SamaStaffSession));
+
 /* OUTILS GÉNÉRAUX */
 
 function setMessage(id, message, error = false) {
@@ -557,13 +619,13 @@ async function refreshConnectionStatus() {
       needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
       pending=queue.filter(o=>o.status!=="blocked").length;blocked=queue.length-pending; } catch(_){}
   }
-  el.dataset.state=!navigator.onLine?"offline":blocked?"error":window.__samaSyncRunning?"syncing":pending?"pending":"online";
-  el.textContent=(!navigator.onLine?"Hors connexion — travail local":blocked?"Erreur de synchronisation":window.__samaSyncRunning?"Synchronisation en cours":sellerNeeded?sellerNeeded:needsManager?"Synchronisation en attente du gestionnaire":pending?"En ligne — synchronisation en attente":"En ligne")+(pending?" · "+pending:"")+(blocked?" · "+blocked+" bloquée(s)":"");
+  el.dataset.state=!(window.samaOnline?.()??navigator.onLine)?"offline":blocked?"error":window.__samaSyncRunning?"syncing":pending?"pending":"online";
+  el.textContent=(!(window.samaOnline?.()??navigator.onLine)?"Hors connexion — travail local":blocked?"Erreur de synchronisation":window.__samaSyncRunning?"Synchronisation en cours":sellerNeeded?sellerNeeded:needsManager?"Synchronisation en attente du gestionnaire":pending?"En ligne — synchronisation en attente":"En ligne")+(pending?" · "+pending:"")+(blocked?" · "+blocked+" bloquée(s)":"");
 }
 window.addEventListener("offline",()=>refreshConnectionStatus());
 window.addEventListener("online",()=>refreshConnectionStatus());
 let syncRetryRunning=false;
-setInterval(async()=>{refreshConnectionStatus(); if(!navigator.onLine || !currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.() || syncRetryRunning) return; syncRetryRunning=true; try {
+setInterval(async()=>{refreshConnectionStatus(); if(!(window.samaOnline?.()??navigator.onLine) || !currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.() || syncRetryRunning) return; syncRetryRunning=true; try {
   if(!window.SamaStaffSession.getSessionToken())await resumeProfileSync();
   else await syncPendingOperations();
 } catch(error){console.warn("Reconnexion différée",error);} finally{syncRetryRunning=false;}},15000);
@@ -592,7 +654,7 @@ function guardRegisterAction(handler, messageId, sale = false) {
       const business = currentBusinessId;
       const profile = window.SamaStaffSession?.getActiveProfile?.();
       if (!business || !canOperateRegister(profile?.role)) throw new Error("Profil ou forfait non autorisé.");
-      if (navigator.onLine && !window.SamaStaffSession.getSessionToken()) throw new Error("Session expirée. Rouvrez votre profil.");
+      if ((window.samaOnline?.()??navigator.onLine) && !window.SamaStaffSession.getSessionToken()) throw new Error("Session expirée. Rouvrez votre profil.");
       if (sale) {
         const register = await window.SamaFeatures.getTodayRegister();
         if (register?.status !== "open" || register.business_date !== window.SamaFeatures.businessDate() ||
@@ -635,7 +697,7 @@ function acknowledgeOperation(operation) {
 }
 
 async function syncPendingOperations() {
-  if (!navigator.onLine || !db || !currentBusinessId || !window.SamaGateway || !window.SamaStaffSession?.getSessionToken?.() || window.__samaSyncRunning) return;
+  if (!(window.samaOnline?.()??navigator.onLine) || !db || !currentBusinessId || !window.SamaGateway || !window.SamaStaffSession?.getSessionToken?.() || window.__samaSyncRunning) return;
 
   window.__samaSyncRunning = true;
   try {
@@ -767,8 +829,8 @@ function resumeProfileSync() {
   if(reconnectTask)return reconnectTask;
   const session=window.SamaStaffSession, business=currentBusinessId;
   const profile=session?.getActiveProfile?.();
-  if(!navigator.onLine || !business || !profile)return;
-  const same=()=>navigator.onLine && currentBusinessId===business && session.getActiveProfile()===profile;
+  if(!(window.samaOnline?.()??navigator.onLine) || !business || !profile)return;
+  const same=()=>(window.samaOnline?.()??navigator.onLine) && currentBusinessId===business && session.getActiveProfile()===profile;
   reconnectTask=(async()=>{
     if(!session.getSessionToken()){
       await logout();
@@ -788,7 +850,7 @@ function resumeProfileSync() {
 window.addEventListener("online",resumeProfileSync);
 document.addEventListener("visibilitychange",()=>{
   const session=window.SamaStaffSession;
-  if(!document.hidden && navigator.onLine && session?.getActiveProfile() && !session.getSessionToken())resumeProfileSync();
+  if(!document.hidden && (window.samaOnline?.()??navigator.onLine) && session?.getActiveProfile() && !session.getSessionToken())resumeProfileSync();
 });
 
 /* ============================================================
@@ -799,7 +861,7 @@ document.addEventListener("visibilitychange",()=>{
 /* SYNCHRONISATION DES PRODUITS */
 
 async function syncProductsFromCloud() {
-  if (!navigator.onLine) return;
+  if (!(window.samaOnline?.()??navigator.onLine)) return;
   const sourceBusiness = currentBusinessId, sourceProfile = window.SamaStaffSession?.getActiveProfile?.();
   if (!currentBusinessId) return;
 
@@ -828,7 +890,7 @@ async function syncProductsFromCloud() {
 /* SYNCHRONISATION DES VENTES */
 
 async function syncSalesFromCloud() {
-  if (!navigator.onLine) return;
+  if (!(window.samaOnline?.()??navigator.onLine)) return;
   if (window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer") return;
   const sourceBusiness = currentBusinessId, sourceProfile = window.SamaStaffSession?.getActiveProfile?.();
   if (!currentBusinessId) return;
@@ -905,7 +967,7 @@ async function syncSalesFromCloud() {
 /* SYNCHRONISATION DES DÉPENSES */
 
 async function syncExpensesFromCloud() {
-  if (!navigator.onLine) return;
+  if (!(window.samaOnline?.()??navigator.onLine)) return;
   const sourceBusiness = currentBusinessId, sourceProfile = window.SamaStaffSession?.getActiveProfile?.();
   if (!currentBusinessId) return;
 
@@ -1220,7 +1282,7 @@ function preferredOutlet(rows){
 function drawOutletPicker(){
   const box=$("shopPicker"), pick=$("shopSelect");
   box.hidden=true;
-  if(!navigator.onLine || outletDirectory.length<2 || !outletDirectory.some(r=>r.business_id===currentBusinessId))return;
+  if(!(window.samaOnline?.()??navigator.onLine) || outletDirectory.length<2 || !outletDirectory.some(r=>r.business_id===currentBusinessId))return;
   pick.replaceChildren();
   for(const row of outletDirectory)pick.add(new Option(row.name,row.business_id,false,row.business_id===currentBusinessId));
   box.hidden=false;
@@ -1229,7 +1291,7 @@ function drawOutletPicker(){
     if(next===currentBusinessId)return;
     pick.disabled=true;
     try {
-      if(!navigator.onLine || window.__samaSyncRunning || (await all("sync_queue")).some(o=>o.business_id===currentBusinessId))
+      if(!(window.samaOnline?.()??navigator.onLine) || window.__samaSyncRunning || (await all("sync_queue")).some(o=>o.business_id===currentBusinessId))
         throw Error("Terminez la synchronisation avant de changer de boutique.");
       const {data,error}=await supabaseClient.rpc("sama_directory");
       if(error || !data?.some(r=>r.business_id===next))throw Error("Accès indisponible. Actualisez la liste.");
@@ -1250,14 +1312,14 @@ function drawQuickShop(){
  if(box.hidden)return;
  pick.replaceChildren();
  for(const row of outletDirectory)pick.add(new Option(row.name,row.business_id,false,row.business_id===currentBusinessId));
- pick.disabled=quickShopBusy||!navigator.onLine;
- if(!navigator.onLine)setMessage("quickShopMessage","Changement de boutique disponible avec Internet.");
+ pick.disabled=quickShopBusy||!(window.samaOnline?.()??navigator.onLine);
+ if(!(window.samaOnline?.()??navigator.onLine))setMessage("quickShopMessage","Changement de boutique disponible avec Internet.");
 }
 async function switchQuickShop(next){
  const session=window.SamaStaffSession,profile=session?.getActiveProfile(),source=currentBusinessId;
  if(quickShopBusy||!quickShopAllowed()||next===source||!outletDirectory.some(r=>r.business_id===next))return;
  const msg=(text,error=false)=>setMessage("quickShopMessage",text,error);
- if(!navigator.onLine||!session.getSessionToken()){msg("Connexion requise pour changer de boutique.",true);return;}
+ if(!(window.samaOnline?.()??navigator.onLine)||!session.getSessionToken()){msg("Connexion requise pour changer de boutique.",true);return;}
  if(posBusy||registerBusy||purchaseBusy||inventoryBusy||supplierPaymentBusy||window.__samaSyncRunning){msg("Terminez l’opération en cours.",true);return;}
  if(posCart.size||purchaseRows.length||inventoryDraft.size){msg("Enregistrez ou videz les opérations en cours avant de changer de boutique.",true);return;}
  quickShopBusy=true;drawQuickShop();
@@ -1274,7 +1336,7 @@ async function switchQuickShop(next){
  const {data:sub,error:subError}=await supabaseClient.from("subscriptions").select("plan,status,current_period_end,trial_ends_at,base_plan,promo_plan,promo_started_at,promo_ends_at,plan_started_at,upgrade_window_ends_at,billing_period,period_months").eq("business_id",next).maybeSingle();
  if(subError||!subscriptionAllowsNewWrites(sub)||!same())throw Error("Accès indisponible. Actualisez la liste.");
  const grant=await session.requestShopSession(next);
- if(!same()||!navigator.onLine||window.__samaSyncRunning||posBusy||registerBusy||purchaseBusy||inventoryBusy||supplierPaymentBusy)throw Error("Espace modifié.");
+ if(!same()||!(window.samaOnline?.()??navigator.onLine)||window.__samaSyncRunning||posBusy||registerBusy||purchaseBusy||inventoryBusy||supplierPaymentBusy)throw Error("Espace modifié.");
  if((await all("sync_queue")).some(o=>o.business_id===source)||!same())throw Error("Terminez la synchronisation avant de changer de boutique.");
  // Clear old profile views before binding the destination. No token is stored in browser storage.
  committed=true;
@@ -1307,7 +1369,7 @@ async function drawOutlets(action="list",name=null,shop=null){
   const managed=outletDirectory.some(r=>r.business_id===currentBusinessId && r.managed);
   if(!managed && getEffectiveSubscriptionPlan()!=="premium")return;
   box.hidden=false;
-  if(!navigator.onLine){msg.textContent="Connecte-toi pour gérer les boutiques.";return}
+  if(!(window.samaOnline?.()??navigator.onLine)){msg.textContent="Connecte-toi pour gérer les boutiques.";return}
   if(managed){msg.textContent="Abonnement géré par la boutique principale. Pour changer de boutique, revenez aux profils.";return}
   msg.textContent="Chargement…";
   try{
@@ -1348,11 +1410,16 @@ async function drawOutlets(action="list",name=null,shop=null){
 window.addEventListener("sama:profile-changed",()=>drawOutlets());
 
 async function restoreOfflineChooser(){
-  if(navigator.onLine)return false;
+  if((window.samaOnline?.()??navigator.onLine))return false;
   const remembered=storedAccount();
   if(!remembered)return false;
   const cached=await getCachedAccountContext(remembered.user.id);
   if(!cached || cached.user_id!==remembered.user.id || storedAccount()?.sid!==remembered.sid)return false;
+  if(!subscriptionAllowsNewWrites(cached.subscription)){
+    showAuth();
+    setMessage("loginMessage",offlineCopy("Synchronisation requise. Reconnecte-toi à Internet pour vérifier ton abonnement.","Go online to verify your subscription.","Jokkal ci internet ngir wóor sa abonmaa."),true);
+    return true;
+  }
   currentUser=remembered.user;
   currentBusinessId=cached.business_id;
   currentBusinessName=cached.business_name||"";
@@ -1387,7 +1454,7 @@ async function loadUserBusiness() {
   }
 
   try {
-    if (!navigator.onLine) throw new Error("Hors connexion");
+    if (!(window.samaOnline?.()??navigator.onLine)) throw new Error("Hors connexion");
     const {data:memberships,error}=await supabaseClient.rpc("sama_directory");
     outletDirectory=memberships||[];
 
@@ -1642,7 +1709,7 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
   }
 
   try {
-    if (!navigator.onLine) throw new Error("Connexion Internet requise pour le paiement.");
+    if (!(window.samaOnline?.()??navigator.onLine)) throw new Error("Connexion Internet requise pour le paiement.");
     const { data: sessionData, error: sessionError } =
       await supabaseClient.auth.getSession();
     if (sessionError) throw sessionError;
@@ -1795,7 +1862,7 @@ function openSubscriptionCheckoutDialog(plan, sourceButton) {
     const sequence=++subscriptionQuoteSequence;
     chosen=period; approvedAmount=null; confirm.disabled=true; quote.textContent=copy.loading;
     try {
-      if (!navigator.onLine) throw new Error(copy.error);
+      if (!(window.samaOnline?.()??navigator.onLine)) throw new Error(copy.error);
       const {data,error}=await supabaseClient.auth.getSession();
       if(error || !data?.session?.access_token) throw new Error(copy.error);
       const response=await fetch(SUPABASE_URL+"/functions/v1/unitechpay-create-checkout",{
@@ -2249,7 +2316,7 @@ async function loadTeamActivity(){
   const request=++teamActivityRequest,businessId=currentBusinessId;
   const summary=$("teamActivitySummary"),list=$("teamActivityList"),status=$("teamActivityStatus");
   summary.textContent="";list.textContent="";status.textContent="Chargement de l’activité…";
-  if(!navigator.onLine){status.textContent="Connectez-vous à Internet pour consulter l’activité de l’équipe.";return;}
+  if(!(window.samaOnline?.()??navigator.onLine)){status.textContent="Connectez-vous à Internet pour consulter l’activité de l’équipe.";return;}
   try{
     const count=[1,7,30].includes(Number($("teamActivityPeriod")?.value))?Number($("teamActivityPeriod").value):1;
     const start=new Date(getDakarDateKey()+"T00:00:00Z");start.setUTCDate(start.getUTCDate()-count+1);
@@ -2575,7 +2642,7 @@ async function rdRun(task,refresh=false){
   $("rdHistory").inert=true;
   setMessage("reportSettingsMessage","Traitement en cours…");
   try{
-    if(!navigator.onLine)throw new Error("Connexion Internet nécessaire.");
+    if(!(window.samaOnline?.()??navigator.onLine))throw new Error("Connexion Internet nécessaire.");
     const message=await task(alive);
     if(!alive())return;
     if(refresh){
@@ -3075,7 +3142,7 @@ try {
 
     for(const sync of [syncProductsFromCloud,syncSalesFromCloud,syncExpensesFromCloud]){
       if(!current())return;
-      if(!navigator.onLine)break;
+      if(!(window.samaOnline?.()??navigator.onLine))break;
       try { await sync(); }
       catch(error){console.warn("Actualisation différée",error)}
     }
@@ -3084,7 +3151,7 @@ try {
     await render();
 
     if(!current())return;
-    if (navigator.onLine) await loadReportSettings();
+    if (samaOnline()) await loadReportSettings();
 
     if(!current())return;
     await refreshCashInterface();
@@ -3260,7 +3327,7 @@ let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction
   window.dispatchEvent(new CustomEvent("sama:sale-recorded",{detail:{sale,profile}}));
   $("posLastTicket").hidden=false;
   setMessage("posStatus","Vente enregistrée sur cet appareil. Synchronisation en attente.");
-  if(navigator.onLine){
+  if((window.samaOnline?.()??navigator.onLine)){
     await syncPendingOperations();
     if(!sameSession())return;
     const pending=(await all("sync_queue")).find(r=>r.id===operation.id);
@@ -3364,7 +3431,7 @@ async function loadBusinessAnalytics(force=false){
   if(!panel||!body||!status)return;
   if(!canViewBusinessAnalytics()){clearBusinessAnalytics();return;}
   panel.hidden=false;
-  if(!navigator.onLine){clearBusinessAnalytics();panel.hidden=false;status.textContent="Connectez-vous à Internet pour consulter les analyses avancées.";return;}
+  if(!(window.samaOnline?.()??navigator.onLine)){clearBusinessAnalytics();panel.hidden=false;status.textContent="Connectez-vous à Internet pour consulter les analyses avancées.";return;}
   const mode=$("businessAnalyticsPeriod")?.value||"7",bounds=getBusinessAnalyticsBounds(mode),businessId=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
   const key=[businessId,profile.id,mode,bounds.from,bounds.to].join(":");
   if(!force&&key===businessAnalyticsLastKey&&Date.now()-businessAnalyticsLastTime<15000)return;
@@ -3454,7 +3521,7 @@ async function loadGroup(force=false){
   const request=groupRequest,root=currentBusinessId;
   $("groupReport").hidden=false;
   const note=$("groupNotice");
-  if(!navigator.onLine){note.textContent="Revenez en ligne pour consulter les totaux.";return}
+  if(!(window.samaOnline?.()??navigator.onLine)){note.textContent="Revenez en ligne pour consulter les totaux.";return}
   groupStamp=Date.now();
   note.textContent="Calcul des résultats…";
   try{
@@ -3631,7 +3698,7 @@ function renderInventoryReports(){
 async function loadInventoryReports(more=false){
   const panel=$("inventoryReportsPanel"),status=$("inventoryReportsStatus");if(!panel||!status)return;
   if(!canViewBusinessAnalytics()){clearInventoryReports();return;}
-  panel.hidden=false;if(!navigator.onLine){clearInventoryReports();panel.hidden=false;status.textContent="Connectez-vous à Internet pour consulter les rapports d’inventaire.";return;}
+  panel.hidden=false;if(!(window.samaOnline?.()??navigator.onLine)){clearInventoryReports();panel.hidden=false;status.textContent="Connectez-vous à Internet pour consulter les rapports d’inventaire.";return;}
   if(inventoryReportsBusy)return;
   const request=++inventoryReportRequest,business=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile()?.id;
   inventoryReportsBusy=true;status.textContent="Chargement des rapports…";$("inventoryReportsMore").hidden=true;
@@ -3716,7 +3783,7 @@ async function loadAdvancedInventory(force=false){
   if(!panel||!status)return;
   if(!canViewBusinessAnalytics()){clearAdvancedInventory();return;}
   panel.hidden=false;
-  if(!navigator.onLine){clearAdvancedInventory();panel.hidden=false;status.textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
+  if(!(window.samaOnline?.()??navigator.onLine)){clearAdvancedInventory();panel.hidden=false;status.textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
   if(inventoryBusy)return;
   const businessId=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
   if(!force&&inventoryData?.businessId===businessId&&inventoryData?.profileId===profile.id)return;
@@ -3738,7 +3805,7 @@ async function loadAdvancedInventory(force=false){
   }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
 }
 async function submitAdvancedInventory(){
-  if(inventoryBusy||!inventoryData||!canViewBusinessAnalytics()||!navigator.onLine)return;
+  if(inventoryBusy||!inventoryData||!canViewBusinessAnalytics()||!(window.samaOnline?.()??navigator.onLine))return;
   const status=$("inventoryStatus"),button=$("inventorySubmit"),reason=$("inventoryReason").value.trim();
   const lines=[...inventoryDraft].filter(([,value])=>value!=="").map(([id,value])=>({product_id:id,counted:Number(value),expected_updated_at:inventoryData.products.find(p=>p.id===id)?.updated_at}));
   if(lines.length>100){status.textContent="Limite de 100 produits par validation dépassée.";return;}
@@ -3786,7 +3853,7 @@ async function openTransfers(notice=""){
  const area=$("transferContent"),status=$("transferStatus"),open=$("transferOpen");
  area.replaceChildren();status.textContent="Chargement…";open.disabled=true;
  async function call(args){
-   if(!navigator.onLine || !valid())throw Error("Connexion et profil propriétaire requis.");
+   if(!(window.samaOnline?.()??navigator.onLine) || !valid())throw Error("Connexion et profil propriétaire requis.");
    const {data,error}=await supabaseClient.rpc("sama_transfer",{p_business:business,p_token:checkoutOwnerSession(),...args});
    if(error)throw error;
    return data;
@@ -3894,7 +3961,7 @@ function refreshSupplierDebtAccess(){const panel=$("supplierDebtPanel");if(!pane
 async function loadSupplierDebts(){
  refreshSupplierDebtAccess();if(!purchaseAllowed())return;
  const status=$("supplierDebtStatus"),list=$("supplierDebtList"),request=++supplierDebtRequest,business=currentBusinessId;
- if(!navigator.onLine){list.replaceChildren();status.textContent="Connexion Internet nécessaire.";return;}
+ if(!(window.samaOnline?.()??navigator.onLine)){list.replaceChildren();status.textContent="Connexion Internet nécessaire.";return;}
  status.textContent="Chargement...";
  try{const rows=await window.SamaGateway.call("get_supplier_debts");if(request!==supplierDebtRequest||business!==currentBusinessId||!purchaseAllowed())return;
  supplierDebtRows=Array.isArray(rows)?rows:[];$("supplierDebtTotal").textContent=formatMoney(supplierDebtRows.reduce((n,r)=>n+Number(r.remaining),0));
@@ -3904,7 +3971,7 @@ async function loadSupplierDebts(){
 function setupSupplierDebts(){
  $("supplierDebtRefresh")?.addEventListener("click",loadSupplierDebts);
  document.querySelector('[data-view="products"]')?.addEventListener("click",loadSupplierDebts);
- $("supplierDebtList")?.addEventListener("submit",async e=>{const form=e.target.closest("[data-supplier-payment]");if(!form)return;e.preventDefault();if(supplierPaymentBusy||!purchaseAllowed()||!navigator.onLine)return;
+ $("supplierDebtList")?.addEventListener("submit",async e=>{const form=e.target.closest("[data-supplier-payment]");if(!form)return;e.preventDefault();if(supplierPaymentBusy||!purchaseAllowed()||!(window.samaOnline?.()??navigator.onLine))return;
  const id=form.dataset.supplierPayment,amount=Number(form.elements.amount.value),method=form.elements.method.value,r=supplierDebtRows.find(x=>x.id===id),status=form.querySelector('[role="status"]');if(!r||!Number.isSafeInteger(amount)||amount<1||amount>Number(r.remaining))return;if(!confirm("Confirmer le règlement fournisseur ?"))return;
  const fingerprint=[currentBusinessId,id,amount,method].join(":"),key=supplierPaymentKeys.get(fingerprint)||crypto.randomUUID();supplierPaymentKeys.set(fingerprint,key);supplierPaymentBusy=true;const button=form.querySelector("button");button.disabled=true;const business=currentBusinessId;
  try{await window.SamaGateway.call("pay_supplier",{id:key,purchase_id:id,amount,method});supplierPaymentKeys.delete(fingerprint);if(business!==currentBusinessId)return;await loadSupplierDebts();await refreshCashInterface();$("supplierDebtStatus").textContent="Règlement enregistré avec succès.";}catch(err){status.textContent=err.message||"Enregistrement impossible.";}finally{supplierPaymentBusy=false;button.disabled=false;}});
@@ -3986,7 +4053,7 @@ async function saveTrade(entity,payload,profile,business){
         if(payload.restock)stock(item.productId,qty);
         const key="cash-returns:"+business+":"+day;
         read(ctx,key,prior=>{
-          if(!prior && !register.local_new && !navigator.onLine)return stop("Actualise les retours de caisse avant de rembourser.");
+          if(!prior && !register.local_new && !(window.samaOnline?.()??navigator.onLine))return stop("Actualise les retours de caisse avant de rembourser.");
           ctx.put({id:key,data:[...(prior?.data||[]),row]});
         });
         op.productId=item.productId;op.amount=amount;
@@ -4024,7 +4091,7 @@ async function refreshTradeStatus(){
     line.textContent=[r.entity==="return"?"Retour":"Achat · "+r.payload.supplier,formatMoney(r.amount),r.operator_name,
       new Date(r.createdAt).toLocaleString("fr-FR"),r.status==="blocked"?"Conflit · "+r.lastError:"En attente"].filter(Boolean).join(" · ");
     panel.append(line);
-    if(r.status==="blocked" && profile.id===r.operator_id && navigator.onLine){
+    if(r.status==="blocked" && profile.id===r.operator_id && (window.samaOnline?.()??navigator.onLine)){
       const retry=document.createElement("button");
       retry.type="button";retry.className="secondary-button";
       retry.textContent="Réessayer avec la même référence";
@@ -4052,7 +4119,7 @@ function refreshPurchaseAccess(){const allowed=purchaseAllowed();for(const id of
 function drawPurchaseLines(){const list=$("purchaseLines");if(!list)return;list.innerHTML=purchaseRows.map((r,i)=>'<div class="purchase-line"><label>Produit<select data-purchase-field="product_id" data-index="'+i+'" required><option value="">Choisir un produit</option>'+purchaseCatalog.map(p=>'<option value="'+escapeHTML(p.id)+'"'+(p.id===r.product_id?' selected':'')+'>'+escapeHTML(p.name)+'</option>').join("")+'</select></label><div class="purchase-line-fields"><label>Quantité<input type="number" min="1" max="1000000" step="1" required data-purchase-field="quantity" data-index="'+i+'" value="'+escapeHTML(r.quantity)+'"></label><label>Prix d’achat unitaire<input type="number" min="0" max="1000000000" step="1" required data-purchase-field="unit_cost" data-index="'+i+'" value="'+escapeHTML(r.unit_cost)+'"></label></div><button type="button" class="button secondary" data-purchase-remove="'+i+'">Retirer</button></div>').join("");updatePurchaseTotal();}
 function updatePurchaseTotal(){$("purchaseTotal").textContent=formatMoney(purchaseRows.reduce((n,r)=>n+(Number(r.quantity)||0)*(Number(r.unit_cost)||0),0));}
 function openPurchase(id=""){if(purchaseBusy||!purchaseAllowed())return;if(purchaseRows.length&& !$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
-async function loadPurchaseHistory(){if(!purchaseAllowed()||!navigator.onLine)return;const business=currentBusinessId;try{const rows=await window.SamaGateway.call("get_purchases");if(business!==currentBusinessId||!purchaseAllowed())return;purchaseHistoryRows=rows||[];$("purchaseSuppliers").innerHTML=[...new Set(purchaseHistoryRows.map(r=>r.supplier_name))].map(n=>'<option value="'+escapeHTML(n)+'"></option>').join("");$("purchaseHistoryList").innerHTML=purchaseHistoryRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.payment_method==="credit"?"À crédit":r.payment_method)+'</small></span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></summary><div class="reports-archive-body">'+r.lines.map(l=>'<div class="report-line"><span>'+escapeHTML(l.name)+' × '+escapeHTML(l.quantity)+'</span><strong>'+escapeHTML(formatMoney(l.subtotal))+'</strong></div>').join("")+'<button type="button" class="button secondary" data-purchase-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button></div></details>').join("")||'<p class="muted">Aucun approvisionnement enregistré.</p>';}catch(e){$("purchaseHistoryList").textContent=e.message||"Historique indisponible.";}}
+async function loadPurchaseHistory(){if(!purchaseAllowed()||!(window.samaOnline?.()??navigator.onLine))return;const business=currentBusinessId;try{const rows=await window.SamaGateway.call("get_purchases");if(business!==currentBusinessId||!purchaseAllowed())return;purchaseHistoryRows=rows||[];$("purchaseSuppliers").innerHTML=[...new Set(purchaseHistoryRows.map(r=>r.supplier_name))].map(n=>'<option value="'+escapeHTML(n)+'"></option>').join("");$("purchaseHistoryList").innerHTML=purchaseHistoryRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.payment_method==="credit"?"À crédit":r.payment_method)+'</small></span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></summary><div class="reports-archive-body">'+r.lines.map(l=>'<div class="report-line"><span>'+escapeHTML(l.name)+' × '+escapeHTML(l.quantity)+'</span><strong>'+escapeHTML(formatMoney(l.subtotal))+'</strong></div>').join("")+'<button type="button" class="button secondary" data-purchase-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button></div></details>').join("")||'<p class="muted">Aucun approvisionnement enregistré.</p>';}catch(e){$("purchaseHistoryList").textContent=e.message||"Historique indisponible.";}}
 function printPurchase(r){if(!r||!purchaseAllowed())return;const p=window.open("","_blank");if(!p)return;const esc=escapeHTML;p.document.write('<!doctype html><meta charset="utf-8"><title>Bon d’approvisionnement</title><style>body{font:14px Arial;margin:30px;color:#123c32}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}@page{size:A4;margin:15mm}</style><h1>SAMA BUSINESS</h1><h2>Bon d’approvisionnement</h2><p>'+esc(r.supplier_name)+' · '+esc(inventoryReportDate(r.created_at))+'</p><p>'+esc(r.invoice_reference||r.id)+' · '+esc(r.payment_method)+'</p><table><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th>Total</th></tr>'+r.lines.map(l=>'<tr>'+[l.name,l.quantity,formatMoney(l.unit_cost),formatMoney(l.subtotal)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</table><h2>'+esc(formatMoney(r.total))+'</h2>');p.document.close();p.print();}
 function purchasePayload(rows, supplier, invoice, payment) {
   if (!supplier || supplier.length>120 || invoice.length>100 ||
@@ -4096,7 +4163,7 @@ async function submitPurchase(event) {
     drawPurchaseLines();
     inventoryData=null;
     message("Achat enregistré sur cet appareil. Synchronisation en attente.");
-    if(navigator.onLine)await syncPendingOperations();
+    if((window.samaOnline?.()??navigator.onLine))await syncPendingOperations();
     if(!same())return;
     const pending=await getLocalRecord("sync_queue",op.id);
     if(!same())return;
@@ -4107,7 +4174,7 @@ async function submitPurchase(event) {
     await render();
     if(!same())return;
     await refreshCashInterface();
-    if(navigator.onLine && same())await Promise.all([loadAdvancedInventory(true),loadPurchaseHistory(),loadSupplierDebts()]);
+    if((window.samaOnline?.()??navigator.onLine) && same())await Promise.all([loadAdvancedInventory(true),loadPurchaseHistory(),loadSupplierDebts()]);
   } catch(err) {
     if(same())message(confirmed?"Achat enregistré sur cet appareil. Ne ressaisis pas le bon.":err.message,true);
   } finally {
@@ -4208,7 +4275,7 @@ ${!canManageProducts ? "" : `
       const message = form.querySelector("[data-adjust-stock-message]");
       const submit = form.querySelector('button[type="submit"]');
 
-      if (!navigator.onLine) {
+      if (!(window.samaOnline?.()??navigator.onLine)) {
         if (message) message.textContent = "Connexion Internet nécessaire pour enregistrer une correction traçable.";
         return;
       }
@@ -4401,10 +4468,10 @@ function renderSales(sales) {
           restock,reason
         },profile,business);
         recorded=true;
-        if(navigator.onLine)await syncPendingOperations();
+        if((window.samaOnline?.()??navigator.onLine))await syncPendingOperations();
         if(profile!==window.SamaStaffSession.getActiveProfile() || business!==currentBusinessId)return;
         const pending=await getLocalRecord("sync_queue",op.id);
-        if(!pending && navigator.onLine){
+        if(!pending && (window.samaOnline?.()??navigator.onLine)){
           await syncSalesFromCloud();
           await syncProductsFromCloud();
         }
@@ -4581,7 +4648,7 @@ async function addProduct(event) {
 
   try {
     // Si Internet est indisponible, conserver le produit localement.
-    if (!navigator.onLine) {
+    if (!(window.samaOnline?.()??navigator.onLine)) {
       await queueSyncOperation("product", action, payload);
       await put("products", localProduct);
 
@@ -4727,7 +4794,7 @@ async function deleteProduct(productId) {
   }
 
   try {
-    if (!navigator.onLine) {
+    if (!(window.samaOnline?.()??navigator.onLine)) {
       await queueSyncOperation(
         "product",
         "deactivate_product",
@@ -4901,7 +4968,7 @@ async function addSale(event) {
     $("saleProduct").value="";
     window.dispatchEvent(new CustomEvent("sama:sale-recorded",{detail:{sale,profile:saleProfile}}));
 
-    if (navigator.onLine) {
+    if ((window.samaOnline?.()??navigator.onLine)) {
       await syncPendingOperations();
       try {
         await syncProductsFromCloud();
@@ -4998,7 +5065,7 @@ async function addExpense(event) {
 
     $("expenseForm")?.reset();
 
-    if (navigator.onLine) {
+    if ((window.samaOnline?.()??navigator.onLine)) {
       await syncPendingOperations();
       try { await syncExpensesFromCloud(); }
       catch (error) { console.warn("Actualisation différée :", error); }
@@ -9099,7 +9166,7 @@ async function showProfileSelection() {
   };
 
   try {
-    if (!navigator.onLine) throw new Error("Hors connexion");
+    if (!(window.samaOnline?.()??navigator.onLine)) throw new Error("Hors connexion");
     if (!window.SamaStaff?.listStaff) {
       throw new Error("Module des profils indisponible.");
     }
@@ -9153,7 +9220,7 @@ async function openSelectedProfile(profile) {
   }
 
   if (description) {
-    description.textContent = !navigator.onLine ? "Hors connexion · Saisis le PIN déjà validé sur cet appareil." : firstPin ? "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret." : profile.role==="owner"
+    description.textContent = !(window.samaOnline?.()??navigator.onLine) ? "Hors connexion · Saisis le PIN déjà validé sur cet appareil." : firstPin ? "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret." : profile.role==="owner"
       ? "Première connexion ? Choisis un PIN à 4 chiffres. Sinon, saisis ton PIN habituel."
       : "Entrez votre code PIN pour accéder à votre espace.";
   }
@@ -9214,7 +9281,9 @@ async function authenticateSelectedProfile(event) {
         throw new Error("Entre un PIN de 4 chiffres.");
       }
 
-      if (!navigator.onLine) {
+      if(samaOnline() && !window.samaOwnerPinSetupPending)await verifyConnection();
+      if(profile!==window.samaSelectedProfile)throw Error("Sélectionne à nouveau ton profil.");
+      if (!samaOnline()) {
         await session.unlock(profile,pin);
       } else if (profile.role === "owner") {
         if (window.samaOwnerPinSetupPending) {
@@ -9272,7 +9341,7 @@ async function authenticateSelectedProfile(event) {
     const activeProfile = session.getActiveProfile();
 
     if (
-      (isStarterSubscription() && !["owner","manager"].includes(profile.role)) || (navigator.onLine && !session.getSessionToken()) ||
+      (isStarterSubscription() && !["owner","manager"].includes(profile.role)) || ((window.samaOnline?.()??navigator.onLine) && !session.getSessionToken()) ||
       !activeProfile || activeProfile.id!==profile.id ||
       activeProfile.role !== profile.role
     ) {
@@ -9282,7 +9351,7 @@ async function authenticateSelectedProfile(event) {
     window.samaOwnerPinSetupPending = false;
     $("profilePinInput").value="";
     $("profilePinConfirm").value="";
-    if(!navigator.onLine && $("pin102Status")) $("pin102Status").textContent="Hors connexion · Accès par PIN jusqu’au "+session.localDeadline();
+    void showOfflineReadiness(session);
     await startApplication();
 
   } catch (error) {
@@ -9397,7 +9466,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     if (supabaseClient) {
       // Déconnexion locale : fonctionne hors réseau et ne déconnecte pas les autres appareils.
-      if(!navigator.onLine){
+      if(!(window.samaOnline?.()??navigator.onLine)){
         localStorage.removeItem("sb-"+new URL(SUPABASE_URL).hostname.split(".")[0]+"-auth-token");
         location.replace(location.pathname);
         return;
@@ -9572,7 +9641,17 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     await openDB();
 
-    if(!invalidLink && !recoveryToken && !passwordRecoveryMode && await restoreOfflineChooser())return;
+    if(!invalidLink && !recoveryToken && !passwordRecoveryMode && (storedAccount()||!navigator.onLine) &&
+       !linkParams.some(p=>p.has("code")||p.has("access_token")||p.has("token_hash"))){
+      if(!await verifyConnection()){
+        if(await restoreOfflineChooser())return;
+        if(!samaOnline()){
+          showAuth();
+          setMessage("loginMessage",offlineCopy("Première ouverture sur cet appareil. Connecte-toi à Internet puis ouvre ton profil avec le PIN.","Go online and enter your PIN once on this device.","Jokkal ci internet te dugg ak sa PIN."),true);
+          return;
+        }
+      }
+    }
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
 
@@ -9931,7 +10010,7 @@ async function authenticate(payload) {
     let ready=false;
     try {ready=await enroll(activeProfile,payload.pin,data)}catch{console.warn("Enregistrement local indisponible")}
     const note=$("pin102Status");
-    if(note) note.textContent=ready?"Accès hors connexion prêt sur cet appareil jusqu’au "+window.SamaStaffSession.localDeadline():"Accès hors connexion indisponible. Rouvre ce profil avec Internet.";
+    if(note) note.textContent=ready?"":offlineCopy("Accès hors connexion indisponible. Rouvre ce profil avec Internet.","Offline access unavailable. Reopen this profile online.","Duggalaat ci sa béréb ak internet.");
   }
 
   window.dispatchEvent(
@@ -9946,7 +10025,7 @@ async function authenticate(payload) {
 
   async function requestShopSession(next){
     const from=getBusinessId(),profile=getActiveProfile(),token=getSessionToken();
-    if(!navigator.onLine||profile?.role!=="owner"||!token)throw Error("Connexion requise pour changer de boutique.");
+    if(!(window.samaOnline?.()??navigator.onLine)||profile?.role!=="owner"||!token)throw Error("Connexion requise pour changer de boutique.");
     const {data,error}=await getClient().functions.invoke("switch-owner-shop",{body:{source:from,target:next,owner_session:token,device_id:getDeviceId()}});
     if(error||!data?.success||data.business_id!==next||data.profile?.role!=="owner"||data.profile.id!==profile.id||typeof data.session_token!=="string"||Date.parse(data.expires_at)>Date.parse(getSessionExpiry())||Date.parse(data.expires_at)<=Date.now()||from!==getBusinessId()||profile!==getActiveProfile())throw Error("Changement de boutique impossible.");
     return data;
@@ -9981,10 +10060,12 @@ async function authenticate(payload) {
   }
   async function enroll(profile,pin,data) {
     const id=grantKey(profile.id), identity=identityFor(profile);
-    await deleteLocal("app_context",id);
     const ticket=data.offline_authorization;
     const claims=await verifyOfflineAuthorization(ticket,identity);
-    if(!claims) return false;
+    await deleteLocal("app_context",id);
+    if(!claims)return false;
+    if(grantKey(profile.id)!==id || activeProfile!==profile)return false;
+    await saveCachedAccountContext();
     const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
     const deviceKey=await crypto.subtle.generateKey({name:"HMAC",hash:"SHA-256"},false,["sign"]);
     const key=await pinKey(pin,salt,deviceKey);
@@ -10023,10 +10104,10 @@ async function authenticate(payload) {
           throw Error(locked?"Profil verrouillé 15 minutes.":"Code PIN incorrect.");
         }
         const claims=await verifyOfflineAuthorization(value.ticket,identity);
-        if(!claims || id!==grantKey(profile.id) || navigator.onLine || window.samaSelectedProfile!==profile)
+        if(!claims || !subscriptionAllowsNewWrites(currentSubscription) || id!==grantKey(profile.id) || samaOnline() || window.samaSelectedProfile!==profile)
           throw Error("Accès hors connexion expiré ou indisponible. Rouvre cet espace avec Internet.");
         await put("app_context",{...row,last:now,fails:0,until:0});
-        if(window.samaSelectedProfile!==profile || navigator.onLine || id!==grantKey(profile.id))throw Error(online);
+        if(window.samaSelectedProfile!==profile || samaOnline() || id!==grantKey(profile.id) || storedAccount()?.sid!==identity.sid || Date.now()>=claims.expires)throw Error(online);
         activeProfile={id:profile.id,role:claims.role,full_name:profile.full_name};
         sessionToken=Date.parse(value.expiry)>Date.now()?value.token:null;
         sessionExpiresAt=sessionToken?value.expiry:null;
@@ -10039,13 +10120,14 @@ async function authenticate(payload) {
     } finally {unlocking=false}
   }
   function checkLocalExpiry(){
-    if(!activeProfile || navigator.onLine || getActiveProfile())return;
+    if(!activeProfile || samaOnline() || getActiveProfile())return;
     logoutProfile();
     showProfileSelection().then(()=>setMessage("profileSelectionMessage","Autorisation expirée. Reconnecte-toi à Internet.",true));
   }
-  setInterval(checkLocalExpiry,30000);
+  setInterval(checkLocalExpiry,5000);
   document.addEventListener("visibilitychange",checkLocalExpiry);
   window.addEventListener("offline",checkLocalExpiry);
+  window.addEventListener("pageshow",checkLocalExpiry);
 
   async function loginStaff(staffId, pin) {
     return authenticate({
@@ -10078,9 +10160,9 @@ async function authenticate(payload) {
   }
 
   function getActiveProfile() {
-    if(!navigator.onLine && activeProfile) {
+    if(!samaOnline() && activeProfile) {
       const now=Date.now();
-      if(!localAuthorizationExpires || now>=localAuthorizationExpires || now<localAuthorizationIssued || now<lastOfflineClock) return null;
+      if(!subscriptionAllowsNewWrites(currentSubscription,now) || !localAuthorizationExpires || now>=localAuthorizationExpires || now<localAuthorizationIssued || now<lastOfflineClock) return null;
       lastOfflineClock=now;
     }
     return activeProfile;
@@ -10186,7 +10268,7 @@ window.SamaGateway = (function () {
 
   async function call(action, filters = {}) {
     const config = getConfig();
-    if(!navigator.onLine)throw new Error("Cette opération nécessite Internet.");
+    if(!(window.samaOnline?.()??navigator.onLine))throw new Error("Cette opération nécessite Internet.");
     const token = getSessionToken();
 
     const paged = ["get_sales","get_expenses","get_sale_returns"].includes(action);
@@ -10426,7 +10508,7 @@ window.SamaGateway = (function () {
     }
 
     // Ne pas clôturer tant que des opérations locales restent à régulariser.
-    if (!navigator.onLine) throw new Error("Connexion Internet requise pour clôturer la caisse.");
+    if (!(window.samaOnline?.()??navigator.onLine)) throw new Error("Connexion Internet requise pour clôturer la caisse.");
     if (window.__samaSyncRunning) throw new Error("Synchronisation en cours. Réessaie après sa fin.");
     const business = currentBusinessId, profile = window.SamaStaffSession.getActiveProfile();
     await syncPendingOperations();

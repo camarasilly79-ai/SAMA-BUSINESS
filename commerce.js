@@ -266,7 +266,7 @@ async function exchange(store,check,business,token,readOnly){
 async function synchronize(){
  if(running){again=true;return}
  if(!manage()&&!posAllowed()){note.hidden=true;return}
- if(!navigator.onLine||!valid()){
+ if(!(window.samaOnline?.()??navigator.onLine)||!valid()){
   notice(tr("Synchronisation suspendue · données locales","Sync paused · local data","Yeesal bi taxaw na"));return;
  }
  running=true;
@@ -292,9 +292,10 @@ async function synchronize(){
 }
 if(typeof window.addEventListener==="function"){
  window.addEventListener("online",()=>schedule());
+ window.addEventListener("sama:reconnected",()=>schedule());
  window.addEventListener("offline",()=>schedule());
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)schedule()});
- setInterval(()=>{if(!document.hidden&&navigator.onLine&&(panel.open||!$("posHub").hidden))schedule()},90000);
+ setInterval(()=>{if(!document.hidden&&(window.samaOnline?.()??navigator.onLine)&&(panel.open||!$("posHub").hidden))schedule()},90000);
 }
 
 const book=document.createElement("dialog");

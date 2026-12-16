@@ -251,7 +251,7 @@ async function readCachedBusinessData(action, filters, cacheState) {
   const suffix=action + ":" + JSON.stringify(filters || {});
   const key=prefix+profile.id+":"+suffix;
   const same=()=>businessId===getBusinessId() && profile===window.SamaStaffSession?.getActiveProfile?.();
-  if (navigator.onLine) {
+  if ((window.samaOnline?.()??navigator.onLine)) {
     const data = await window.SamaGateway.call(action, filters);
     if(!same())throw new Error("Espace modifié.");
     try {
@@ -274,7 +274,7 @@ function localCashKey(day=businessDate()) { return "cash-local:"+getBusinessId()
 function cashOperator() {
   const session=window.SamaStaffSession;
   const profile=session?.getActiveProfile?.();
-  if(!canOperateRegister(profile?.role) || (navigator.onLine && !session.getSessionToken()))
+  if(!canOperateRegister(profile?.role) || ((window.samaOnline?.()??navigator.onLine) && !session.getSessionToken()))
     throw new Error("Session indisponible. Reconnecte-toi pour rouvrir ton profil.");
   return profile;
 }
@@ -349,7 +349,7 @@ async function getCashTotals(register) {
   let sales, expenses, returns;
   const pendingTrade=(await all("sync_queue")).some(op=>op.business_id===getBusinessId() &&
     ["return","purchase"].includes(op.entity) && op.payload?.register_id===register.id);
-  const useLocal=!navigator.onLine || register.local_pending || pendingTrade;
+  const useLocal=!(window.samaOnline?.()??navigator.onLine) || register.local_pending || pendingTrade;
   if(useLocal) {
     const start = Date.parse(period.start);
     if (!Number.isFinite(start) || start >= endDate.getTime()) throw new Error("Période de caisse invalide.");
@@ -771,7 +771,7 @@ async function getDailyReports() {
     }
 
     const valid = reportContext();
-    if (!navigator.onLine) return [];
+    if (!(window.samaOnline?.()??navigator.onLine)) return [];
     const data = await window.SamaGateway.call("get_weekly_recipients");
     if (!valid() || !window.SamaStaffSession.hasRole("owner")) return [];
 
@@ -1322,7 +1322,7 @@ async function openRegister(openingAmount) {
     throw new Error("Une caisse est déjà ouverte aujourd'hui.");
   }
 
-  if(!navigator.onLine) {
+  if(!(window.samaOnline?.()??navigator.onLine)) {
     cashOperator();
     if(existing) throw new Error("Une caisse existe déjà pour cette journée.");
     const now=new Date().toISOString(), id=uuid();
@@ -1405,7 +1405,7 @@ async function closeRegister(registerId, countedAmount) {
     throw new Error("Cette caisse est déjà clôturée.");
   }
 
-  if(!navigator.onLine || register.local_pending) {
+  if(!(window.samaOnline?.()??navigator.onLine) || register.local_pending) {
     if ((await all("sync_queue")).some(op => blocksClosing(op,getBusinessId(),register.business_date,true)))
       throw new Error("Clôture bloquée : vérifiez les opérations en conflit.");
     cashOperator();
