@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.4")};
-     reg.active.postMessage("check-112.4",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.5")};
+     reg.active.postMessage("check-112.5",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -3559,7 +3559,12 @@ async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCa
 const profile=window.SamaStaffSession.getActiveProfile();
 const sameSession=()=>currentBusinessId===business&&profile===window.SamaStaffSession.getActiveProfile();
 posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,received:tender.received,change:tender.change,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,operator_id:profile.id,operator_role:profile.role,operator_name:profile.full_name,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
-let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue","app_context"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);savePending(tx,operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});
+let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue","app_context"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{
+ if(!sameSession()||!posAllowed()){
+   failure=new Error(offlineCopy("Accès modifié. Vente annulée.","Access changed. Sale cancelled.","Sañ-sañ yi soppeeku nañu. Jaay bi neen na."));
+   tx.abort();return;
+ }
+ const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);savePending(tx,operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});
   saved=true;
   if(!sameSession())return;
   posCart.clear();$("posForm").reset();posTicket=sale;
@@ -4553,7 +4558,7 @@ function renderSales(sales) {
   }
 
   const profile = window.SamaStaffSession?.getActiveProfile?.();
-  const canProcessReturns = ["owner", "manager", "cashier"].includes(profile?.role);
+  const canProcessReturns = canOperateRegister(profile?.role) && subscriptionAllowsNewWrites(currentSubscription);
   const paymentLabels = {
     credit: offlineCopy("À crédit","On credit","Ci bor"),
     cash: "Espèces",
@@ -5108,7 +5113,7 @@ async function addSale(event) {
   }
   const saleBusiness=currentBusinessId;
   const saleProfile = window.SamaStaffSession.getActiveProfile?.();
-  if (!["owner", "manager", "cashier"].includes(saleProfile?.role)) {
+  if (!canOperateRegister(saleProfile?.role)) {
     setMessage("saleMessage", "Ce profil n'est pas autorisé à enregistrer une vente.", true);
     return;
   }
@@ -5179,6 +5184,11 @@ async function addSale(event) {
       let failure=null;
       const request=productStore.get(productId);
       request.onsuccess=()=>{
+        if(currentBusinessId!==saleBusiness || saleProfile!==window.SamaStaffSession.getActiveProfile() ||
+           !canOperateRegister(saleProfile.role) || !subscriptionAllowsNewWrites(currentSubscription)){
+          failure=new Error(offlineCopy("Accès modifié. Vente annulée.","Access changed. Sale cancelled.","Sañ-sañ yi soppeeku nañu. Jaay bi neen na."));
+          tx.abort();return;
+        }
         const fresh=request.result;
         if(!fresh || fresh.business_id!==sale.business_id || Number(fresh.stock)<quantity || !Number.isFinite(Number(fresh.stock)) || Number(fresh.price)!==sale.unitPrice){
           failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;
@@ -5370,19 +5380,20 @@ function updateProfileAccessUI() {
   if (closeCashForm && isViewer) closeCashForm.hidden = true;
 
   const salesTab = document.querySelector('[data-view="sales"]');
+  const salesBlocked = !canOperateRegister(role);
   if (salesTab) {
-    salesTab.hidden = isViewer;
-    salesTab.classList.toggle("hidden", isViewer);
-    salesTab.setAttribute("aria-hidden", isViewer ? "true" : "false");
+    salesTab.hidden = salesBlocked;
+    salesTab.classList.toggle("hidden", salesBlocked);
+    salesTab.setAttribute("aria-hidden", salesBlocked ? "true" : "false");
   }
 
   const saleForm = $("saleForm");
-  if (saleForm) saleForm.hidden = isViewer;
+  if (saleForm) saleForm.hidden = salesBlocked;
 
   const productForm = $("productForm");
   if (productForm) productForm.hidden = !canManageProducts;
 
-  if ((isViewer && $("view-sales")?.classList.contains("active")) || (cashier && $("view-expenses")?.classList.contains("active"))) {
+  if ((salesBlocked && $("view-sales")?.classList.contains("active")) || (cashier && $("view-expenses")?.classList.contains("active"))) {
     document.querySelectorAll("[data-view]").forEach((item) =>
       item.classList.toggle("active", item.dataset.view === "dashboard")
     );
