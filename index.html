@@ -15,10 +15,10 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=113.1" defer></script>
+   <script src="features.js?v=113.2" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=113.1" defer></script>
-<script src="commerce.js?v=113.1" defer></script>
+<script src="app.js?v=113.2" defer></script>
+<script src="commerce.js?v=113.2" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
 <link rel="stylesheet" href="mobile-tools.css?v=111.3.1">
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=113.1">
-<script defer src="compact-nav.js?v=113.1"></script>
+<link rel="stylesheet" href="compact-nav.css?v=113.2">
+<script defer src="compact-nav.js?v=113.2"></script>
 </head>
 
 <body>
@@ -717,6 +717,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 <header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · STOCK</span><h2>Transferts entre boutiques</h2></div><button type="button" id="transferOpen">Ouvrir / actualiser</button></header>
 <p id="transferStatus" role="status"></p><div id="transferContent"></div>
 </section>
+<details id="restockBox" class="inventory-section" data-sama-user-text hidden></details>
 <section id="advancedInventory" class="business-analytics" hidden>
           <header class="business-analytics-header"><div><span class="business-analytics-kicker">BUSINESS / PREMIUM</span><h2>Gestion avancée du stock</h2><p>Inventaire physique et mouvements confirmés</p></div><button type="button" class="secondary-button" id="inventoryRefresh">Actualiser</button></header>
           <div class="inventory-body"><p id="inventoryStatus" role="status" class="muted"></p><div id="inventoryContent" hidden>

@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.1")};
-     reg.active.postMessage("check-113.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.2")};
+     reg.active.postMessage("check-113.2",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -4124,6 +4124,7 @@ async function render() {
   window.dispatchEvent(new Event("sama:performance"));
   transferAccess();
   renderProducts(products);
+  showRestock(products,acceptedSales);
   renderSales(acceptedSales);
   renderExpenses(acceptedExpenses);
   renderAlerts(products);
@@ -4581,7 +4582,7 @@ function setupAdvancedInventory(){
   $("inventorySearch")?.addEventListener("input",renderInventoryCountRows);
   $("inventoryCountList")?.addEventListener("input",event=>{const id=event.target.dataset.countProduct;if(!id)return;const value=event.target.value;if(value==="")inventoryDraft.delete(id);else inventoryDraft.set(id,value);updateInventoryDelta(id);renderInventoryPreview();storeCount();});
   $("inventoryCountList")?.addEventListener("change",e=>{const id=e.target.dataset.countCause;if(id&&inventoryDraft.has(id)){inventoryCauses.set(id,e.target.value);renderInventoryPreview();storeCount();}});
-  $("language")?.addEventListener("change",()=>{if(inventoryData)renderInventoryCountRows();if(inventoryReportRows.length)renderInventoryReports();});
+  $("language")?.addEventListener("change",()=>{if(restockView)void render();if(inventoryData)renderInventoryCountRows();if(inventoryReportRows.length)renderInventoryReports();});
   $("inventoryReason")?.addEventListener("input",()=>storeCount());
   $("inventorySubmit")?.addEventListener("click",()=>submitAdvancedInventory());
   window.addEventListener("sama:profile-changed",clearAdvancedInventory);
@@ -4839,6 +4840,111 @@ $("purchaseRefresh")?.addEventListener("click",loadPurchaseHistory);$("purchaseH
 $("catalogSearch")?.addEventListener("input",()=>{const q=$("catalogSearch").value.toLowerCase();document.querySelectorAll("#productsList .product-record").forEach(el=>{el.hidden=!el.textContent.toLowerCase().includes(q);});});
 $("purchaseHub")?.addEventListener("click",e=>{const b=e.target.closest("[data-product-jump]");if(!b)return;const t=$(b.dataset.productJump);if(t){const details=t.closest("details");if(details)details.open=true;t.scrollIntoView({behavior:"smooth",block:"start"});}});
 window.addEventListener("sama:profile-changed",()=>{purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];purchaseCatalog=[];$("purchaseStatus").textContent="";$("purchaseSuppliers").replaceChildren();$("purchaseLines").replaceChildren();$("purchasePanel").hidden=true;$("purchaseForm").reset();$("purchaseHistoryList").replaceChildren();refreshPurchaseAccess();});
+}
+
+// V113.2 — estimates only. Sharing never changes stock or records a purchase.
+function replenishment(products,sales,shop,horizon,now){
+ const sold=new Map(),start=Date.parse(new Date(now).toISOString().slice(0,10))-27*86400000;
+ let incomplete=false;
+ for(const sale of sales){
+  const time=Date.parse(sale.date);
+  if(sale.business_id!==shop||sale.sync_status==="rejected"||["cancelled","canceled","void","refunded"].includes(sale.status)||!(time>=start&&time<=now))continue;
+  if(sale.returnsIncomplete)incomplete=true;
+  for(const line of sale.items?.length?sale.items:[sale]){
+   const id=line.productId;
+   if(!id)continue;
+   const net=Number(line.quantity)-Number(line.returnedQuantity||0);
+   if(Number.isFinite(net)&&net>0)sold.set(id,(sold.get(id)||0)+net);
+  }
+ }
+ const rows=[];
+ for(const p of products){
+  if(p.business_id!==shop||p.is_active===false||!Number.isFinite(Number(p.stock)))continue;
+  const stock=Number(p.stock),units=sold.get(p.id)||0,threshold=Math.max(0,Number(p.threshold??5)||0);
+  const days=units?Math.max(0,stock)*28/units:null;
+  const target=Math.max(Math.ceil(units*horizon/28),Math.floor(threshold)+1);
+  const qty=Math.max(0,Math.ceil(target-stock));
+  rows.push({id:p.id,name:p.name,stock,units,days,qty,cost:Number(p.cost)||0,
+   rank:stock<=0?0:qty?1:2});
+ }
+ rows.sort((a,b)=>a.rank-b.rank||(a.days??Infinity)-(b.days??Infinity)||a.name.localeCompare(b.name));
+ return {rows,incomplete};
+}
+function orderMessage(title,lines){
+ return [title,...lines.map(r=>"• "+String(r.name).replace(/[\r\n]+/g," ")+" × "+r.qty)].join("\n");
+}
+let restockView=null;
+function resetRestock(){
+ restockView=null;
+ const box=$("restockBox");
+ if(box){box.ontoggle=null;box.hidden=true;box.open=false;box.replaceChildren();}
+}
+window.addEventListener("sama:profile-changed",resetRestock);
+function showRestock(products,sales){
+ const box=$("restockBox"),t=offlineCopy;
+ if(!box||!canViewBusinessAnalytics()){resetRestock();return;}
+ const shop=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
+ if(restockView?.shop!==shop||restockView.profile!==profile)resetRestock();
+ const state=restockView??={shop,profile,horizon:14,changes:new Map(),all:false};
+ const active=()=>restockView===state&&shop===currentBusinessId&&profile===window.SamaStaffSession.getActiveProfile()&&canViewBusinessAnalytics();
+ const refresh=()=>{if(active())showRestock(products,sales);else resetRestock();};
+ const {rows,incomplete}=replenishment(products,sales,shop,state.horizon,Date.now());
+ const needs=rows.filter(r=>r.qty>0).length;
+ box.hidden=false;box.replaceChildren();
+ function add(parent,tag,label,cls){
+  const el=document.createElement(tag);
+  if(label!=null)el.textContent=label;
+  if(cls)el.className=cls;
+  if(tag==="button")el.type="button";
+  parent.append(el);return el;
+ }
+ add(box,"summary","🛒 "+t("Réapprovisionnement","Restock","Yeesal stok bi")+" · "+needs);
+ box.ontoggle=()=>{if(box.open&&box.childElementCount===1)refresh();};
+ if(!box.open)return;
+ const body=add(box,"div",null,"inventory-body");
+ const label=add(body,"label",t("Prévoir pour","Cover for","Dencal")+" ");
+ const period=add(label,"select");
+ for(const n of [7,14,30])period.add(new Option(n+" "+t("jours","days","fan"),n,false,n===state.horizon));
+ period.onchange=()=>{state.horizon=Number(period.value);state.changes.clear();refresh();};
+ add(body,"p",t("Estimation sur 28 jours de ventes locales, retours déduits. La quantité proposée couvre la période et dépasse le seuil d’alerte. Sans ventes, seul le seuil sert de repère. Un historique incomplet peut fausser le calcul.","Based on 28 days of local sales minus returns. Suggested stock covers the period and exceeds the alert threshold. Without sales only the threshold applies. Partial history affects estimates.","Jaay yi ci 28 fan yi ak li ñu delloo lañu lim. Bu amul jaay, dayo bi nga tëral rekk lañuy jëfandikoo. Su lim bi matul, xayma bi mën na juum."),"muted");
+ if(incomplete)add(body,"p",t("Certains retours restent à vérifier.","Some returns need checking.","Seetaatal yi ñu delloo."));
+ const toggle=add(body,"button",state.all?t("À acheter","To buy","Yi ñuy jënd"):t("Tous les produits","All products","Produi yépp"),"secondary-button");
+ toggle.onclick=()=>{state.all=!state.all;refresh();};
+ add(body,"small",t("Mettez 0 pour retirer un produit. Changer la durée réinitialise les quantités.","Enter 0 to remove an item. Changing the period resets quantities.","Bindal 0 ngir dindi produi. Soo soppee diir bi, lim bi dina tàmbaliwaat."));
+ const list=add(body,"div",null,"inventory-count-list");
+ const selected=()=>rows.map(r=>({...r,qty:state.changes.get(r.id)??r.qty})).filter(r=>r.qty>0);
+ const total=add(body,"p"),share=add(body,"button",t("Partager la liste","Share list","Séddoo lim bi"),"button primary");
+ const preview=add(body,"textarea");preview.readOnly=true;preview.rows=5;preview.hidden=true;
+ preview.setAttribute("aria-label",t("Liste à copier","Copy list","Lim bi"));
+ const title=t("Liste d’achats","Shopping list","Li ñuy jënd");
+ function update(){
+  const lines=selected(),partial=lines.some(r=>r.cost<=0);
+  const bad=Array.from(list.querySelectorAll("input")).some(input=>!input.validity.valid);
+  share.disabled=bad||!lines.length;
+  preview.hidden=true;preview.value="";
+  total.textContent=bad?t("Vérifiez les quantités.","Check quantities.","Seetaatal lim yi."):!lines.length?t("Liste vide","Empty list","Lim bi neen na"):
+   lines.length+" "+t("références","products","produi")+" · "+(partial?t("Budget partiel","Partial budget","Njëg bi matul"):t("Budget estimé","Estimated budget","Xayma"))+" "+formatMoney(lines.reduce((sum,r)=>sum+Math.max(0,r.cost)*r.qty,0));
+ }
+ for(const r of rows){
+  if(!state.all&&!r.qty&&!state.changes.has(r.id))continue;
+  const row=add(list,"div",null,"inventory-count-row"),info=add(row,"div");
+  add(info,"strong",(r.stock<=0?"🔴 ":r.qty?"🟠 ":"")+r.name);
+  const duration=r.stock<=0?t("Rupture","Out of stock","Jeex na"):r.days===null?t("Durée inconnue","Unknown duration","Xameesul diir bi"):(r.days<1?"< 1":"≈ "+Math.floor(r.days))+" "+t("jours restants","days left","fan yi des");
+  add(info,"div",duration);
+  add(info,"small",t("Stock","Stock","Stok")+" "+r.stock+" · "+t("Vendus","Sold","Jaay")+" "+r.units);
+  const field=add(row,"label",t("À acheter","To buy","Yi ñuy jënd")),input=add(field,"input");
+  Object.assign(input,{type:"number",inputMode:"numeric",min:"0",max:"1000000000",step:"1",value:state.changes.get(r.id)??r.qty});
+  input.setAttribute("aria-label",field.textContent+" · "+r.name);
+  input.oninput=()=>{state.changes.set(r.id,input.validity.valid?Number(input.value):0);update();};
+ }
+ update();
+ share.onclick=async()=>{
+  if(!active()||share.disabled)return;
+  const text=orderMessage(title,selected());
+  if(navigator.share)try{await navigator.share({text});return;}catch(e){if(e.name==="AbortError")return;}
+  if(!active()||!preview.isConnected)return;
+  preview.hidden=false;preview.value=text;preview.focus();preview.select();
+ };
 }
 
 function renderProducts(products) {
