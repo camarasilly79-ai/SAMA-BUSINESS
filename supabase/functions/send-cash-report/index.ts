@@ -32,7 +32,7 @@ async function markFailed(admin: any, reportId: string, message: string) {
       email_error: String(message).slice(0, 1000),
       email_sent_at: null,
     })
-    .eq("id", reportId)
+    .eq("id", reportId).or("email_status.is.null,email_status.neq.sent")
     .select("id")
     .maybeSingle();
 
@@ -199,7 +199,7 @@ Deno.serve(async (req: Request) => {
     const payments = (report.payment_totals && typeof report.payment_totals === "object") ? report.payment_totals : {};
     const expensePayments = (report.expense_payment_totals && typeof report.expense_payment_totals === "object") ? report.expense_payment_totals : {};
     const labels: Record<string, string> = {
-      cash: "Espèces", wave: "Wave", orange_money: "Orange Money", other: "Autres moyens",
+      credit: "À crédit", cash: "Espèces", wave: "Wave", orange_money: "Orange Money", other: "Autres moyens",
     };
     const rows = (values: Record<string, unknown>) => Object.entries(labels).map(([key, label]) =>
       '<tr><td style="padding:8px;border-bottom:1px solid #e8eeeb">' + label +
@@ -237,7 +237,7 @@ Deno.serve(async (req: Request) => {
       </div>`;
 
     const resendResponse = await fetch("https://api.resend.com/emails", {
-      method: "POST",
+      method: "POST", signal: AbortSignal.timeout(15000),
       headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json", "Idempotency-Key": "daily-"+reportId },
       body: JSON.stringify({
         from: Deno.env.get("SAMA_REPORT_FROM") || "SAMA BUSINESS <onboarding@resend.dev>",
@@ -246,6 +246,7 @@ Deno.serve(async (req: Request) => {
     });
     const resendResult = await resendResponse.json().catch(() => ({}));
 
+    if (resendResponse.ok && !resendResult?.id) return json({success:false,error:"Envoi non confirmé par Resend."},502);
     if (!resendResponse.ok) {
       const resendMessage = String(resendResult?.message || resendResult?.name || "Erreur Resend inconnue");
       console.error("RESEND_SEND_ERROR", {

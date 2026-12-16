@@ -15,7 +15,7 @@ Deno.serve(async req=>{
  if(!bearer||!phone)return reply({error:"config"},503);
  async function send(to:string,template:object){
  const r=await fetch("https://graph.facebook.com/v25.0/"+phone+"/messages",{method:"POST",headers:{"Authorization":"Bearer "+bearer,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",to,type:"template",template}),signal:AbortSignal.timeout(15000)});
- const b=await r.json();return {accepted:r.ok&&!!b.messages?.[0]?.id,code:b.error?.code??null,status:b.messages?.[0]?.message_status??null};
+ const b=await r.json();const id=b.messages?.[0]?.id;return {id,ok:r.ok,accepted:r.ok&&typeof id==="string"&&!!id,code:b.error?.code??null,status:b.messages?.[0]?.message_status??null};
  }
 
  const template=Deno.env.get("SAMA_WA_REPORT_TEMPLATE");
@@ -28,7 +28,7 @@ Deno.serve(async req=>{
  if(dry&&configured){
  const res=await fetch("https://graph.facebook.com/v25.0/"+phone+"?fields=display_phone_number",{headers:{Authorization:"Bearer "+bearer},signal:AbortSignal.timeout(8000)});
  const meta=await res.json();
- return reply({enabled,configured,dry,queued:jobs.length,verified:res.ok&&String(meta.display_phone_number).replace(/\D/g,"")==="221769603940",code:meta.error?.code??null});
+ return reply({receipt_ready:!!(Deno.env.get("WHATSAPP_APP_SECRET")||Deno.env.get("META_APP_SECRET")),enabled,configured,dry,queued:jobs.length,verified:res.ok&&String(meta.display_phone_number).replace(/\D/g,"")==="221769603940",code:meta.error?.code??null});
  }
  if(!enabled||dry)return reply({enabled,dry,queued:jobs.length,templateConfigured:!!template});
  let accepted=0;
@@ -48,9 +48,10 @@ Deno.serve(async req=>{
  if(!claimed?.length)continue;
  try{
  const result=await send(to.length===9?"221"+to:to,{name:template,language:{code:"fr"},components:[{type:"body",parameters:params.map(x=>({type:"text",text:String(x)}))}]});
- await db.from(table).update({state:result.accepted?"accepted":"rejected",meta_code:result.code}).match(id);
+ const {error:saveError}=await db.from(table).update({provider_message_id:result.accepted?result.id:null,state:result.accepted?"accepted":result.ok?"unknown":"rejected",meta_code:result.code}).match(id).eq("state","sending");
+ if(saveError)throw saveError;
  if(result.accepted)accepted++;
- }catch{await db.from(table).update({state:"unknown"}).match(id)}
+ }catch{await db.from(table).update({state:"unknown"}).match(id).eq("state","sending")}
  }
  return reply({accepted});
 });
