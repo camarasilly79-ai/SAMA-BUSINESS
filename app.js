@@ -32,12 +32,20 @@ let isBusinessOwner = false;
 const $ = (id) => document.getElementById(id);
 
 // A Wi-Fi connection alone does not mean that the service can be reached.
-let serviceUnavailable=false, networkProbe=null;
+let serviceUnavailable=false, networkProbe=null, networkRevision=0;
+function recordReachability(available){
+  networkRevision++;
+  const wasOffline=serviceUnavailable;
+  serviceUnavailable=!available;
+  if(wasOffline&&available)window.dispatchEvent(new Event("sama:reconnected"));
+  else if(!wasOffline&&!available)void refreshConnectionStatus();
+}
 function samaOnline(){return navigator.onLine && !serviceUnavailable}
 window.samaOnline=samaOnline;
 async function verifyConnection(){
   if(!navigator.onLine){serviceUnavailable=true;return false}
   if(networkProbe)return networkProbe;
+  const revision=networkRevision;
   networkProbe=(async()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),3500);
@@ -46,20 +54,18 @@ async function verifyConnection(){
       // No credentials or customer data. Any HTTP response means the server
       // is reachable; a refused login must never trigger local authentication.
       await fetch(SUPABASE_URL+"/auth/v1/health",{method:"GET",mode:"no-cors",
-        credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
+        credentials:"omit",cache:"no-store",signal:controller.signal});
       reachable=navigator.onLine;
     }catch{}finally{clearTimeout(timer)}
-    const prior=serviceUnavailable;
-    serviceUnavailable=!reachable;
-    if(prior&&reachable){
-      window.dispatchEvent(new Event("sama:reconnected"));
-    }
+    if(revision!==networkRevision)return samaOnline();
+    recordReachability(reachable);
     return reachable;
-  })().finally(()=>{networkProbe=null});
-  return networkProbe;
+  })();
+  const active=networkProbe;
+  try{return await active}finally{if(networkProbe===active)networkProbe=null}
 }
-window.addEventListener("offline",()=>{serviceUnavailable=true});
-window.addEventListener("online",()=>{serviceUnavailable=true;void verifyConnection()});
+window.addEventListener("offline",()=>recordReachability(false));
+window.addEventListener("online",()=>{networkRevision++;networkProbe=null;void verifyConnection()});
 window.addEventListener("sama:reconnected",()=>{
   refreshConnectionStatus();
   resumeProfileSync();
@@ -67,13 +73,14 @@ window.addEventListener("sama:reconnected",()=>{
 setInterval(()=>{if(serviceUnavailable&&navigator.onLine&&!document.hidden)void verifyConnection()},20000);
 document.addEventListener("visibilitychange",()=>{
   if(!document.hidden&&navigator.onLine&&serviceUnavailable)void verifyConnection();
+  if(!document.hidden)void refreshConnectionStatus();
 });
 const offlineCopy=(fr,en,wo)=>({en,wo}[$("language")?.value]||fr);
 async function showOfflineReadiness(session){
  const note=$("pin102Status"),profile=session?.getActiveProfile();
  if(!note||!profile||!session.hasGrant())return;
  const deadline=session.localDeadline();
- const ready=offlineCopy("Accès hors connexion par PIN jusqu’au ","Offline PIN access until ","Dugg ak PIN ba ")+deadline;
+ const ready=offlineCopy("PIN utilisable sans Internet jusqu’au ","Offline PIN access until ","Dugg ak PIN ba ")+deadline;
  if(!samaOnline()){note.textContent=ready;return}
  note.textContent=offlineCopy("Préparation hors connexion… Garde l’application ouverte.","Preparing offline access… Keep the app open.","Xaaral, bul tëj aplikasiyoŋ bi.");
  try{
@@ -82,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.5")};
-     reg.active.postMessage("check-111.5",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.5.1")};
+     reg.active.postMessage("check-111.5.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -619,8 +626,17 @@ async function refreshConnectionStatus() {
       needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
       pending=queue.filter(o=>o.status!=="blocked").length;blocked=queue.length-pending; } catch(_){}
   }
+  const retry=$("retryConnection");
+  if(retry){
+    retry.hidden=samaOnline();
+    retry.textContent=offlineCopy("↻ Vérifier","↻ Retry","↻ Jéemaat");
+    retry.onclick=async()=>{
+      retry.disabled=true;
+      try{await verifyConnection();await refreshConnectionStatus()}finally{retry.disabled=false}
+    };
+  }
   el.dataset.state=!(window.samaOnline?.()??navigator.onLine)?"offline":blocked?"error":window.__samaSyncRunning?"syncing":pending?"pending":"online";
-  el.textContent=(!(window.samaOnline?.()??navigator.onLine)?"Hors connexion — travail local":blocked?"Erreur de synchronisation":window.__samaSyncRunning?"Synchronisation en cours":sellerNeeded?sellerNeeded:needsManager?"Synchronisation en attente du gestionnaire":pending?"En ligne — synchronisation en attente":"En ligne")+(pending?" · "+pending:"")+(blocked?" · "+blocked+" bloquée(s)":"");
+  el.textContent=(!(window.samaOnline?.()??navigator.onLine)?(navigator.onLine?offlineCopy("Serveur injoignable · travail local","Server unavailable · local mode","Jokkoo amul · liggéey ci telefon bi"):"Hors connexion — travail local"):blocked?"Erreur de synchronisation":window.__samaSyncRunning?"Synchronisation en cours":sellerNeeded?sellerNeeded:needsManager?"Synchronisation en attente du gestionnaire":pending?"En ligne — synchronisation en attente":"En ligne")+(pending?" · "+pending:"")+(blocked?" · "+blocked+" bloquée(s)":"");
 }
 window.addEventListener("offline",()=>refreshConnectionStatus());
 window.addEventListener("online",()=>refreshConnectionStatus());
@@ -838,7 +854,7 @@ function resumeProfileSync() {
       return;
     }
     const note=$("pin102Status");
-    if(note)note.textContent=session.hasGrant?.()?"Accès hors connexion jusqu’au "+session.localDeadline():"";
+    if(note)note.textContent=session.hasGrant?.()?"PIN utilisable sans Internet jusqu’au "+session.localDeadline():"";
     for(const task of [syncPendingOperations,syncProductsFromCloud,syncSalesFromCloud,syncExpensesFromCloud,render,refreshCashInterface]){
       if(!same())return;
       await task();
@@ -9044,7 +9060,7 @@ async function saveNewPassword(event) {
    FRAGMENT 31 — CHOIX DU PROFIL
    ============================================================ */
 
-async function showProfileSelection() {
+async function showProfileSelection(forceOnline=false) {
   drawOutletPicker();
   const hint=$("pendingSellerHint");
   if(hint){
@@ -9086,6 +9102,16 @@ async function showProfileSelection() {
 
   const list = $("staffProfilesList");
   if (list) list.innerHTML = "";
+  const retry=$("retryProfileNetwork");
+  if(retry){
+    retry.hidden=true;
+    retry.textContent=offlineCopy("↻ Réessayer en ligne","↻ Retry online","↻ Jéemaat ak internet");
+    retry.onclick=async()=>{
+      if(!navigator.onLine){setMessage("profileSelectionMessage",offlineCopy("Active le Wi-Fi ou les données mobiles.","Enable Wi-Fi or mobile data.","Taalal Wi-Fi walla internet."),true);return}
+      retry.disabled=true;
+      try{await showProfileSelection(true)}finally{retry.disabled=false}
+    };
+  }
 
   const ownerButton = $("ownerProfileButton");
   if (ownerButton) {
@@ -9166,12 +9192,13 @@ async function showProfileSelection() {
   };
 
   try {
-    if (!(window.samaOnline?.()??navigator.onLine)) throw new Error("Hors connexion");
+    if (!samaOnline()&&forceOnline!==true) throw new Error("Hors connexion");
     if (!window.SamaStaff?.listStaff) {
       throw new Error("Module des profils indisponible.");
     }
 
     const response = await window.SamaStaff.listStaff();
+    if(navigator.onLine)recordReachability(true);
     const profiles = Array.isArray(response)
       ? response
       : response?.staff || response?.data?.staff || [];
@@ -9180,6 +9207,7 @@ async function showProfileSelection() {
     renderProfiles(profiles);
     setMessage("profileSelectionMessage", "");
   } catch (error) {
+    if(retry)retry.hidden=false;
     console.warn("Profils distants indisponibles, lecture du cache local :", error);
     const cachedProfiles = await getCachedStaffProfiles();
     renderProfiles(cachedProfiles);
@@ -9220,7 +9248,7 @@ async function openSelectedProfile(profile) {
   }
 
   if (description) {
-    description.textContent = !(window.samaOnline?.()??navigator.onLine) ? "Hors connexion · Saisis le PIN déjà validé sur cet appareil." : firstPin ? "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret." : profile.role==="owner"
+    description.textContent = !navigator.onLine ? "Hors connexion · Saisis le PIN déjà validé sur cet appareil." : firstPin ? "Choisis un PIN à 4 chiffres et confirme-le. Garde-le secret." : profile.role==="owner"
       ? "Première connexion ? Choisis un PIN à 4 chiffres. Sinon, saisis ton PIN habituel."
       : "Entrez votre code PIN pour accéder à votre espace.";
   }
@@ -9252,6 +9280,25 @@ async function getProfileAuthErrorCode(error) {
   return error?.message || "";
 }
 
+// A failed background probe is not an authentication decision.
+// A server refusal, including an invalid PIN, must never unlock a cached profile.
+async function enterProfile(session,profile,pin){
+  if(!navigator.onLine)return session.unlock(profile,pin);
+  try{
+    if(profile.role==="owner")await session.loginOwner(pin);
+    else await session.loginStaff(profile.id,pin);
+  }catch(error){
+    if(error.status||!error.transportFailure||window.samaSelectedProfile!==profile)throw error;
+    recordReachability(false);
+    try{return await session.unlock(profile,pin)}
+    catch(localError){
+      if(localError.message?.startsWith("Ouvre une fois cet espace"))
+        throw Error(offlineCopy("Serveur injoignable. Réessaie avec Internet pour activer cet espace sur cet appareil.","Server unreachable. Retry online to activate this profile.","Jokkoo bi amul. Jéemaatal ak internet."));
+      throw localError;
+    }
+  }
+}
+
 async function authenticateSelectedProfile(event) {
   event.preventDefault();
 
@@ -9281,9 +9328,8 @@ async function authenticateSelectedProfile(event) {
         throw new Error("Entre un PIN de 4 chiffres.");
       }
 
-      if(samaOnline() && !window.samaOwnerPinSetupPending)await verifyConnection();
       if(profile!==window.samaSelectedProfile)throw Error("Sélectionne à nouveau ton profil.");
-      if (!samaOnline()) {
+      if (!navigator.onLine) {
         await session.unlock(profile,pin);
       } else if (profile.role === "owner") {
         if (window.samaOwnerPinSetupPending) {
@@ -9302,7 +9348,7 @@ async function authenticateSelectedProfile(event) {
 
         } else {
           try {
-            await session.loginOwner(pin);
+            await enterProfile(session,profile,pin);
 
           } catch (error) {
             const code = await getProfileAuthErrorCode(error);
@@ -9328,13 +9374,8 @@ async function authenticateSelectedProfile(event) {
           }
         }
 
-        if (window.samaOwnerPinSetupPending === false &&
-            !session.getSessionToken()) {
-          await session.loginOwner(pin);
-        }
-
       } else {
-        await session.loginStaff(profile.id, pin);
+        await enterProfile(session,profile,pin);
       }
     }
 
@@ -9645,6 +9686,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
        !linkParams.some(p=>p.has("code")||p.has("access_token")||p.has("token_hash"))){
       if(!await verifyConnection()){
         if(await restoreOfflineChooser())return;
+        if(navigator.onLine)serviceUnavailable=false;
         if(!samaOnline()){
           showAuth();
           setMessage("loginMessage",offlineCopy("Première ouverture sur cet appareil. Connecte-toi à Internet puis ouvre ton profil avec le PIN.","Go online and enter your PIN once on this device.","Jokkal ci internet te dugg ak sa PIN."),true);
@@ -9988,6 +10030,8 @@ async function authenticate(payload) {
 
     authError.code = serverMessage;
     authError.status = error.context?.status || error.status || 0;
+    authError.transportFailure = error.name==="FunctionsFetchError" && !authError.status;
+    if(authError.status && navigator.onLine)recordReachability(true);
     throw authError;
   }
 
@@ -10000,6 +10044,7 @@ async function authenticate(payload) {
     throw authError;
   }
 
+  if(payload.action==="verify_pin" && navigator.onLine)recordReachability(true);
   activeProfile = data.profile;
   sessionToken = data.session_token;
   sessionExpiresAt = data.expires_at;
@@ -10296,6 +10341,7 @@ window.SamaGateway = (function () {
         }
       );
 
+      if(navigator.onLine)recordReachability(true);
       const result = await response.json();
 
       if (!response.ok || !result.success) {
