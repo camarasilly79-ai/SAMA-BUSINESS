@@ -151,6 +151,16 @@
     render();
     if(!el("Message").textContent)announce((p?.name||"")+", "+n+", "+total()+" francs");
   }
+  // Reuse the existing cart controls and status area without changing layout.
+  window.SamaQuickScan=(id,error)=>{
+    if(!same()||!multi||busy||posBusy||registerBusy)return;
+    if(error)return notice(error,true);
+    const p=find(id);
+    if(!p)return notice(t("Produit indisponible.","Product unavailable.","Produi bi amul."),true);
+    review=false;page=0;el("Query").value="";
+    change(id,(posCart.get(id)?.quantity||0)+1);
+    if(!el("Message").textContent)notice(p.name+" × "+posCart.get(id)?.quantity);
+  };
   async function charge(event){
     if(!same()||busy||registerBusy||posBusy)return;
     if(document.activeElement===el("Qty"))el("Qty").blur();

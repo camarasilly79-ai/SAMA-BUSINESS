@@ -15,15 +15,15 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=113.3.1" defer></script>
+   <script src="features.js?v=113.4" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=113.3.1" defer></script>
-<script src="commerce.js?v=113.3.1" defer></script>
+<script src="app.js?v=113.4" defer></script>
+<script src="commerce.js?v=113.4" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
-<script src="quick-sale.js?v=111.8" defer></script>
-<link rel="stylesheet" href="mobile-tools.css?v=113.3.1">
+<script src="quick-sale.js?v=113.4" defer></script>
+<link rel="stylesheet" href="mobile-tools.css?v=113.4">
 <script src="sale-receipt.js?v=111.3.1" defer></script>
-<script src="mobile-tools.js?v=113.3.1" defer></script>
+<script src="mobile-tools.js?v=113.4" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
 .sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=113.3.1">
-<script defer src="compact-nav.js?v=113.3.1"></script>
+<link rel="stylesheet" href="compact-nav.css?v=113.4">
+<script defer src="compact-nav.js?v=113.4"></script>
 </head>
 
 <body>
@@ -709,6 +709,11 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <label for="productStock">Quantité en stock</label>
             <input id="productStock" type="number" min="0" required>
 
+            <div id="barcodeGroup" hidden data-sama-user-text>
+              <label id="barcodeLabel" for="productBarcode"></label>
+              <div style="display:flex;gap:6px;align-items:center"><input id="productBarcode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" style="min-width:0;flex:1"><button id="captureBarcode" type="button" class="button secondary" style="width:auto"></button></div>
+              <small id="barcodeHint"></small>
+            </div>
             <button id="productSubmit" type="submit">Enregistrer le produit</button>
             <p id="productMessage" class="message" aria-live="polite"></p>
           </form>
@@ -1123,7 +1128,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <section class="settings-panel" data-settings-content="preferences" hidden>
               <h2>Langue et préférences</h2>
               <p class="muted">La langue actuelle se modifie depuis le sélecteur en haut de l'application.</p>
-              <div class="settings-placeholder">Français · Wolof · English</div>
+              <div class="settings-placeholder">Français · Wolof · English</div><div id="deviceConfig" class="settings-subsection" data-sama-user-text hidden></div>
             </section>
           </div>
         </div>

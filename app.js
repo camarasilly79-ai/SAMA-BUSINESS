@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.3.1")};
-     reg.active.postMessage("check-113.3.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.4")};
+     reg.active.postMessage("check-113.4",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -1176,6 +1176,7 @@ async function syncSalesFromCloud() {
       returnedAmount,
       returns: saleReturns,
       returnsIncomplete: saleReturns.some(row => !row.sale_item_id || !items.some(item => item.id === row.sale_item_id)),
+      sync_status:"synced",
       date: sale.occurred_at
     };
   });
@@ -3840,7 +3841,7 @@ async function printLastPosTicket(){
   }
   printPosTicket({...ticket,sync_status:current.sync_status||"synced"});
 }
-function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,e.target.value.trim()===""?NaN:Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",guardRegisterAction(submitPos,"posStatus",true));$("posNew").addEventListener("click",()=>{if(!registerBusy&&!posBusy&&(!posCart.size||confirm(window.samaTranslateLabel?.("Vider le panier ?",$("language")?.value)||"Vider le panier ?"))){posCart.clear();$("posForm").reset();$("posStatus").textContent="";drawPos();}});$("posHistory").addEventListener("click",()=>$("posHistoryPanel").scrollIntoView({behavior:"smooth"}));$("posLastTicket").addEventListener("click",()=>printLastPosTicket().catch(()=>setMessage("posStatus","Ticket indisponible. Vérifiez l’historique des ventes.",true)));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posForm").reset();$("posStatus").textContent="";$("posSearch").value="";$("posLastTicket").hidden=true;drawPos();});}
+function setupPos(){const hub=$("posHub");if(!hub)return;hub.addEventListener("click",e=>{const b=e.target.closest("[data-pos-product],[data-pos-minus],[data-pos-remove]");if(!b)return;const id=b.dataset.posProduct||b.dataset.posMinus||b.dataset.posRemove;changePos(id,b.dataset.posRemove?0:(posCart.get(id)?.quantity||0)+(b.dataset.posMinus?-1:1));});hub.addEventListener("change",e=>{if(e.target.dataset.posQty)changePos(e.target.dataset.posQty,e.target.value.trim()===""?NaN:Number(e.target.value));});$("posSearch").addEventListener("input",drawPos);$("posPayment").addEventListener("change",posChange);$("posReceived").addEventListener("input",posChange);$("posForm").addEventListener("submit",guardRegisterAction(submitPos,"posStatus",true));$("posNew").addEventListener("click",()=>{if(!registerBusy&&!posBusy&&(!posCart.size||confirm(window.samaTranslateLabel?.("Vider le panier ?",$("language")?.value)||"Vider le panier ?"))){posCart.clear();$("posForm").reset();$("posStatus").textContent="";drawPos();}});$("posHistory").addEventListener("click",()=>{$("posHistoryPanel").open=true;$("posHistoryPanel").scrollIntoView({behavior:"smooth"})});$("posLastTicket").addEventListener("click",()=>printLastPosTicket().catch(()=>setMessage("posStatus","Ticket indisponible. Vérifiez l’historique des ventes.",true)));window.addEventListener("sama:profile-changed",()=>{posCart.clear();posCatalog=[];posTicket=null;$("posForm").reset();$("posStatus").textContent="";$("posSearch").value="";$("posLastTicket").hidden=true;drawPos();});}
 
 async function renderSaleProductResults(query = "", products = null) {
   const target = $("saleProductResults");
@@ -5502,8 +5503,10 @@ function renderRecent(sales, expenses) {
    Enregistrement local + synchronisation différée
    ============================================================ */
 
+let productSaving=false;
 async function addProduct(event) {
   event.preventDefault();
+  if(productSaving)return;
   if(!requireCurrentSubscriptionWrite("productMessage")) return;
 
   const productActor=window.SamaStaffSession?.getActiveProfile?.(),productRole=productActor?.role;
@@ -5563,7 +5566,12 @@ async function addProduct(event) {
     ...(isEditing?{expected_updated_at:editingProductRevision}:{})
   };
 
+  const barcode=posAllowed()?$("productBarcode").value.trim():"";
+  const same=()=>currentBusinessId===localProduct.business_id&&productActor===window.SamaStaffSession.getActiveProfile();
+  productSaving=true;$("productForm").inert=true;
   try {
+    if(barcode)await window.SamaProductCodes.bindCode(barcode,productId,false);
+    if(!same())return;
     // Si Internet est indisponible, conserver le produit localement.
     if (!(window.samaOnline?.()??navigator.onLine)) {
       await queueSyncOperation("product", action, payload,localProduct,productActor);
@@ -5622,6 +5630,15 @@ async function addProduct(event) {
       }
     }
 
+    if(!same())return;
+    if(barcode){
+      try{await window.SamaProductCodes.bindCode(barcode,productId,true)}
+      catch(e){
+        if(!same())return;
+        setMessage("productMessage",offlineCopy("Produit enregistré sans code. ","Product saved without barcode. ","Denc nañu produi bi te amul kood. ")+(e?.userMessage||offlineCopy("Modifiez la fiche.","Edit the product.","Soppi produi bi.")),true);
+      }
+    }
+    if(!same())return;
     editingProductId = null;
     editingProductRevision = null;
 
@@ -5634,14 +5651,14 @@ async function addProduct(event) {
     await render();
 
   } catch (error) {
-    console.error("Enregistrement du produit :", error);
+    if(!same())return;
 
     setMessage(
       "productMessage",
-      error.message || "Impossible d'enregistrer le produit.",
+      error?.userMessage || error?.message || "Impossible d'enregistrer le produit.",
       true
     );
-  }
+  } finally {productSaving=false;$("productForm").inert=false;}
 }
 
 
@@ -5662,6 +5679,7 @@ async function editProduct(productId) {
   editingProductId = productId;
   editingProductRevision = product.updated_at || null;
 
+  void window.SamaProductCodes?.edit(productId);
   $("productName").value = product.name;
   $("productPrice").value = product.price;
   $("productCost").value = product.cost;
