@@ -7,7 +7,7 @@ function part(path,a,b){
 let seq=0, synced=false;
 const record={id:"sale",client:"A",amount:2000,lines:[{id:"p",name:"Rice",quantity:2,price:1000}],payments:[]};
 const product={id:"p",name:"Rice",price:1000,cost:600,stock:10,business_id:"shop"};
-const tables={sales:[],products:[product],sync_queue:[]};
+const tables={app_context:[],sales:[],products:[product],sync_queue:[]};
 const tx={objectStore:name=>({
  get(id){const r={result:tables[name].find(x=>x.id===id)};queueMicrotask(()=>r.onsuccess());return r},
  put(r){tables[name]=[r]},add(r){tables[name].push(r)}
@@ -17,7 +17,7 @@ const ctx=vm.createContext({uuid:()=>String(++seq),wire:x=>structuredClone(x),da
  number:Number,window:{samaOnline:()=>synced,SamaStaffSession:{getSessionToken:()=>"mock"}},
  supabaseClient:{rpc:async()=>({data:Object.fromEntries(record.payments.map(p=>[p.id,p.amount]))})},
  getLocalRecord:async(_,id)=>id.startsWith("ledger-")?{rows:[record]}:null,put:async()=>{}});
-vm.runInContext(part("commerce.js","function stageCredit","async function creditWrite")+
+vm.runInContext(part("app.js","function savePending","function belongsToCurrentBusiness")+part("commerce.js","function stageCredit","async function creditWrite")+
  part("commerce.js","function allocateCash","function legacyLocal")+
  part("features.js","async function creditCashTotal","async function getCashTotals")+
  part("app.js","function blocksClosing","let registerBusy"),ctx);

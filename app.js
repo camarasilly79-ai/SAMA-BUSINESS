@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.8")};
-     reg.active.postMessage("check-111.8",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.9")};
+     reg.active.postMessage("check-111.9",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -243,6 +243,15 @@ function openDB() {
       ));
     };
   });
+}
+
+// One transaction for the local effect, its outgoing request and recovery copy.
+function savePending(tx,op){
+ const context=tx.objectStore("app_context");
+ tx.objectStore("sync_queue").put(op);
+ context.put({id:"outbox:"+op.business_id+":"+op.id,operation:op});
+ context.put({id:"write:"+op.business_id,version:op.id});
+ if(op.entity==="cash")context.put({id:"cash-write:"+op.business_id,version:op.id});
 }
 
 function belongsToCurrentBusiness(record, businessId) {
@@ -418,20 +427,21 @@ function shouldProtectLocalRecordFromCloudMerge(operation) {
   return Boolean(operation && (operation.status !== "blocked" || ["purchase","return","credit"].includes(operation.entity)));
 }
 
-async function mergeLocalRecords(storeName, cloudRecords, business, profile) {
+async function mergeLocalRecords(storeName, cloudRecords, business, profile,version) {
   const sameContext = () => business && business === currentBusinessId &&
     profile && profile === window.SamaStaffSession?.getActiveProfile?.();
   if (!sameContext()) return;
   // Lire la file et écrire les lignes distantes sous le même verrou IndexedDB.
   // Ne jamais réécrire un instantané de toutes les lignes locales.
   return new Promise((resolve,reject) => {
-    const tx = db.transaction([storeName,"sync_queue"],"readwrite");
+    const tx = db.transaction([storeName,"sync_queue","app_context"],"readwrite");
     const store = tx.objectStore(storeName);
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error || new Error("Actualisation interrompue."));
+    const marker=tx.objectStore("app_context").get("write:"+business);
     const request = tx.objectStore("sync_queue").getAll();
     request.onsuccess = () => {
-      if (!sameContext()) return;
+      if (!sameContext()||marker.result?.version!==version) return;
       const protectedIds = new Set();
       request.result.forEach(operation => {
         if (!shouldProtectLocalRecordFromCloudMerge(operation)) return;
@@ -464,7 +474,7 @@ async function mergeLocalRecords(storeName, cloudRecords, business, profile) {
    FILE D'ATTENTE DE SYNCHRONISATION
    ============================================================ */
 
-async function queueSyncOperation(entity, action, payload) {
+async function queueSyncOperation(entity, action, payload, product) {
   if (!currentBusinessId) {
     throw new Error("Commerce introuvable : opération hors connexion non enregistrée.");
   }
@@ -483,7 +493,17 @@ async function queueSyncOperation(entity, action, payload) {
     updatedAt: new Date().toISOString()
   };
 
-  await put("sync_queue", operation);
+  if(!product||product.business_id!==operation.business_id||product.id!==payload.product_id)throw Error("Produit ou boutique modifié.");
+  await recoveryTransaction(["products"],(tx,ctx,queue)=>{
+    const products=tx.objectStore("products"),lookup=products.get(product.id);
+    lookup.onsuccess=()=>{
+      const prior=lookup.result;
+      if(currentBusinessId!==operation.business_id||prior&&prior.business_id!==currentBusinessId){tx.abort();return}
+      if(action==="deactivate_product")products.delete(product.id);
+      else products.put(product);
+      savePending(tx,operation);
+    };
+  });
 
   return operation;
 }
@@ -501,7 +521,7 @@ async function queueSyncOperation(entity, action, payload) {
 async function recordPermanentSyncFailure(operation, attempts, error) {
   const entityStore = operation.entity === "sale" ? "sales" :
     operation.entity === "expense" ? "expenses" : null;
-  const stores = ["sync_queue"];
+  const stores = ["sync_queue","app_context"];
   if (entityStore) stores.push(entityStore);
   if (operation.entity === "sale") stores.push("products");
 
@@ -518,7 +538,7 @@ async function recordPermanentSyncFailure(operation, attempts, error) {
       const queued = queueRequest.result;
       if (!queued || queued.status === "blocked") return;
 
-      const markQueueBlocked = () => queueStore.put({
+      const markQueueBlocked = () => savePending(tx,{
         ...queued,
         attempts,
         status: "blocked",
@@ -603,13 +623,15 @@ function deferredReport(business,profile,kind,key) {
     createdAt:new Date().toISOString(),attempts:0,status:"pending"
   };
 }
-async function postponeReport(operation,error) {
+async function postponeReport(operation,error,first=false) {
   const status=getHttpStatus(error);
   const attempts=Number(operation.attempts||0)+1;
   const blocked=attempts>=6 || (isPermanentSyncFailure(error) && status!==403);
-  await put("sync_queue",{...operation,status:blocked?"blocked":"pending",attempts,
+  const changes={status:blocked?"blocked":"pending",attempts,
     lastError:String(error?.message||"Envoi différé").slice(0,250),
-    nextAttemptAt:new Date(Date.now()+Math.min(900000,30000*2**(attempts-1))).toISOString()});
+    nextAttemptAt:new Date(Date.now()+Math.min(900000,30000*2**(attempts-1))).toISOString()};
+  if(first)await put("sync_queue",{...operation,...changes});
+  else await reschedulePending(operation,changes);
   return !blocked;
 }
 async function refreshConnectionStatus() {
@@ -628,11 +650,11 @@ async function refreshConnectionStatus() {
   }
   const retry=$("retryConnection");
   if(retry){
-    retry.hidden=samaOnline();
-    retry.textContent=offlineCopy("↻ Vérifier","↻ Retry","↻ Jéemaat");
+    retry.hidden=samaOnline()&&!pending&&!blocked;
+    retry.textContent=samaOnline()?offlineCopy("↻ Synchronisation","↻ Sync","↻ Yeesal"):offlineCopy("↻ Vérifier","↻ Retry","↻ Jéemaat");
     retry.onclick=async()=>{
       retry.disabled=true;
-      try{await verifyConnection();await refreshConnectionStatus()}finally{retry.disabled=false}
+      try{if(!samaOnline())await verifyConnection();if(pending||blocked)await showSyncRecovery();await refreshConnectionStatus()}finally{retry.disabled=false}
     };
   }
   el.dataset.state=!(window.samaOnline?.()??navigator.onLine)?"offline":blocked?"error":window.__samaSyncRunning?"syncing":pending?"pending":"online";
@@ -690,29 +712,160 @@ function guardRegisterAction(handler, messageId, sale = false) {
 }
 
 // L'accusé local et le retrait de la file doivent réussir ensemble.
-function acknowledgeOperation(operation) {
-  const target = operation.entity==="credit" && operation.payload?.sale_id ? "sales" : operation.entity === "sale" ? "sales" : operation.entity === "expense" ? "expenses" : null;
-  return new Promise((resolve,reject) => {
-    const tx = db.transaction(target ? ["sync_queue",target] : ["sync_queue"],"readwrite");
-    tx.oncomplete = resolve;
-    tx.onabort = () => reject(tx.error || new Error("Confirmation locale interrompue."));
-    const remove = () => tx.objectStore("sync_queue").delete(operation.id);
-    if (!target) return remove();
-    const store = tx.objectStore(target);
-    const request = store.get(operation.payload[target==="sales"?"sale_id":"expense_id"]);
-    request.onsuccess = () => {
-      const row = request.result;
-      if (row && (row.business_id !== operation.business_id || row.sync_status === "rejected")) {
-        tx.abort();
-        return;
-      }
-      if (row) store.put({...row,sync_status:"synced"});
-      remove();
+function recoveryTransaction(stores,run){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction([...new Set(["app_context","sync_queue",...stores])],"readwrite");
+  tx.oncomplete=()=>resolve();
+  tx.onabort=()=>reject(tx.error||Error("Enregistrement local interrompu."));
+  try{run(tx,tx.objectStore("app_context"),tx.objectStore("sync_queue"))}
+  catch(e){tx.abort();reject(e)}
+ });
+}
+function restorePending(business,upgrade=false){
+ if(!db||!business)return Promise.resolve();
+ const prefix="outbox:"+business+":";
+ return recoveryTransaction([],(_,ctx,queue)=>{
+  const req=ctx.getAll(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+  req.onsuccess=()=>{
+   if(upgrade){
+    const known=new Set(req.result.map(r=>r.id)),pending=queue.getAll();
+    pending.onsuccess=()=>{
+     for(const op of pending.result){
+      if(op.business_id===business&&op.id&&op.payload&&!known.has(prefix+op.id)&&
+       ["sale","expense","credit","purchase","return","product","cash"].includes(op.entity))
+       ctx.put({id:prefix+op.id,operation:op});
+     }
     };
-  });
+   }
+   for(const row of req.result){
+    const op=row.operation;
+    if(!op?.id||op.business_id!==business||row.id!==prefix+op.id||!op.payload||!["pending","blocked"].includes(op.status))continue;
+    const lookup=queue.get(op.id);
+    lookup.onsuccess=()=>{if(!lookup.result)queue.add(op)};
+   }
+  };
+ });
+}
+function reschedulePending(op,changes){
+ return recoveryTransaction([],(tx,ctx,queue)=>{
+  const r=queue.get(op.id);
+  r.onsuccess=()=>{
+   const current=r.result;
+   if(!current||current.business_id!==op.business_id||current.status==="blocked"||current.attempts!==op.attempts)return;
+   const updated={...current,...changes};
+   if(["weekly_report","report_delivery"].includes(op.entity))queue.put(updated);
+   else savePending(tx,updated);
+  };
+ });
+}
+function cacheCashConfirmation(tx,op,result,profile){
+ const ctx=tx.objectStore("app_context"),business=op.business_id;
+ const day=op.business_date||getDakarDateKey(new Date(op.payload.occurred_at));
+ const key="cash-local:"+business+":"+day;
+ const regId=op.payload.register_id,closing=op.action==="close_register_offline";
+ const row=Array.isArray(result)?result[0]:result;
+ const value=row?.report||row?.data||row;
+ if(!value||value.business_id!==business||(closing?value.register_id:value.id)!==regId||value.business_date!==day||!value.id)
+  throw Error("Confirmation de caisse incomplète.");
+ const local=ctx.get(key);
+ local.onsuccess=()=>{
+  const saved=local.result?.register;
+  if(saved&&saved.id!==regId){tx.abort();return}
+  if(closing||saved?.status==="open")ctx.delete(key);
+  const cacheKey="offline-read:"+business+":"+profile.role+":"+profile.id+":get_cash_registers:{}";
+  const prefix="offline-read:"+business+":";
+  const req=ctx.getAll(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+  req.onsuccess=()=>{
+   const caches=req.result.filter(x=>x.id.endsWith(":get_cash_registers:{}"));
+   if(!caches.some(x=>x.id===cacheKey))caches.push({id:cacheKey,data:[]});
+   for(const entry of caches){
+    const rows=Array.isArray(entry.data)?entry.data:[];
+    const prior=rows.find(r=>r.id===regId);
+    const received=closing?{...prior,...saved,id:regId,business_id:business,business_date:day,status:"closed",
+     closed_at:op.payload.occurred_at,closing_amount:op.payload.counted_amount,expected_amount:value.cash_expected,difference:value.cash_difference}
+     :prior?.status==="closed"?prior:value;
+    ctx.put({...entry,data:[{...received,local_new:false,local_pending:false},...rows.filter(r=>r.id!==regId)].slice(0,90),cached_at:new Date().toISOString()});
+   }
+  };
+ };
+ if(closing){
+  const queue=tx.objectStore("sync_queue");
+  queue.put(deferredReport(business,profile,"report_delivery",value.id));
+  if(new Date(day+"T12:00:00Z").getUTCDay()===0)queue.put(deferredReport(business,profile,"weekly_report",day));
+ }
+}
+function acknowledgeOperation(operation,result,profile){
+ const target=operation.entity==="sale"||operation.entity==="credit"&&operation.payload.sale_id?"sales":operation.entity==="expense"?"expenses":null;
+ return recoveryTransaction(target?[target]:[],(tx,ctx,queue)=>{
+  const request=queue.get(operation.id);
+  request.onsuccess=()=>{
+   const stored=request.result;
+   if(!stored||stored.business_id!==operation.business_id||stored.status==="blocked")return;
+   if(operation.entity==="cash"){
+    try{cacheCashConfirmation(tx,operation,result,profile)}catch{tx.abort();return}
+   }
+   if(target){
+    const store=tx.objectStore(target),local=store.get(operation.payload[target==="sales"?"sale_id":"expense_id"]);
+    local.onsuccess=()=>{
+     const row=local.result;
+     if(row&&(row.business_id!==operation.business_id||row.sync_status==="rejected")){tx.abort();return}
+     if(row)store.put({...row,sync_status:"synced"});
+    };
+   }
+   queue.delete(operation.id);
+   ctx.delete("outbox:"+operation.business_id+":"+operation.id);
+   ctx.put({id:"write:"+operation.business_id,version:"ack:"+operation.id});
+   if(operation.entity==="cash")ctx.put({id:"cash-write:"+operation.business_id,version:"ack:"+operation.id});
+  };
+ });
 }
 
-async function syncPendingOperations() {
+// Browsers without Web Locks use an expiring lease, renewed while the tab is active.
+async function withSyncLock(business,run){
+ const id="sync-lock:"+business;
+ if(navigator.locks?.request)return navigator.locks.request(id,{mode:"exclusive"},run);
+ const owner=uuid();
+ let acquired=false;
+ const lease=mode=>recoveryTransaction([],(_,ctx)=>{
+  const req=ctx.get(id);
+  req.onsuccess=()=>{
+   const row=req.result;
+   if(mode==="release"){if(row?.owner===owner)ctx.delete(id);return}
+   if(mode==="renew"&&row?.owner!==owner)return;
+   if(mode==="start"&&row?.until>Date.now()&&row.until<=Date.now()+90000)return;
+   ctx.put({id,owner,until:Date.now()+90000});acquired=true;
+  };
+ });
+ await lease("start");
+ if(!acquired)return;
+ const timer=setInterval(()=>lease("renew").catch(()=>{}),30000);
+ try{return await run()}finally{clearInterval(timer);await lease("release")}
+}
+let syncFlight=null;
+function syncPendingOperations(manual=false){
+ const business=currentBusinessId,profile=window.SamaStaffSession?.getActiveProfile?.();
+ if(!db||!business||!profile)return Promise.resolve();
+ if(syncFlight)return syncFlight;
+ syncFlight=withSyncLock(business,async()=>{
+  await restorePending(business);
+  if(currentBusinessId===business&&profile===window.SamaStaffSession?.getActiveProfile?.())await drainPending(manual===true);
+ }).catch(e=>console.warn("Reprise différée",e)).finally(()=>{syncFlight=null});
+ return syncFlight;
+}
+function confirmedWrite(op,result){
+ if(result==null)return false;
+ const p=op.payload;
+ switch(op.entity){
+  case "sale": return !!p.sale_id&&(result.sale_id||result)===p.sale_id;
+  case "expense":return !!p.expense_id&&result.expense_id===p.expense_id;
+  case "product":return !!p.product_id&&(op.action==="deactivate_product"?
+    result.id===p.product_id&&result.is_active===false:result.product?.id===p.product_id);
+  case "purchase":case "return":return result.id===op.id;
+  case "cash":return true; // The register and report are verified inside the commit.
+  default:return false;
+ }
+}
+async function drainPending(manual=false){
   if (!(window.samaOnline?.()??navigator.onLine) || !db || !currentBusinessId || !window.SamaGateway || !window.SamaStaffSession?.getSessionToken?.() || window.__samaSyncRunning) return;
 
   window.__samaSyncRunning = true;
@@ -766,7 +919,7 @@ async function syncPendingOperations() {
       if (["sale","purchase","return","credit"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
       if (syncProfile.role==="cashier" && !["sale","return"].includes(operation.entity) &&
           !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
-      if (Date.parse(operation.nextAttemptAt)>Date.now()) break;
+      if (!manual&&Date.parse(operation.nextAttemptAt)>Date.now()) break;
       const supported =
         (operation.entity==="credit" && operation.action==="sync_credit" && ["owner","manager"].includes(syncProfile.role)) ||
         (operation.entity==="purchase" && operation.action==="submit_purchase" && ["owner","manager"].includes(syncProfile.role)) ||
@@ -787,32 +940,15 @@ async function syncPendingOperations() {
             p_business:syncBusiness,p_token:window.SamaStaffSession.getSessionToken(),p_kind:"credits",
             p_after:Number.MAX_SAFE_INTEGER,p_items:operation.payload.records
           });
-          if(error||!Array.isArray(data?.conflicts)||data.conflicts.length)
+          if(error||!Array.isArray(data?.updates)||!Array.isArray(data?.conflicts)||data.conflicts.length)
             throw Object.assign(Error(error?.message||"Vérifiez le crédit avant clôture."),{status:error?.code==="P0001"||data?.conflicts?.length?409:503});
           await acknowledgeOperation(operation);
           continue;
         }
         const result=await window.SamaGateway.call(operation.action, operation.payload);
-        if(["purchase","return"].includes(operation.entity) && result?.id!==operation.id)
+        if(!confirmedWrite(operation,result))
           throw Error("Confirmation manquante. Nouvelle tentative avec la même référence.");
-        if(operation.entity==="cash") {
-          const day=operation.business_date||getDakarDateKey(new Date(operation.payload.occurred_at));
-          const key="cash-local:"+syncBusiness+":"+day;
-          const local=await getLocalRecord("app_context",key);
-          if(local?.register && local.register.id !== operation.payload.register_id) throw new Error("Caisse locale différente.");
-          if(operation.action==="close_register_offline") {
-            const response = Array.isArray(result) ? result[0] : result;
-            const report = response?.report || response?.data || response;
-            const reportId = typeof report==="string" ? report : report?.report_id || report?.daily_report_id || report?.id;
-            if(reportId) await put("sync_queue",deferredReport(syncBusiness,syncProfile,"report_delivery",reportId));
-            if(new Date(day+"T12:00:00Z").getUTCDay()===0) await put("sync_queue",deferredReport(syncBusiness,syncProfile,"weekly_report",day));
-            await deleteLocal("app_context",key);
-          } else if(local?.register?.status==="open") {
-            await deleteLocal("app_context",key);
-          }
-        }
-
-        await acknowledgeOperation(operation);
+        await acknowledgeOperation(operation,result,syncProfile);
         if(operation.entity==="sale") window.dispatchEvent(new CustomEvent("sama:receipt-state",{detail:{business:operation.business_id,id:operation.payload.sale_id,state:"synced"}}));
       } catch (error) {
         const attempts = Number(operation.attempts || 0) + 1;
@@ -824,8 +960,7 @@ async function syncPendingOperations() {
           await recordPermanentSyncFailure(operation, attempts, error);
           if(operation.entity==="sale") window.dispatchEvent(new CustomEvent("sama:receipt-state",{detail:{business:operation.business_id,id:operation.payload.sale_id,state:"blocked"}}));
         } else {
-          await put("sync_queue", {
-            ...operation,
+          await reschedulePending(operation,{
             attempts,
             status: "pending",
             lastError: String(error?.message || "Erreur de synchronisation").slice(0, 500),
@@ -850,6 +985,55 @@ async function syncPendingOperations() {
    SAMA BUSINESS — FRAGMENT 20
    SYNCHRONISATION AU RETOUR D'INTERNET
    ============================================================ */
+
+async function showSyncRecovery(){
+ const shop=currentBusinessId,profile=window.SamaStaffSession?.getActiveProfile?.();
+ if(!shop||!profile)return;
+ const valid=()=>shop===currentBusinessId&&profile===window.SamaStaffSession?.getActiveProfile?.();
+ const t=offlineCopy;
+ let dlg=$("syncRecovery");
+ if(!dlg){
+  dlg=document.createElement("dialog");dlg.id="syncRecovery";
+  dlg.style.cssText="max-width:min(92vw,420px);max-height:82dvh;border:0;border-radius:20px;padding:20px;color:#103d34;background:white";
+  document.body.append(dlg);
+ }
+ dlg.replaceChildren();
+ const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;dlg.append(el);return el};
+ const close=add("button","✕");close.style.cssText="float:right;width:44px;height:44px;border-radius:50%;background:#eef6f2;color:#103d34";
+ close.setAttribute("aria-label",t("Fermer","Close","Tëj"));close.onclick=()=>dlg.close();
+ add("h3",t("Sur cet appareil","On this device","Ci telefon bii"));
+ const status=add("p",t("Vérification…","Checking…","Seet…"));
+ const list=add("div","");list.style.cssText="max-height:35dvh;overflow:auto;margin-bottom:12px";
+ const retry=add("button",t("↻ Reprendre","↻ Resume","↻ Yeesal"));
+ retry.className="button primary";retry.style.width="100%";
+ if(!dlg.open)dlg.showModal();
+ const types={sale:t("Vente","Sale","Njaay"),credit:t("Crédit","Credit","Bor"),cash:t("Caisse","Register","Kees"),expense:t("Dépense","Expense","Génne"),product:t("Produit","Product","Marsandise"),purchase:t("Achat","Purchase","Jënd"),return:t("Retour","Return","Delloo")};
+ async function update(resume){
+  retry.disabled=true;
+  try{
+   await restorePending(shop);
+   if(!valid())return;
+   if(resume&&samaOnline())await syncPendingOperations(true);
+   const rows=(await all("sync_queue")).filter(r=>r.business_id===shop);
+   if(!valid()||!dlg.open)return;
+   list.replaceChildren();
+   const blocked=rows.filter(r=>r.status==="blocked").length;
+   status.textContent=rows.length?(rows.length-blocked)+t(" en attente · "," pending · "," ci xaar · ")+blocked+t(" à vérifier"," to review"," yu war a seet"):t("Aucune opération en attente.","Nothing pending.","Amul lu ci xaar.");
+   for(const row of rows.slice(0,50)){
+    const line=document.createElement("p");
+    line.textContent=(row.status==="blocked"?"⚠ ":"◷ ")+(types[row.entity]||t("Rapport","Report","Ràppoor"))+" · "+new Date(row.createdAt).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"});
+    if(row.operator_id&&row.operator_id!==profile.id)line.textContent+=" · "+t("Profil d’origine requis","Original profile required","Dellul ci profil bi");
+    list.append(line);
+   }
+   if(blocked)status.textContent+=". "+t("Les opérations bloquées restent sur cet appareil. Vérifiez l’historique avant de les ressaisir.","Blocked items stay here. Check history before entering them again.","Seetal taarix bi bala ngay bindaat.");
+   if(!samaOnline())status.textContent+=" "+t("Reprise au retour d’Internet.","Resumes online.","Dina yeesu bu Internet dellusee.");
+   retry.hidden=!rows.length;
+  }catch{status.textContent=t("Vérification impossible. Gardez les données locales.","Check failed. Keep local data.","Bul far xibaar yi.")}
+  finally{retry.disabled=false}
+ }
+ retry.onclick=async()=>{if(!samaOnline())await verifyConnection();await update(true);await refreshConnectionStatus()};
+ await update(false);
+}
 
 let reconnectTask=null;
 function resumeProfileSync() {
@@ -890,6 +1074,8 @@ document.addEventListener("visibilitychange",()=>{
 async function syncProductsFromCloud() {
   if (!(window.samaOnline?.()??navigator.onLine)) return;
   const sourceBusiness = currentBusinessId, sourceProfile = window.SamaStaffSession?.getActiveProfile?.();
+  const version=(await getLocalRecord("app_context","write:"+sourceBusiness))?.version;
+  if(sourceBusiness!==currentBusinessId||sourceProfile!==window.SamaStaffSession?.getActiveProfile?.())return;
   if (!currentBusinessId) return;
 
   if (!window.SamaGateway) {
@@ -910,7 +1096,7 @@ async function syncProductsFromCloud() {
    * L'import local vers le cloud sera ajouté via Gateway.
    */
 
-  await mergeLocalRecords("products", cloudProducts, sourceBusiness, sourceProfile);
+  await mergeLocalRecords("products", cloudProducts, sourceBusiness, sourceProfile,version);
 }
 
 
@@ -920,6 +1106,8 @@ async function syncSalesFromCloud() {
   if (!(window.samaOnline?.()??navigator.onLine)) return;
   if (window.SamaStaffSession?.getActiveProfile?.()?.role==="viewer") return;
   const sourceBusiness = currentBusinessId, sourceProfile = window.SamaStaffSession?.getActiveProfile?.();
+  const version=(await getLocalRecord("app_context","write:"+sourceBusiness))?.version;
+  if(sourceBusiness!==currentBusinessId||sourceProfile!==window.SamaStaffSession?.getActiveProfile?.())return;
   if (!currentBusinessId) return;
 
   if (!window.SamaGateway) {
@@ -987,7 +1175,7 @@ async function syncSalesFromCloud() {
     };
   });
 
-  await mergeLocalRecords("sales", cloudSales, sourceBusiness, sourceProfile);
+  await mergeLocalRecords("sales", cloudSales, sourceBusiness, sourceProfile,version);
 }
 
 
@@ -996,6 +1184,8 @@ async function syncSalesFromCloud() {
 async function syncExpensesFromCloud() {
   if (!(window.samaOnline?.()??navigator.onLine)) return;
   const sourceBusiness = currentBusinessId, sourceProfile = window.SamaStaffSession?.getActiveProfile?.();
+  const version=(await getLocalRecord("app_context","write:"+sourceBusiness))?.version;
+  if(sourceBusiness!==currentBusinessId||sourceProfile!==window.SamaStaffSession?.getActiveProfile?.())return;
   if (!currentBusinessId) return;
 
   if (!window.SamaGateway) {
@@ -1028,7 +1218,7 @@ async function syncExpensesFromCloud() {
     date: item.occurred_at
   }));
 
-  await mergeLocalRecords("expenses", cloudExpenses, sourceBusiness, sourceProfile);
+  await mergeLocalRecords("expenses", cloudExpenses, sourceBusiness, sourceProfile,version);
 }
 
 
@@ -3347,7 +3537,7 @@ async function submitPos(e){e.preventDefault();if(posBusy||!posAllowed()||!posCa
 const profile=window.SamaStaffSession.getActiveProfile();
 const sameSession=()=>currentBusinessId===business&&profile===window.SamaStaffSession.getActiveProfile();
 posBusy=true;posChange();const business=currentBusinessId,id=uuid(),date=new Date().toISOString(),rows=[...posCart.values()].map(r=>({...r})),items=rows.map(r=>({productId:r.id,productName:r.name,quantity:r.quantity,unitPrice:r.price,unitCost:0,lineTotal:r.quantity*r.price}));const sale={id,business_id:business,productName:items.map(r=>r.productName).join(" + "),quantity:items.reduce((n,r)=>n+r.quantity,0),items,total,payment,received:tender.received,change:tender.change,date,sync_status:"pending"};const operation={id:uuid(),business_id:business,operator_id:profile.id,operator_role:profile.role,operator_name:profile.full_name,entity:"sale",action:"create_cart_sale",payload:{sale_id:id,lines:rows.map(r=>({product_id:r.id,quantity:r.quantity,expected_unit_price:r.price})),payment_method:payment,occurred_at:date},status:"pending",attempts:0,createdAt:date,updatedAt:date};
-let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);tx.objectStore("sync_queue").put(operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});
+let saved=false;try{await new Promise((resolve,reject)=>{const tx=db.transaction(["products","sales","sync_queue","app_context"],"readwrite"),store=tx.objectStore("products");let remaining=rows.length,failure;for(const [i,r] of rows.entries()){const req=store.get(r.id);req.onsuccess=()=>{const p=req.result;if(!p||p.business_id!==business||!Number.isFinite(Number(p.stock))||Number(p.stock)<r.quantity||Number(p.price)!==r.price){failure=new Error("Stock ou prix modifié : actualisez la vente.");tx.abort();return;}items[i].unitCost=Number(p.cost||0);items[i].productName=p.name;store.put({...p,stock:Number(p.stock)-r.quantity});if(--remaining===0){tx.objectStore("sales").put(sale);savePending(tx,operation);}};}tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error);tx.onerror=()=>reject(failure||tx.error);});
   saved=true;
   if(!sameSession())return;
   posCart.clear();$("posForm").reset();posTicket=sale;
@@ -4058,7 +4248,7 @@ async function saveTrade(entity,payload,profile,business){
           const key="cash-purchases:"+business+":"+day;
           read(ctx,key,prior=>ctx.put({id:key,total:Number(prior?.total||0)+op.amount}));
         }
-        queue.put(op);
+        savePending(tx,op);
         return;
       }
       const sales=tx.objectStore("sales");
@@ -4084,7 +4274,7 @@ async function saveTrade(entity,payload,profile,business){
           ctx.put({id:key,data:[...(prior?.data||[]),row]});
         });
         op.productId=item.productId;op.amount=amount;
-        queue.put(op);
+        savePending(tx,op);
       });
     };
     read(queue,id,prior=>{
@@ -4677,8 +4867,7 @@ async function addProduct(event) {
   try {
     // Si Internet est indisponible, conserver le produit localement.
     if (!(window.samaOnline?.()??navigator.onLine)) {
-      await queueSyncOperation("product", action, payload);
-      await put("products", localProduct);
+      await queueSyncOperation("product", action, payload,localProduct);
 
       setMessage(
         "productMessage",
@@ -4725,8 +4914,7 @@ async function addProduct(event) {
         }
 
         // Une erreur réseau temporaire déclenche la file d'attente.
-        await queueSyncOperation("product", action, payload);
-        await put("products", localProduct);
+        await queueSyncOperation("product", action, payload,localProduct);
 
         setMessage(
           "productMessage",
@@ -4823,16 +5011,7 @@ async function deleteProduct(productId) {
 
   try {
     if (!(window.samaOnline?.()??navigator.onLine)) {
-      await queueSyncOperation(
-        "product",
-        "deactivate_product",
-        {
-          product_id: productId
-        }
-      );
-
-      await deleteLocal("products", productId);
-
+      await queueSyncOperation("product","deactivate_product",{product_id:productId},product);
       setMessage(
         "productMessage",
         "Produit retiré du téléphone. Désactivation sur le serveur en attente."
@@ -4971,7 +5150,7 @@ async function addSale(event) {
   try {
     // Vente, stock local et file sont enregistrés dans une seule transaction IndexedDB.
     await new Promise((resolve, reject) => {
-      const tx = db.transaction(["products", "sales", "sync_queue"], "readwrite");
+      const tx = db.transaction(["products", "sales", "sync_queue","app_context"], "readwrite");
       const productStore = tx.objectStore("products");
       const salesStore = tx.objectStore("sales");
       const queueStore = tx.objectStore("sync_queue");
@@ -4984,7 +5163,7 @@ async function addSale(event) {
         }
         sale.unitCost=Number(fresh.cost||0);sale.productName=fresh.name;
         productStore.put({...fresh,stock:Number(fresh.stock)-quantity});
-        salesStore.put(sale);queueStore.put(operation);
+        salesStore.put(sale);savePending(tx,operation);
       };
       tx.oncomplete = resolve;
       tx.onerror = () => reject(failure||tx.error);
@@ -5083,9 +5262,9 @@ async function addExpense(event) {
 
   try {
     await new Promise((resolve, reject) => {
-      const tx = db.transaction(["expenses", "sync_queue"], "readwrite");
+      const tx = db.transaction(["expenses", "sync_queue","app_context"], "readwrite");
       tx.objectStore("expenses").put(expense);
-      tx.objectStore("sync_queue").put(operation);
+      savePending(tx,operation);
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -8946,7 +9125,7 @@ function setupCashAndReports() {
 
         let queued=false;
         if(!isPermanentSyncFailure(emailError)){
-          try {queued=await postponeReport(deferredReport(closingBusiness,closer,"report_delivery",reportId),emailError);}
+          try {queued=await postponeReport(deferredReport(closingBusiness,closer,"report_delivery",reportId),emailError,true);}
           catch(queueError){console.warn("Envoi différé indisponible",queueError);}
         }
         if(message) message.textContent=queued ?
@@ -9497,6 +9676,8 @@ async function init() {
       }
     });
     window.addEventListener("sama:profile-changed", () => {
+      $("syncRecovery")?.close();
+      if(currentBusinessId&&window.SamaStaffSession?.getActiveProfile?.())restorePending(currentBusinessId,true).then(refreshConnectionStatus).catch(()=>{});
       renderActiveProfile();
       updateProfileAccessUI();
     });
