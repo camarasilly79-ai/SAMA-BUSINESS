@@ -26,9 +26,34 @@ Deno.serve(async req=>{
  const configured=phone==="1452878031250668"&&template==="sama_rapport_financier_v1";
  const enabled=configured&&Deno.env.get("SAMA_WA_REPORT_APPROVED")==="true";
  if(dry&&configured){
- const res=await fetch("https://graph.facebook.com/v25.0/"+phone+"?fields=display_phone_number",{headers:{Authorization:"Bearer "+bearer},signal:AbortSignal.timeout(8000)});
- const meta=await res.json();
- return reply({receipt_ready:!!(Deno.env.get("WHATSAPP_APP_SECRET")||Deno.env.get("META_APP_SECRET")),enabled,configured,dry,queued:jobs.length,verified:res.ok&&String(meta.display_phone_number).replace(/\D/g,"")==="221769603940",code:meta.error?.code??null});
+ async function inspect(path:string){
+   try{
+     const res=await fetch("https://graph.facebook.com/v25.0/"+path,{
+       headers:{Authorization:"Bearer "+bearer},signal:AbortSignal.timeout(8000)
+     });
+     const value=await res.json();
+     const reason=String(value.error?.message??"").toLowerCase();
+     const issue=/blocked|restricted|disabled|suspended/.test(reason)?"restriction":/permission|scope|access/.test(reason)?"access":/expired/.test(reason)?"expired":null;
+     return {issue,subcode:value.error?.error_subcode??null,ok:res.ok,code:value.error?.code??null,data:res.ok?value:null};
+   }catch{return {ok:false,code:"NETWORK",data:null}}
+ }
+ const account="3048241242193988/";
+ const [number,permissions,templates,apps]=await Promise.all([
+   inspect(phone+"?fields=display_phone_number"),
+   inspect("me/permissions"),
+   inspect(account+"message_templates?fields=name,language,status&name=sama_rapport_financier_v1"),
+   inspect(account+"subscribed_apps")
+ ]);
+ const granted=(scope:string)=>permissions.ok?permissions.data.data?.some((p:any)=>p.permission===scope&&p.status==="granted")??null:null;
+ return reply({
+   receipt_ready:!!(Deno.env.get("WHATSAPP_APP_SECRET")||Deno.env.get("META_APP_SECRET")),
+   enabled,configured,dry,queued:jobs.length,
+   verified:number.ok&&String(number.data.display_phone_number).replace(/\D/g,"")==="221769603940",
+   issue:number.issue,subcode:number.subcode,code:number.code,permissions_code:permissions.code,
+   management:granted("whatsapp_business_management"),messaging:granted("whatsapp_business_messaging"),
+   templates_code:templates.code,approved:templates.ok?templates.data.data?.some((t:any)=>t.name===template&&t.language==="fr"&&t.status==="APPROVED")??null:null,
+   apps_code:apps.code,has_subscription:apps.ok?!!apps.data.data?.length:null
+ });
  }
  if(!enabled||dry)return reply({enabled,dry,queued:jobs.length,templateConfigured:!!template});
  let accepted=0;
