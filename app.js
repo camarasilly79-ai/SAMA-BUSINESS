@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112")};
-     reg.active.postMessage("check-112",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.1")};
+     reg.active.postMessage("check-112.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -907,7 +907,7 @@ async function drainPending(manual=false){
           const {data,error}=await supabaseClient.functions.invoke(weekly?"generate-weekly-report":"send-cash-report",{
             headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload
           });
-          if(error || !(data?.success===true || (!weekly && data?.skipped===true)))
+          if(error || (weekly&&data?.email_status==="failed") || !(data?.success===true || (!weekly && data?.skipped===true)))
             throw error||new Error(data?.error||"Envoi non confirmé");
           await deleteLocal("sync_queue",operation.id);
         } catch(error) {
@@ -8650,6 +8650,8 @@ Object.assign(translations.wo,{
   "Encaisser la vente": "Jël pey gi",
   "Imprimer le ticket": "Móol resi bi"
 });
+Object.assign(translations.en,{"Archivé sans envoi":"Archived without delivery","Imprimer ou enregistrer en PDF":"Print or save as PDF","Ventes nettes par moyen de paiement":"Net sales by payment method","Crédits encaissés":"Cash collected on credit accounts","Achats réglés en espèces":"Purchases paid in cash","À crédit":"On credit"});
+Object.assign(translations.wo,{"Archivé sans envoi":"Denc na, yónneeguñu ko","Imprimer ou enregistrer en PDF":"Móol walla denc ci PDF","Ventes nettes par moyen de paiement":"Njaay yi des ci fasoŋu fey yi","Crédits encaissés":"Bor yi ñu fey","Achats réglés en espèces":"Jënd yi ñu fey ak xaalis","À crédit":"Ci bor"});
 window.samaTranslateLabel=(label,code)=>translations[code||$("language")?.value||"fr"]?.[label]||label;
 Object.assign(translations.en,{"Activité de l’équipe":"Team activity","Suivi des opérations confirmées par le serveur.":"Track transactions confirmed by the server.","Aujourd’hui":"Today","7 derniers jours":"Last 7 days","30 derniers jours":"Last 30 days","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Unsynchronized offline transactions are excluded. Transactions without an assigned profile are grouped separately.","Chargement de l’activité…":"Loading activity…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Connect to the internet to view team activity.","Ventes confirmées":"Confirmed sales","Sans profil attribué / propriétaire":"Unassigned / owner","Ouvertures de caisse":"Cash register openings","Clôtures de caisse":"Cash register closures","Dernière activité":"Last activity","Activité de l’équipe indisponible.":"Team activity unavailable.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Team activity is restricted to Business or Premium owners."});
 Object.assign(translations.wo,{"Activité de l’équipe":"Liggéeyu ekip bi","Suivi des opérations confirmées par le serveur.":"Saytu liggéey yi serveur bi dëggal.","Aujourd’hui":"Tey","7 derniers jours":"7 fan yi weesu","30 derniers jours":"30 fan yi weesu","Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.":"Liggéey yi ñu jokkoowul bokkuñu ci. Yi amul profil ñu boole leen.","Chargement de l’activité…":"Mi ngi yeb liggéey yi…","Connectez-vous à Internet pour consulter l’activité de l’équipe.":"Jokkoo ak internet ngir xool liggéeyu ekip bi.","Ventes confirmées":"Jaay yi ñu dëggal","Sans profil attribué / propriétaire":"Amul profil / boroom","Ouvertures de caisse":"Ubbi kes yi","Clôtures de caisse":"Tëj kes yi","Dernière activité":"Liggéey bu mujj","Activité de l’équipe indisponible.":"Liggéeyu ekip bi amul léegi.","Activité de l’équipe réservée au propriétaire Business ou Premium.":"Boroom Business walla Premium rekk moo man a xool liggéeyu ekip bi."});
