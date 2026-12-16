@@ -16,7 +16,7 @@ const addMap = (target: Record<string, number>, source: unknown) => {
   if (!source || typeof source !== "object") return;
   for (const [k, v] of Object.entries(source as Record<string, unknown>)) target[k] = (target[k] || 0) + Number(v || 0);
 };
-const paymentNames: Record<string,string> = { cash:"Espèces", wave:"Wave", orange_money:"Orange Money", other:"Autres moyens" };
+const paymentNames: Record<string,string> = { credit:"À crédit", cash:"Espèces", wave:"Wave", orange_money:"Orange Money", other:"Autres moyens" };
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -187,7 +187,7 @@ Deno.serve(async (req: Request) => {
     }
     const recipientList = [...emails].filter(e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
     if (!resend || recipientList.length === 0) {
-      await admin.from("weekly_reports").update({email_status:"failed",email_error:!resend?"Secret RESEND_API_KEY absent.":"Aucun destinataire valide."}).eq("id",saved.id);
+      await admin.from("weekly_reports").update({email_status:"failed",email_error:!resend?"Secret RESEND_API_KEY absent.":"Aucun destinataire valide."}).eq("id",saved.id).neq("email_status","sent");
       return reply({success:true,report_id:saved.id,email_status:"failed",message:"Rapport archivé. Envoi e-mail non effectué : configuration ou destinataire manquant.",snapshot});
     }
     const fmt = (v:unknown)=>money(v);
@@ -205,16 +205,18 @@ Deno.serve(async (req: Request) => {
       <h3>Alertes de stock</h3><table width="100%">${stockRows||"<tr><td>Aucune alerte de stock</td></tr>"}</table>
       <h3>Clôtures et écarts de caisse</h3><p>${cashAnomalies.length} jour(s) avec écart de caisse. Écart cumulé : <b>${fmt(totals.cash_difference)}</b></p>
       <p>Rapport archivé automatiquement par SAMA BUSINESS.</p></main></div>`;
-    const response = await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"weekly-"+saved.id},body:JSON.stringify({
+    const response = await fetch("https://api.resend.com/emails",{signal:AbortSignal.timeout(15000),method:"POST",headers:{"Authorization":"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"weekly-"+saved.id},body:JSON.stringify({
       from:Deno.env.get("SAMA_REPORT_FROM") || "SAMA BUSINESS <onboarding@resend.dev>",to:recipientList,subject:`Rapport hebdomadaire SAMA BUSINESS - ${weekStart} au ${weekEnd}`,html
     })});
     const result = await response.json().catch(()=>({}));
+    if(response.ok&&!result?.id)return reply({success:false,email_status:"failed",error:"Envoi non confirmé par Resend."},502);
     if (!response.ok) {
       const msg = String(result?.message || result?.name || "Erreur Resend");
-      await admin.from("weekly_reports").update({email_status:"failed",email_error:(`Resend ${response.status}: ${msg}`).slice(0,1000)}).eq("id",saved.id);
+      await admin.from("weekly_reports").update({email_status:"failed",email_error:(`Resend ${response.status}: ${msg}`).slice(0,1000)}).eq("id",saved.id).neq("email_status","sent");
       return reply({success:true,report_id:saved.id,email_status:"failed",email_error:msg,message:"Rapport archivé, mais Resend a refusé l'envoi."});
     }
-    await admin.from("weekly_reports").update({email_status:"sent",email_error:null,email_sent_at:new Date().toISOString()}).eq("id",saved.id);
+    const {error:deliveryError}=await admin.from("weekly_reports").update({email_status:"sent",email_error:null,email_sent_at:new Date().toISOString()}).eq("id",saved.id).neq("email_status","sent");
+    if(deliveryError)return reply({success:false,error:"Envoi accepté, état non enregistré."},503);
     return reply({success:true,report_id:saved.id,email_status:"sent",message:"Rapport hebdomadaire généré, archivé et transmis.",snapshot});
   } catch (e) {
     console.error("GENERATE_WEEKLY_REPORT_ERROR",e);

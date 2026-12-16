@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.1")};
-     reg.active.postMessage("check-112.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.2")};
+     reg.active.postMessage("check-112.2",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2827,7 +2827,7 @@ function updateReportChannelFields() {
 }
 function rdRenderHistory(){
   const root=$("rdHistory");root.replaceChildren();
-  const states={pending:"En attente",sending:"En cours",sent:"Envoyé",accepted:"Accepté par Meta",failed:"Échec",rejected:"Refusé",incomplete:"Données incomplètes",invalid_settings:"Réglages modifiés",unknown:"Livraison incertaine",delivered:"Livré",expired:"Délai dépassé"};
+  const states={pending:"En attente",sending:"En cours",sent:"Envoyé",accepted:"Accepté par Meta",failed:"Échec",rejected:"Refusé",incomplete:"Données incomplètes",invalid_settings:"Réglages modifiés",unknown:"Livraison incertaine",read:"Lu",delivered:"Livré",expired:"Délai dépassé"};
   if(!rdData.history?.length)root.textContent="Aucun envoi enregistré.";
   for(const item of rdData.history||[]){
     const mail=item.channel==="email",row=document.createElement("div");
@@ -2837,7 +2837,7 @@ function rdRenderHistory(){
     add("strong",(mail?"E-mail":"WhatsApp")+" · "+kind);
     const failed=mail?item.state==="failed":item.state==="rejected";
     const state=item.state==="pending"&&!mail&&Date.now()-Date.parse(item.at)>86400000?"expired":item.state;
-    add("span",states[state]||"À vérifier").dataset.tone=failed?"bad":["sent","accepted","delivered"].includes(state)?"ok":"wait";
+    add("span",states[state]||"À vérifier").dataset.tone=failed||state==="failed"?"bad":["sent","accepted","delivered","read"].includes(state)?"ok":"wait";
     add("small",new Date(item.at).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dakar"})+(item.code?" · Meta "+item.code:""));
     if(failed){
       const b=add("button","Relancer");b.type="button";b.className="rd-minor";
