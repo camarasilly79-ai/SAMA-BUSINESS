@@ -962,6 +962,13 @@ docs.onclick=async e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
  b.disabled=true;try{await action(b.dataset.action)}catch(err){report(err)}finally{b.disabled=false}
 };
+window.addEventListener("sama:profile-changed",()=>{
+ document.querySelectorAll("dialog.sb-document").forEach(d=>d.close());
+ $("monthlyBook")?.replaceChildren();
+ $("crDetails")?.replaceChildren();
+ $("usualClients")?.replaceChildren();
+ scope=null;refresh();
+});
 refresh();
 new MutationObserver(()=>{
  if(scope!==identity()){

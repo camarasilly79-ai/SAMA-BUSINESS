@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.9")};
-     reg.active.postMessage("check-111.9",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112")};
+     reg.active.postMessage("check-112",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2197,6 +2197,7 @@ async function loadBusinessSettings() {
   setMessage("businessSettingsMessage", "Chargement des informations…");
   try {
     const response = await window.SamaStaff.getBusinessProfile();
+    if(profile!==window.SamaStaffSession?.getActiveProfile?.())return;
     const business = response?.business || {};
     const fields = {
       businessSettingName: business.name,
@@ -2296,6 +2297,7 @@ async function loadSecuritySettings() {
   pinList.textContent = "Chargement des collaborateurs…";
   try {
     const response = await window.SamaStaff.listStaff();
+    if(profile!==window.SamaStaffSession?.getActiveProfile?.())return;
     const profiles = Array.isArray(response) ? response : response?.staff || response?.data?.staff || [];
     const valid = profiles.filter(item => ["manager", "cashier", "viewer"].includes(item.role));
     const labels = { manager: "Manager", cashier: "Caissier", viewer: "Consultation" };
@@ -2318,11 +2320,13 @@ async function loadSecuritySettings() {
  
 async function loadSecurityDevices() {
   const list = $("securityDevicesList");
-  if (!list) return;
+  const profile=window.SamaStaffSession?.getActiveProfile?.();
+  if (!list||profile?.role!=="owner") return;
   const currentId = window.SamaStaffSession?.getDeviceId?.();
   list.textContent = "Chargement des appareils…";
   try {
     const response = await window.SamaStaff?.listDevices?.();
+    if(profile!==window.SamaStaffSession?.getActiveProfile?.())return;
     const devices = Array.isArray(response?.devices) ? response.devices : [];
     if (!devices.length) {
       list.innerHTML = '<p class="muted">Aucun appareil enregistré pour le moment. Les appareils apparaîtront après leur prochaine connexion par PIN.</p>';
@@ -2566,6 +2570,7 @@ async function loadStaffSettings(networkSaved=false) {
   loadTeamActivity();
   try {
     const response = await window.SamaStaff.listStaff();
+    if(profile!==window.SamaStaffSession?.getActiveProfile?.())return;
     const profiles = Array.isArray(response) ? response :
       response?.staff || response?.data?.staff || [];
     const validProfiles = profiles.filter(item =>
@@ -3472,6 +3477,23 @@ async function logout() {
    ============================================================ */
 
 let posCatalog=[],posCart=new Map(),posBusy=false,posTicket=null;
+// Only discard interface state. IndexedDB entries and outstanding writes stay intact.
+function clearProfileViews(){
+  posCart.clear();posCatalog=[];posTicket=null;
+  editingProductId=null;editingProductRevision=null;
+  for(const id of ["saleForm","posForm","productForm","expenseForm","openCashForm","closeCashForm","securityOwnerPinForm","staffCreateForm","securityPasswordForm","businessSettingsForm","reportSettingsForm"])$(id)?.reset();
+  for(const id of ["staffPin","securityCurrentPin","securityNewPin","securityConfirmPin","profilePinInput","profilePinConfirm","countedAmount","saleProductSearch","posSearch"]){
+    const input=$(id);if(input)input.value="";
+  }
+  for(const id of ["salesList","expensesList","productsList","recent","saleProductResults","posLines","posProducts","staffSettingsList","securityStaffPinList","securityDevicesList","teamActivityList"])$(id)?.replaceChildren();
+  for(const id of ["profit","revenue","expenses","expectedCash","cashDifference","cashStatus","posTotal","posChange","posStatus","saleMessage","cashMessage"]){
+    const el=$(id);if(el&&!el.children.length)el.textContent="—";
+  }
+  if($("posLastTicket"))$("posLastTicket").hidden=true;
+  $("syncRecovery")?.close();
+}
+window.addEventListener("sama:profile-changed",clearProfileViews);
+
 function posAllowed(){return ["owner","manager","cashier"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)&&["business","premium"].includes(getEffectiveSubscriptionPlan())&&subscriptionAllowsNewWrites(currentSubscription);}
 function posTotal(){return [...posCart.values()].reduce((n,r)=>n+r.quantity*r.price,0);}
 function posPaymentState(total, method, value) {
@@ -9296,7 +9318,7 @@ async function showProfileSelection(forceOnline=false) {
       const next=rows.filter(o=>o.business_id===shop && ["sale","return","purchase","credit"].includes(o.entity) && o.status!=="blocked")
         .sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(!next?.operator_id)return;
-      hint.textContent="Opérations en attente · Pour synchroniser, reconnectez "+(next.operator_name||"le profil ayant enregistré l’opération")+".";
+      hint.textContent=offlineCopy("Opérations en attente · Reconnectez le profil d’origine.","Pending operations · Reopen the original profile.","Duggalaat ci profil bi.");
       hint.hidden=false;
     }).catch(()=>{});
   }
@@ -9989,6 +10011,8 @@ window.SamaStaff = (() => {
     }
 
     const client = window.supabaseClient || supabaseClient;
+    const shop=currentBusinessId,actor=window.SamaStaffSession?.getActiveProfile?.();
+    const same=()=>shop===currentBusinessId&&actor===window.SamaStaffSession?.getActiveProfile?.();
 
     const { data: sessionData, error: sessionError } =
       await client.auth.getSession();
@@ -10002,6 +10026,7 @@ window.SamaStaff = (() => {
       throw new Error("Commerce non identifié.");
     }
 
+    if(!same())throw Error("Espace modifié.");
     const { data, error } = await client.functions.invoke(
       FUNCTION_NAME,
       {
@@ -10014,6 +10039,7 @@ window.SamaStaff = (() => {
       }
     );
 
+    if(!same())throw Error("Espace modifié.");
     if (error) {
   let serverError = data?.error;
 
@@ -10177,6 +10203,37 @@ window.SamaStaffSession = (function () {
   "use strict";
 
   let activeProfile = null;
+  let sessionEpoch=0;
+  async function sendRevocation(row){
+    if(!samaOnline()||row.owner!==currentUser?.id)return;
+    const {error}=await getClient().rpc("end_sama_profile",{p_business:row.business,p_digest:row.digest});
+    if(!error)await deleteLocal("app_context",row.id);
+  }
+  async function retireSession(token,business,owner,expiry){
+    if(!token||!business||!owner)return;
+    const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+    const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+    const row={id:"retire:"+owner+":"+digest,owner,business,digest,expiry};
+    try{await put("app_context",row)}catch{}
+    await sendRevocation(row);
+  }
+  async function flushRevocations(){
+    if(!samaOnline()||!currentUser?.id||typeof db==="undefined"||!db)return;
+    const prefix="retire:"+currentUser.id+":";
+    const rows=await new Promise((resolve,reject)=>{
+      const req=db.transaction("app_context","readonly").objectStore("app_context").getAll(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+    for(const row of rows){
+      if(Date.parse(row.expiry)<=Date.now())await deleteLocal("app_context",row.id);
+      else await sendRevocation(row);
+    }
+  }
+  const retryRevocations=()=>flushRevocations().catch(()=>{});
+  window.addEventListener("online",retryRevocations);
+  window.addEventListener("sama:profile-changed",retryRevocations);
+  setInterval(retryRevocations,60000);
+
   let sessionToken = null;
   let sessionExpiresAt = null;
   let localAuthorizationExpires = 0;
@@ -10244,6 +10301,7 @@ function getBusinessId() {
 
   
 async function authenticate(payload) {
+  const epoch=++sessionEpoch,selected=window.samaSelectedProfile,ownerId=currentUser?.id;
   const client = getClient();
   const businessId = getBusinessId();
 
@@ -10292,6 +10350,16 @@ async function authenticate(payload) {
     throw authError;
   }
 
+  const expected=payload.identity==="owner"?ownerId:payload.staff_id;
+  const role=data.profile?.role;
+  if(epoch!==sessionEpoch||businessId!==getBusinessId()||ownerId!==currentUser?.id||
+     selected!==window.samaSelectedProfile||!expected||data.profile?.id!==expected||
+     (payload.identity==="owner"?role!=="owner":!["manager","cashier","viewer"].includes(role))||
+     (selected&&(selected.id!==expected||selected.role!==role))||
+     typeof data.session_token!=="string"||!(Date.parse(data.expires_at)>Date.now())){
+    retireSession(data.session_token,businessId,ownerId,data.expires_at).catch(()=>{});
+    throw Error("Profil modifié ou session expirée. Sélectionnez à nouveau votre espace.");
+  }
   if(payload.action==="verify_pin" && navigator.onLine)recordReachability(true);
   activeProfile = data.profile;
   sessionToken = data.session_token;
@@ -10378,7 +10446,7 @@ async function authenticate(payload) {
     const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
     const deviceKey=await crypto.subtle.generateKey({name:"HMAC",hash:"SHA-256"},false,["sign"]);
     const key=await pinKey(pin,salt,deviceKey);
-    const payload=JSON.stringify({ticket,offset,token:data.session_token,expiry:data.expires_at});
+    const payload=JSON.stringify({ticket,offset});
     const sealed=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(id)},
       key,new TextEncoder().encode(payload));
     if(grantKey(profile.id)!==id || activeProfile!==profile)throw grantError("SESSION");
@@ -10394,6 +10462,7 @@ async function authenticate(payload) {
   async function unlock(profile,pin) {
     if(unlocking)throw Error("Vérification en cours.");
     unlocking=true;
+    const epoch=++sessionEpoch;
     try {
       const id=grantKey(profile.id);
       const work=async()=>{
@@ -10421,10 +10490,11 @@ async function authenticate(payload) {
         if(!claims || !subscriptionAllowsNewWrites(currentSubscription) || id!==grantKey(profile.id) || samaOnline() || window.samaSelectedProfile!==profile)
           throw Error("Accès hors connexion expiré ou indisponible. Rouvre cet espace avec Internet.");
         await put("app_context",{...row,last:now,fails:0,until:0});
-        if(window.samaSelectedProfile!==profile || samaOnline() || id!==grantKey(profile.id) || storedAccount()?.sid!==identity.sid || Date.now()+offset>=claims.expires)throw Error(online);
+        if(epoch!==sessionEpoch || window.samaSelectedProfile!==profile || samaOnline() || id!==grantKey(profile.id) || storedAccount()?.sid!==identity.sid || Date.now()+offset>=claims.expires)throw Error(online);
         activeProfile={id:profile.id,role:claims.role,full_name:profile.full_name};
-        sessionToken=Date.parse(value.expiry)>Date.now()?value.token:null;
-        sessionExpiresAt=sessionToken?value.expiry:null;
+        // Legacy grants may contain an old online credential. Never reuse it.
+        sessionToken=null;
+        sessionExpiresAt=null;
         activateGrant(claims,offset);storedGrant=true;localIssue="";
         window.dispatchEvent(new CustomEvent("sama:profile-changed",{detail:{profile:activeProfile}}));
       };
@@ -10432,6 +10502,11 @@ async function authenticate(payload) {
     } finally {unlocking=false}
   }
   function checkLocalExpiry(){
+    if(activeProfile&&preparingProfile!==activeProfile&&samaOnline()&&sessionExpiresAt&&!(Date.parse(sessionExpiresAt)>Date.now())){
+      logoutProfile();
+      showProfileSelection().then(()=>setMessage("profileSelectionMessage",offlineCopy("Session expirée. Saisis ton PIN.","Session expired. Enter your PIN.","Duggalaat sa PIN."),true));
+      return;
+    }
     if(!activeProfile || preparingProfile===activeProfile || samaOnline() || getActiveProfile())return;
     const reason=localIssue||"Autorisation expirée. Reconnecte-toi à Internet.";
     logoutProfile();
@@ -10486,7 +10561,7 @@ async function authenticate(payload) {
 
     const expiry = Date.parse(sessionExpiresAt);
     if (!Number.isFinite(expiry) || Date.now() >= expiry) {
-      sessionToken=null; sessionExpiresAt=null;
+      sessionToken=null;
       // The reconnect handler closes the entire screen before clearing the profile.
       return null;
     }
@@ -10499,6 +10574,8 @@ async function authenticate(payload) {
   }
 
   function logoutProfile() {
+    sessionEpoch++;
+    retireSession(sessionToken,getBusinessId(),currentUser?.id,sessionExpiresAt).catch(()=>{});
     activeProfile = null;
     storedGrant=false;preparingProfile=null;localIssue="";
     sessionToken = null;
