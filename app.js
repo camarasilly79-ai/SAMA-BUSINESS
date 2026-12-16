@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.9")};
-     reg.active.postMessage("check-112.9",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113")};
+     reg.active.postMessage("check-113",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -4160,9 +4160,42 @@ async function render() {
 let inventoryReportRequest=0,inventoryReportRows=[],inventoryReportsBusy=false;
 function clearInventoryReports(){inventoryReportRequest++;inventoryReportRows=[];inventoryReportsBusy=false;if($("inventoryReportsPanel"))$("inventoryReportsPanel").hidden=true;for(const id of ["inventoryReportsList","inventoryReportsStatus"])if($(id))$(id).textContent="";if($("inventoryReportsMore"))$("inventoryReportsMore").hidden=true;}
 function inventoryReportDate(value){return new Date(value).toLocaleString($("language")?.value==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar"});}
-function inventoryReportSummary(r){const s=r.snapshot||{};return [["Produits comptés",s.counted],["Produits conformes",s.matched],["Produits manquants",s.missing],["Produits excédentaires",s.excess],["Valeur des pertes",formatMoney(s.losses)],["Valeur des excédents",formatMoney(s.surpluses)],["Écart financier net",formatMoney(s.net)]];}
+const inventoryCauses=new Map();
+function countCause(p){
+  return p.delta>0?"surplus":p.delta<0?(["loss","damage","expired"].includes(p.cause)?p.cause:"variance"):"matched";
+}
+function countLabel(key){
+  return {loss:offlineCopy("Perte","Loss","Lu réer"),damage:offlineCopy("Casse","Damage","Lu yàqu"),expired:offlineCopy("Péremption","Expired","Lu weesu àppam"),variance:offlineCopy("Écart non précisé","Unspecified shortage","Ñàkk buñ leeralul"),surplus:offlineCopy("Excédent","Surplus","Lu ëpp"),matched:offlineCopy("Conforme","Matched","Dëpp na")}[key];
+}
+function countGroups(lines){
+  const groups=new Map();let unknown=0;
+  for(const p of lines){
+    if(!Number(p.delta))continue;
+    const key=countCause(p),g=groups.get(key)||{units:0,value:0};
+    g.units+=Math.abs(p.delta);g.value+=Math.abs(p.value_delta||0);
+    if(!Number(p.unit_cost))unknown++;
+    groups.set(key,g);
+  }
+  const rows=Array.from(groups,([key,g])=>[countLabel(key),g.units+" "+offlineCopy("unités","units","yëf")+" · "+formatMoney(g.value)]);
+  if(unknown)rows.push([offlineCopy("Total partiel · prix d’achat manquants ou nuls","Partial total · missing or zero costs","Njëg yi matul · am na yu amul njëg"),unknown]);
+  return rows;
+}
+function countDraft(){
+  const products=new Map(inventoryData.products.map(p=>[p.id,p]));
+  return Array.from(inventoryDraft,([product_id,value])=>{
+    const p=products.get(product_id),counted=Number(value),delta=counted-Number(p?.stock_quantity);
+    return {product_id,counted,delta,expected_updated_at:p?.updated_at,unit_cost:p?.purchase_cost,value_delta:delta*Number(p?.purchase_cost||0),cause:countCause({delta,cause:inventoryCauses.get(product_id)})};
+  });
+}
+function countRecap(rows){
+  return [offlineCopy("Produits comptés","Products counted","Produi yi ñu lim")+" · "+rows.length+"/100",...countGroups(rows).map(r=>r.join(" · "))].join("\n");
+}
+function renderInventoryPreview(){
+  $("inventoryPreview").textContent=inventoryDraft.size?countRecap(countDraft()):"";
+}
+function inventoryReportSummary(r){const s=r.snapshot||{};return [["Produits comptés",s.counted],["Produits conformes",s.matched],["Produits manquants",s.missing],["Produits excédentaires",s.excess],["Valeur des pertes",formatMoney(s.losses)],["Valeur des excédents",formatMoney(s.surpluses)],["Écart financier net",formatMoney(s.net)],...countGroups(s.lines||[])];}
 function renderInventoryReports(){
-  $("inventoryReportsList").innerHTML=inventoryReportRows.length?inventoryReportRows.map(r=>'<article class="periodic-report-record"><div class="report-record-header"><div><strong>Rapport d’inventaire</strong><small class="muted">'+escapeHTML(inventoryReportDate(r.created_at))+'</small><small class="muted">'+escapeHTML(r.actor_name)+'</small></div><div class="report-record-total"><strong>'+escapeHTML(formatMoney(r.snapshot?.net||0))+'</strong><small>Écart financier net</small></div></div><button type="button" class="button secondary" data-inventory-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button><details class="periodic-report-details"><summary>Voir le rapport</summary><div class="periodic-report-kpis">'+inventoryReportSummary(r).map(([k,v])=>'<div><small>'+escapeHTML(k)+'</small><strong>'+escapeHTML(v??"—")+'</strong></div>').join("")+'</div><p><span>Motif obligatoire</span> : '+escapeHTML(r.reason)+'</p><div class="inventory-report-table"><table><thead><tr><th>Produit</th><th>Stock théorique</th><th>Quantité comptée</th><th>Écart</th><th>Écart financier net</th></tr></thead><tbody>'+(r.snapshot?.lines||[]).map(p=>'<tr><td>'+escapeHTML(p.name)+'</td><td>'+escapeHTML(p.expected)+'</td><td>'+escapeHTML(p.counted)+'</td><td>'+escapeHTML(p.delta)+'</td><td>'+escapeHTML(formatMoney(p.value_delta))+'</td></tr>').join("")+'</tbody></table></div><p class="muted">Valorisation au prix d’achat.</p></details></article>').join(""):'<p class="muted">Aucun rapport d’inventaire disponible.</p>';
+  $("inventoryReportsList").innerHTML=inventoryReportRows.length?inventoryReportRows.map(r=>'<article class="periodic-report-record"><div class="report-record-header"><div><strong>Rapport d’inventaire</strong><small class="muted">'+escapeHTML(inventoryReportDate(r.created_at))+'</small><small class="muted">'+escapeHTML(r.actor_name)+'</small></div><div class="report-record-total"><strong>'+escapeHTML(formatMoney(r.snapshot?.net||0))+'</strong><small>Écart financier net</small></div></div><button type="button" class="button secondary" data-inventory-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button><details class="periodic-report-details"><summary>Voir le rapport</summary><div class="periodic-report-kpis">'+inventoryReportSummary(r).map(([k,v])=>'<div><small>'+escapeHTML(k)+'</small><strong>'+escapeHTML(v??"—")+'</strong></div>').join("")+'</div><p><span>Motif obligatoire</span> : '+escapeHTML(r.reason)+'</p><div class="inventory-report-table"><table><thead><tr><th>Produit</th><th>Stock théorique</th><th>Quantité comptée</th><th>Écart</th><th>'+escapeHTML(offlineCopy("Motif","Reason","Li ko waral"))+'</th><th>Écart financier net</th></tr></thead><tbody>'+(r.snapshot?.lines||[]).map(p=>'<tr><td>'+escapeHTML(p.name)+'</td><td>'+escapeHTML(p.expected)+'</td><td>'+escapeHTML(p.counted)+'</td><td>'+escapeHTML(p.delta)+'</td><td>'+escapeHTML(countLabel(countCause(p)))+'</td><td>'+escapeHTML(p.delta&&!Number(p.unit_cost)?'—':formatMoney(p.value_delta))+'</td></tr>').join("")+'</tbody></table></div><p class="muted">Valorisation au prix d’achat.</p></details></article>').join(""):'<p class="muted">Aucun rapport d’inventaire disponible.</p>';
 }
 async function loadInventoryReports(more=false){
   const panel=$("inventoryReportsPanel"),status=$("inventoryReportsStatus");if(!panel||!status)return;
@@ -4183,9 +4216,9 @@ function exportInventoryReport(r){
   if(!r||!canViewBusinessAnalytics())return;
   const lang=$("language")?.value||"fr",tr=v=>escapeHTML(window.samaTranslateLabel?.(v,lang)||v);
   const popup=window.open("","_blank");if(!popup){$("inventoryReportsStatus").textContent="Autorisez les fenêtres surgissantes pour exporter le PDF.";return;}
-  const headings=["Produit","Stock théorique","Quantité comptée","Écart","Prix d'achat (FCFA)","Écart financier net"];
+  const headings=["Produit","Stock théorique","Quantité comptée","Écart",offlineCopy("Motif","Reason","Li ko waral"),"Prix d'achat (FCFA)","Écart financier net"];
   const summary=inventoryReportSummary(r).map(([k,v])=>'<tr><td>'+tr(k)+'</td><td>'+escapeHTML(v??"—")+'</td></tr>').join("");
-  const lines=(r.snapshot?.lines||[]).map(p=>'<tr>'+[p.name,p.expected,p.counted,p.delta,formatMoney(p.unit_cost),formatMoney(p.value_delta)].map(v=>'<td>'+escapeHTML(v)+'</td>').join("")+'</tr>').join("");
+  const lines=(r.snapshot?.lines||[]).map(p=>'<tr>'+[p.name,p.expected,p.counted,p.delta,countLabel(countCause(p)),Number(p.unit_cost)?formatMoney(p.unit_cost):"—",p.delta&&!Number(p.unit_cost)?"—":formatMoney(p.value_delta)].map(v=>'<td>'+escapeHTML(v)+'</td>').join("")+'</tr>').join("");
   popup.document.open();popup.document.write('<!doctype html><html lang="'+escapeHTML(lang)+'"><meta charset="utf-8"><title>'+tr("Rapport d’inventaire")+'</title><style>body{font:12px Arial,sans-serif;color:#123c32;margin:32px}header{border-bottom:3px solid #1d765d;padding-bottom:12px}h1{font-size:24px}h2{font-size:16px}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px;border-bottom:1px solid #dce7e0;text-align:left;overflow-wrap:anywhere}th{background:#edf5f0}tr{break-inside:avoid}@page{size:A4;margin:15mm}@media print{body{margin:0}thead{display:table-header-group}}</style><body><header><strong>SAMA BUSINESS</strong><h1>'+tr("Rapport d’inventaire")+'</h1><p>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.actor_name)+'</p><p>'+tr("Motif obligatoire")+' : '+escapeHTML(r.reason)+'</p><small>'+escapeHTML(r.id)+'</small></header><h2>'+tr("Synthèse financière")+'</h2><table>'+summary+'</table><h2>'+tr("Inventaire physique")+'</h2><table><thead><tr>'+headings.map(h=>'<th>'+tr(h)+'</th>').join("")+'</tr></thead><tbody>'+lines+'</tbody></table><p>'+tr("Valorisation au prix d’achat.")+'</p></body></html>');popup.document.close();popup.focus();popup.print();
 }
 function refreshReportArchiveAccess(){
@@ -4229,7 +4262,7 @@ function setupInventoryReports(){
 
 let inventoryRequest=0,inventoryData=null,inventoryDraft=new Map(),inventoryBusy=false;
 function clearAdvancedInventory(){
-  inventoryRequest++;inventoryData=null;inventoryDraft.clear();
+  inventoryRequest++;inventoryData=null;inventoryDraft.clear();inventoryCauses.clear();$("inventoryPreview").textContent="";
   if($("advancedInventory"))$("advancedInventory").hidden=true;
   if($("inventoryContent"))$("inventoryContent").hidden=true;
   for(const id of ["inventoryMetrics","inventoryCountList","inventoryMovements","inventoryStatus"])if($(id))$(id).textContent="";
@@ -4238,28 +4271,47 @@ function clearAdvancedInventory(){
 }
 function renderInventoryCountRows(){
   if(!inventoryData)return;
+  $("inventoryHelp").textContent=offlineCopy("Comptez les articles encore vendables. En cas de manque, choisissez un motif par produit.","Count sellable items. Choose one reason per shortage.","Limal yi ñu mën a jaay. Su dara dee ñàkk, tànnal li ko waral.");
   const query=($("inventorySearch")?.value||"").trim().toLocaleLowerCase();
   const rows=inventoryData.products.filter(p=>p.is_active!==false&&String(p.name).toLocaleLowerCase().includes(query));
   $("inventoryCountList").innerHTML=rows.length?rows.map(p=>'<div class="inventory-count-row"><div><strong data-sama-user-text>'+escapeHTML(p.name)+'</strong><small><span>Stock théorique</span> : '+escapeHTML(p.stock_quantity)+'</small></div><div><label for="count-'+escapeHTML(p.id)+'">Quantité comptée</label><input id="count-'+escapeHTML(p.id)+'" data-count-product="'+escapeHTML(p.id)+'" type="number" min="0" max="1000000000" step="1" inputmode="numeric" value="'+escapeHTML(inventoryDraft.get(p.id)||"")+'"><small data-inventory-delta="'+escapeHTML(p.id)+'"></small></div></div>').join(""):'<p class="muted">Aucun produit trouvé.</p>';
-  for(const p of rows)updateInventoryDelta(p.id);
+  for(const p of rows)if(inventoryDraft.has(p.id))updateInventoryDelta(p.id);
+  renderInventoryPreview();
 }
 function updateInventoryDelta(id){
   const target=document.querySelector('[data-inventory-delta="'+id+'"]'),p=inventoryData?.products.find(r=>r.id===id),value=inventoryDraft.get(id);
-  if(target)target.textContent=p&&value!==undefined&&value!==""?((Number(value)-Number(p.stock_quantity)>0?"+":"")+String(Number(value)-Number(p.stock_quantity))):"";
+  if(!p||!target)return;
+  const d=Number(value)-Number(p.stock_quantity),row=target.closest(".inventory-count-row");
+  row.querySelector("select")?.remove();
+  target.textContent=value===undefined?"":(d>0?"+":"")+d;
+  if(value===undefined||d>=0){inventoryCauses.delete(id);return;}
+  const select=document.createElement("select");
+  select.dataset.countCause=id;
+  select.style.cssText="grid-column:1/-1;width:100%;min-height:44px";
+  select.setAttribute("aria-label",offlineCopy("Motif","Reason","Li ko waral")+" · "+p.name);
+  for(const key of ["variance","loss","damage","expired"])select.add(new Option(countLabel(key),key));
+  select.value=inventoryCauses.get(id)||"variance";
+  row.append(select);
 }
 async function loadAdvancedInventory(force=false){
   const panel=$("advancedInventory"),status=$("inventoryStatus");
   if(!panel||!status)return;
   if(!canViewBusinessAnalytics()){clearAdvancedInventory();return;}
   panel.hidden=false;
-  if(!(window.samaOnline?.()??navigator.onLine)){clearAdvancedInventory();panel.hidden=false;status.textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
+  if(!(window.samaOnline?.()??navigator.onLine)){
+    if(inventoryData?.businessId!==currentBusinessId||inventoryData?.profileId!==window.SamaStaffSession.getActiveProfile()?.id)clearAdvancedInventory();
+    panel.hidden=false;status.textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
   if(inventoryBusy)return;
   const businessId=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
-  if(!force&&inventoryData?.businessId===businessId&&inventoryData?.profileId===profile.id)return;
+  if(!force&&inventoryData?.businessId===businessId&&inventoryData?.profileId===profile.id){if(status.textContent==="Connexion Internet nécessaire pour réaliser un inventaire.")status.textContent="";return;}
   if(inventoryDraft.size&&!confirm("Abandonner le comptage non enregistré ?"))return;
-  const request=++inventoryRequest;inventoryData=null;inventoryDraft.clear();$("inventoryContent").hidden=true;status.textContent="Chargement du stock…";
+  const request=++inventoryRequest;inventoryData=null;inventoryDraft.clear();inventoryCauses.clear();$("inventoryPreview").textContent="";$("inventoryContent").hidden=true;status.textContent="Chargement du stock…";
   try{
     const data=await window.SamaGateway.call("get_inventory_overview");
+    if(data?.truncated&&request===inventoryRequest){
+      data.products=await window.SamaGateway.call("get_products");
+      data.truncated=false;
+    }
     if(request!==inventoryRequest||businessId!==currentBusinessId||!canViewBusinessAnalytics()||window.SamaStaffSession.getActiveProfile()?.id!==profile.id)return;
     if(!Array.isArray(data?.products))throw new Error("Inventaire indisponible.");
     inventoryData={...data,businessId,profileId:profile.id};
@@ -4274,25 +4326,35 @@ async function loadAdvancedInventory(force=false){
   }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
 }
 async function submitAdvancedInventory(){
-  if(inventoryBusy||!inventoryData||!canViewBusinessAnalytics()||!(window.samaOnline?.()??navigator.onLine))return;
+  if(inventoryBusy||!inventoryData||!canViewBusinessAnalytics())return;
+  if(!(window.samaOnline?.()??navigator.onLine)){$("inventoryStatus").textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
   const status=$("inventoryStatus"),button=$("inventorySubmit"),reason=$("inventoryReason").value.trim();
-  const lines=[...inventoryDraft].filter(([,value])=>value!=="").map(([id,value])=>({product_id:id,counted:Number(value),expected_updated_at:inventoryData.products.find(p=>p.id===id)?.updated_at}));
+  const draft=countDraft(),lines=draft.map(({product_id,counted,expected_updated_at,cause})=>({product_id,counted,expected_updated_at,cause}));
   if(lines.length>100){status.textContent="Limite de 100 produits par validation dépassée.";return;}
   if(!lines.length||reason.length<5||reason.length>200||lines.some(r=>!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||!r.expected_updated_at)){status.textContent="Vérifiez les quantités et le motif du comptage.";return;}
-  const pending=(await all("sync_queue")).some(o=>o.business_id===currentBusinessId&&(o.status!=="blocked"||o.entity==="credit")&&["sale","product","purchase","return","credit"].includes(o.entity));
-  if(pending){status.textContent="Synchronisez les opérations en attente avant de valider l’inventaire.";return;}
-  if(!confirm("Confirmer la correction des stocks comptés ?"))return;
-  const businessId=currentBusinessId,request=inventoryRequest;
-  inventoryBusy=true;button.disabled=true;status.textContent="Enregistrement...";
+  const businessId=currentBusinessId,request=inventoryRequest,profileId=inventoryData.profileId;
+  const same=()=>request===inventoryRequest&&businessId===currentBusinessId&&profileId===window.SamaStaffSession.getActiveProfile()?.id&&canViewBusinessAnalytics();
+  if(!same()||inventoryData.businessId!==businessId)return;
+  inventoryBusy=true;button.disabled=true;$("inventoryContent").inert=true;
   try{
+    const pending=(await all("sync_queue")).some(o=>o.business_id===businessId&&["sale","product","purchase","return","credit"].includes(o.entity));
+    if(!same())return;
+    if(pending){status.textContent="Synchronisez les opérations en attente avant de valider l’inventaire.";return;}
+    if(!confirm(countRecap(draft)+"\n"+offlineCopy("Confirmer la correction des stocks comptés ?","Confirm stock changes?","Ndax nga dëggal coppite yi ?")))return;
+    status.textContent="Enregistrement...";
     const result=await window.SamaGateway.call("submit_inventory_count",{lines,reason});
-    if(request!==inventoryRequest||businessId!==currentBusinessId)return;
-    inventoryDraft.clear();inventoryData=null;$("inventoryReason").value="";
-    await syncProductsFromCloud();await render();
+    if(!same())return;
+    if(!result?.report_id)throw new Error("Inventaire indisponible.");
+    inventoryDraft.clear();inventoryCauses.clear();inventoryData=null;clearInventoryReports();
+    $("inventoryReason").value="";$("inventoryContent").hidden=true;$("inventoryPreview").textContent="";
+    try{await syncProductsFromCloud();if(same())await render();}catch{
+      if(same())status.textContent=offlineCopy("Inventaire enregistré. Actualisez le stock.","Saved. Refresh stock.","Denc nañu ko. Yeesalal stok bi.");return;
+    }
+    if(!same())return;
     inventoryBusy=false;await loadAdvancedInventory(true);
-    status.textContent=result?.report_id?"Inventaire enregistré. Rapport disponible dans Rapports.":"Inventaire enregistré avec succès.";
-  }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
-  finally{inventoryBusy=false;button.disabled=false;}
+    if(request+1===inventoryRequest&&businessId===currentBusinessId)status.textContent="Inventaire enregistré. Rapport disponible dans Rapports. "+status.textContent;
+  }catch(error){if(same())status.textContent=error.message||"Inventaire indisponible.";}
+  finally{inventoryBusy=false;button.disabled=false;$("inventoryContent").inert=false;}
 }
 
 let transferVersion=0;
@@ -4418,7 +4480,10 @@ function setupAdvancedInventory(){
   setupTransfers();
   $("inventoryRefresh")?.addEventListener("click",()=>loadAdvancedInventory(true));
   $("inventorySearch")?.addEventListener("input",renderInventoryCountRows);
-  $("inventoryCountList")?.addEventListener("input",event=>{const id=event.target.dataset.countProduct;if(!id)return;const value=event.target.value;if(value==="")inventoryDraft.delete(id);else inventoryDraft.set(id,value);updateInventoryDelta(id);});
+  $("inventoryCountList")?.addEventListener("input",event=>{const id=event.target.dataset.countProduct;if(!id)return;const value=event.target.value;if(value==="")inventoryDraft.delete(id);else inventoryDraft.set(id,value);updateInventoryDelta(id);renderInventoryPreview();});
+  $("inventoryCountList")?.addEventListener("change",e=>{const id=e.target.dataset.countCause;if(id&&inventoryDraft.has(id)){inventoryCauses.set(id,e.target.value);renderInventoryPreview();}});
+  $("language")?.addEventListener("change",()=>{if(inventoryData)renderInventoryCountRows();if(inventoryReportRows.length)renderInventoryReports();});
+  window.addEventListener("online",()=>{if(inventoryData)loadAdvancedInventory();});
   $("inventorySubmit")?.addEventListener("click",submitAdvancedInventory);
   window.addEventListener("sama:profile-changed",clearAdvancedInventory);
   window.addEventListener("offline",()=>loadAdvancedInventory());
