@@ -141,6 +141,8 @@ const papers=document.createElement("details"),paperLabel=document.createElement
 papers.className="sb-tools sale-papers";
 $("posLastTicket").after(papers);
 papers.append(paperLabel,$("posLastTicket"),docs);
+const legacyPrint=$("posLastTicket");legacyPrint.style.setProperty("display","none","important");
+const docStatus=document.createElement("p");docStatus.setAttribute("role","status");papers.append(docStatus);
 let scope, generation=0;
 const unavailable=()=>tr("Opération impossible. Vérifiez les données et le stockage local.","Check the data and local storage.","Seetal say xibaar ak dencukaay bi.");
 function report(error){
@@ -394,11 +396,14 @@ async function synchronize(){
   const stores=manage()?(plus()?["credits","documents","codes"]:["credits"]):["codes"];
   for(const store of stores){
    check();
-   try{conflicts+=await exchange(store,check,business,token,!manage())}
+   try{
+    if(store==="codes"&&(await all("sync_queue")).some(op=>op.business_id===business&&op.entity==="product"&&op.action==="create_product"&&op.status!=="blocked")){failed=true;continue;}
+    conflicts+=await exchange(store,check,business,token,!manage())
+   }
    catch{failed=true}
   }
   check();
-  notice(conflicts?tr("Conflit · copie locale conservée. Vérifiez avant tout encaissement.","Conflict · local copy kept. Check before collecting.","Seetal bor bi bala ngay jot xaalis."):
+  notice(conflicts?tr("Conflit de synchronisation. Vérifiez les codes et documents avant utilisation.","Sync conflict. Check codes and documents before use.","Jokkoo bi am na jafe-jafe. Seetal kood yi ak kayit yi."):
    failed?unavailable():tr("Synchronisé","Synced","Yeesal na")+" · "+new Date().toLocaleTimeString());
   return !failed&&!conflicts&&!again;
  }catch{if(version===generation)notice(tr("En attente de connexion","Waiting for connection","Xaar connexion"))}
@@ -785,21 +790,21 @@ async function monthly(month,selected=""){
 function refresh(){
  const id=identity();
  if(scope===id)return;
- scope=id; generation++;note.hidden=true;if(typeof window.addEventListener==="function")schedule();
+ scope=id; generation++;readerText="";printer=null;setupDevices();note.hidden=true;if(typeof window.addEventListener==="function")schedule();
  closeReport();if(book.open)book.close();
  ++monthlyVersion;
  for(const b of launches){b.hidden=!manage();b.textContent=tr("📒 Crédits clients","📒 Customer credit","📒 Boru kiliyaan yi")}
  panel.open=false;panel.hidden=!manage();
  panel.innerHTML='<summary>'+tr("Crédits simples et remboursements","Single credits and repayments","Bor ak fey yi")+'</summary><div id="creditBody"></div>';
- papers.open=false;papers.hidden=!posAllowed();
+ docStatus.textContent="";papers.open=false;papers.hidden=!posAllowed();
  paperLabel.textContent=tr("Tickets et documents","Receipts and documents","Tike ak kayit yi");
  bar.innerHTML=docs.innerHTML="";
  if(!posAllowed())return;
  bar.innerHTML='<form id="scanForm"><label>'+tr("Code-barres","Barcode","Koodu marsandises")+'<input required name="code" maxlength="64" autocomplete="off"></label><button>'+tr("Ajouter","Add","Yokk")+'</button></form>'+
- (window.BarcodeDetector?button("scan",tr("Scanner avec la caméra","Scan with camera","Jëfandikoo kamera")):'')+
- (manage()?button("bind",tr("Associer au seul produit du panier","Link to the only product in cart","Lëkkale ak benn mbir mi ci panier bi")):"");
+ button("scan",tr("Scanner avec la caméra","Scan with camera","Jëfandikoo kamera"));
  docs.innerHTML=button("share",tr("Partager le ticket sur WhatsApp","Last receipt · WhatsApp","Tike bi mujj · WhatsApp"))+
- button("ble",tr("Imprimer en Bluetooth","Bluetooth receipt · BLE","Tike Bluetooth · BLE"))+
+ button("print",tr("Voir et imprimer le ticket","View and print receipt","Gis te móol tike bi"))+
+ (navigator.bluetooth?button("ble",tr("Imprimer en Bluetooth","Bluetooth receipt · BLE","Tike Bluetooth · BLE")):"")+
  (manage()?button("quote",tr("Devis du panier","Cart quote","Devis bu panier bi"))+button("bill",tr("Facture de la dernière vente","Last sale invoice","Faktuuru njaay mi mujj"))+button("history",tr("Documents","Documents","Kayit yi")):"");
 }
 panel.ontoggle=()=>{if(panel.open)showCredits()};
@@ -855,64 +860,229 @@ async function showCredits(){
  }catch{body.textContent=unavailable()}
 }
 function whatsapp(message){window.open("https://wa.me/?text="+encodeURIComponent(message),"_blank","noopener,noreferrer")}
-async function scan(){
+// Local photo fallback for browsers without BarcodeDetector. Only accept GS1 check digits.
+function decodeRetail(bits){
+ const left=["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
+ const right=left.map(x=>x.replace(/[01]/g,n=>n==="1"?"0":"1"));
+ const alt=right.map(x=>[...x].reverse().join(""));
+ const parity=["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGLL","LGLGLG","LGLGGL","LGGLGL"];
+ const n=bits.length===95?6:4;
+ if(bits.length!==11+14*n||!bits.startsWith("101")||!bits.endsWith("101")||bits.slice(3+n*7,8+n*7)!=="01010")return;
+ let digits="",mask="";
+ for(let i=0;i<n;i++){
+  const part=bits.slice(3+i*7,10+i*7),v=left.indexOf(part);
+  digits+=v<0?alt.indexOf(part):v;mask+=v<0?"G":"L";
+ }
+ if(n===6)digits=parity.indexOf(mask)+digits;
+ else if(mask!=="LLLL")return;
+ for(let i=n;i<2*n;i++)digits+=right.indexOf(bits.slice(8+i*7,15+i*7));
+ if(!digits.includes("-")&&[...digits].reverse().reduce((s,d,i)=>s+Number(d)*(i%2?3:1),0)%10===0)return digits;
+}
+function retailLine(values){
+ const min=Math.min(...values),max=Math.max(...values);
+ if(max-min<60)return;
+ const threshold=(min+max)/2,runs=[];
+ for(let i=0;i<values.length;i++){
+  const dark=values[i]<threshold;
+  if(!i||dark!==runs.at(-1).dark)runs.push({dark,n:1});else runs.at(-1).n++;
+ }
+ for(let i=1;i<runs.length;i++){
+  if(!runs[i].dark||runs[i-1].n<4*runs[i].n)continue;
+  for(const count of [59,43]){
+   if(!runs[i+count]||runs[i+count].n<4*runs[i+count-1].n)continue;
+   const bars=runs.slice(i,i+count),unit=bars.reduce((s,r)=>s+r.n,0)/(count===59?95:67);
+   if(unit<1)continue;
+   const bits=bars.map(r=>(r.dark?"1":"0").repeat(Math.max(1,Math.round(r.n/unit)))).join("");
+   const found=decodeRetail(bits)||decodeRetail([...bits].reverse().join(""));
+   if(found)return found;
+  }
+ }
+}
+async function photoCode(file){
+ const image=new Image(),url=URL.createObjectURL(file);
+ try{
+  image.src=url;await image.decode();
+  if(window.BarcodeDetector)try{
+   const found=await new BarcodeDetector().detect(image);
+   if(found.length===1)return found[0].rawValue;
+   if(found.length>1)return;
+  }catch{}
+  const canvas=document.createElement("canvas"),scale=Math.min(1,1800/Math.max(image.naturalWidth,image.naturalHeight));
+  const w=canvas.width=Math.floor(image.naturalWidth*scale),h=canvas.height=Math.floor(image.naturalHeight*scale);
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(image,0,0,w,h);
+  const hits=new Map();
+  for(const vertical of [false,true])for(let j=2;j<=18;j++){
+   const data=vertical?ctx.getImageData(Math.floor(w*j/20),0,1,h):ctx.getImageData(0,Math.floor(h*j/20),w,1);
+   const line=[];for(let i=1;i<data.data.length;i+=4)line.push(data.data[i]);
+   const code=retailLine(line);if(code)hits.set(code,(hits.get(code)||0)+1);
+  }
+  if(hits.size===1&&[...hits.values()][0]>=2)return [...hits.keys()][0];
+ }finally{URL.revokeObjectURL(url)}
+}
+const barcodeField=$("productBarcode");
+barcodeField.addEventListener("keydown",e=>{
+ if(e.key==="Enter"){e.preventDefault();barcodeField.blur();}
+});
+const validCode=code=>/^[a-zA-Z0-9._-]{1,64}$/.test(code);
+function checkBinding(rows,code,id){
+ if(!validCode(code))fail(tr("Code invalide.","Invalid code.","Kood bi baaxul."));
+ if(rows.some(r=>r.code===code&&(r.id!==id||r._conflict)))fail(tr("Code déjà utilisé ou en conflit.","Code already assigned or in conflict.","Kood bi am na."));
+}
+async function bindCode(code,id,commit){
+ if(!code)return;
+ if(!manage()||!posAllowed()||identity()!==scope)throw Error();
+ if(!commit)return checkBinding(await local("codes"),code,id);
+ await local("codes",rows=>{
+  checkBinding(rows,code,id);
+  if(!rows.some(r=>r.code===code))rows.push({code,id});
+ });
+}
+window.SamaProductCodes={bindCode,async edit(id){
+ barcodeField.value="";
+ if(!posAllowed()||!manage())return;
+ const v=generation;
+ try{
+  const rows=await local("codes");
+  if(v===generation&&editingProductId===id&&!barcodeField.value)barcodeField.value=rows.find(r=>r.id===id&&!r._conflict)?.code||"";
+ }catch{}
+}};
+function scan(product=false){
+ if(!posAllowed()||(product&&!manage()))return;
  const input=document.createElement("input");
  input.type="file";input.accept="image/*";input.capture="environment";
- const version=generation;
+ const version=generation,editing=editingProductId;
  input.onchange=async()=>{
- try{
- const photo=await createImageBitmap(input.files[0]);
- const matches=await new BarcodeDetector().detect(photo).finally(()=>photo.close());
- if(version!==generation||scope!==identity())return;
- if(matches.length!==1)fail(tr("Photographiez un seul code lisible.","Photograph one clear barcode.","Natalal benn kood."));
- $("scanForm").elements.code.value=matches[0].rawValue;
- $("scanForm").requestSubmit();
- }catch(e){report(e)}
+  try{
+   const code=await photoCode(input.files[0]);
+   if(version!==generation||scope!==identity()||!posAllowed())return;
+   if(!code||!validCode(code))throw Error();
+   if(product){
+    if(manage()&&editing===editingProductId){barcodeField.value=code;setMessage("productMessage","");}
+   }else await addByCode(code);
+  }catch(e){
+   if(version===generation)setMessage(product?"productMessage":"posStatus",e.userMessage||tr("Cadrez un code EAN net ou saisissez-le.","Frame a clear EAN or type it.","Natalal kood EAN bi walla nga bind ko."),true);
+  }
  };
  input.click();
 }
-async function codeAction(bind){
- const input=$("scanForm").elements.code, code=input.value.trim(),version=generation;
- if(!/^[a-zA-Z0-9._-]{1,64}$/.test(code))fail(tr("Saisissez un code valide.","Enter a valid code.","Dugalal kood bu baax."));
- if(bind){
- const item=[...posCart.values()][0];
- if(posCart.size!==1||!manage())fail(tr("Gardez un seul produit dans le panier.","Keep one product in cart.","Bàyyil benn mbir ci panier bi."));
- if(!confirm(item.name+" · "+code+" · "+tr("Associer au commerce","Link to shop","Lëkkale ak bitig bi")))return;
- await local("codes",rows=>{
- if(rows.some(r=>r.code===code&&r.id!==item.id))fail(tr("Code déjà utilisé.","Code already assigned.","Kood bi am na."));
- rows.push({code,id:item.id});
- });
- }else{
- const rows=await local("codes");
- if(version!==generation||scope!==identity())return;
- const id=rows.find(r=>r.code===code)?.id;
- if(rows.some(r=>r.code===code&&r._conflict))throw Error();
- if(!posCatalog.some(p=>p.id===id))fail(tr("Code inconnu sur cet appareil.","Unknown code on this device.","Xameesul kood bii."));
- changePos(id,(posCart.get(id)?.quantity||0)+1);
- }
- input.value="";
+$("captureBarcode").onclick=()=>scan(true);
+function lookupCode(rows,code){
+ const matches=rows.filter(r=>r.code===code);
+ if(matches.length!==1||matches[0]._conflict)fail(tr("Code inconnu ou en conflit.","Unknown or conflicting code.","Kood bi kenn xamu ko walla mu jaxasoo."));
+ return matches[0].id;
 }
-bar.onsubmit=e=>{e.preventDefault();codeAction(false).catch(report)};
-bar.onclick=e=>{const action=e.target.dataset.action;if(action==="bind")codeAction(true).catch(report);if(action==="scan")scan()};
+function saleScreen(){
+ const quick=$("quickSale")?.open;
+ return posAllowed()&&!posBusy&&!registerBusy&&$("view-sales").classList.contains("active")&&
+ !$("appShell").hidden&&!$("appShell").classList.contains("hidden")&&!document.querySelector('dialog[open]:not(#quickSale)')&&
+ (quick?"quick":"normal");
+}
+async function addByCode(code){
+ const v=generation,screen=saleScreen();
+ if(!screen)return;
+ if(!validCode(code))fail(tr("Code invalide.","Invalid code.","Kood bi baaxul."));
+ const rows=await local("codes");
+ if(v!==generation||scope!==identity()||screen!==saleScreen())return;
+ const id=lookupCode(rows,code);
+ const p=posCatalog.find(p=>p.id===id&&p.business_id===currentBusinessId&&p.is_active!==false);
+ if(!p||Number(p.stock)<=0)fail(tr("Produit indisponible.","Product unavailable.","Produi bi amul."));
+ if(screen==="quick")window.SamaQuickScan?.(id);
+ else changePos(id,(posCart.get(id)?.quantity||0)+1);
+}
+function scanFailure(err){
+ if($("quickSale")?.open)window.SamaQuickScan?.(null,err.userMessage||unavailable());else report(err);
+}
+bar.onsubmit=e=>{e.preventDefault();const input=$("scanForm").elements.code;const code=input.value.trim();input.value="";addByCode(code).catch(scanFailure)};
+bar.onclick=e=>{if(e.target.dataset.action==="scan")scan()};
+let readerText="",lastKey=0,readerTarget,readerScope,printer=null;
+const readerKey=()=>"sama:reader:"+currentBusinessId;
+function readerMode(){try{return localStorage.getItem(readerKey())||"enter"}catch{return "enter"}}
+function setupDevices(){
+ const host=$("deviceConfig");host.replaceChildren();host.hidden=!posAllowed();
+ $("barcodeGroup").hidden=!posAllowed()||!manage();
+ barcodeField.disabled=$("barcodeGroup").hidden;
+ if(!posAllowed())return;
+ $("barcodeLabel").textContent=tr("Code-barres facultatif","Optional barcode","Kood bu la neex");
+ $("captureBarcode").textContent=tr("📷 Scanner","📷 Scan","📷 Nataal");
+ $("barcodeHint").textContent=tr("Un nouveau code s’ajoute aux codes existants.","New codes are added to existing codes.","Kood bu bees bi dina yokku ci yi am.");
+ function add(tag,text){const n=document.createElement(tag);n.textContent=text;host.append(n);return n}
+ add("h3",tr("Lecteur et imprimante","Scanner and printer","Lekteer ak móolukaay"));
+ add("p",tr("Associez le lecteur USB ou Bluetooth en mode clavier dans les réglages de l’appareil. Terminez le scan par Entrée ou Tab.","Pair a USB or Bluetooth keyboard scanner in device settings. End scans with Enter or Tab.","Booleel lekteer USB walla Bluetooth ci réglage yi, ci anam clavier. Tëjal ak Entrée walla Tab."));
+ const select=add("select","");select.setAttribute("aria-label",tr("Lecteur","Scanner","Lekteer"));
+ for(const [key,title] of [["enter",tr("Automatique · Entrée","Auto · Enter","Boppam · Entrée")],["tab","Tab"],["off",tr("Désactivé","Disabled","Fay")]])select.add(new Option(title,key));
+ select.value=readerMode();
+ select.onchange=()=>{try{localStorage.setItem(readerKey(),select.value)}catch{alert(unavailable())}};
+ const test=add("input","");test.placeholder=tr("Tester un code ici","Test a barcode here","Jéemal kood fii");test.autocomplete="off";
+ test.setAttribute("aria-label",test.placeholder);
+ const outcome=add("p","");outcome.setAttribute("role","status");
+ test.onkeydown=async e=>{
+  if(!["Enter","Tab"].includes(e.key)||!test.value)return;
+  e.preventDefault();const code=test.value.trim();test.select();
+  try{
+   const id=lookupCode(await local("codes"),code);
+   const p=posCatalog.find(r=>r.business_id===currentBusinessId&&r.id===id);
+   outcome.textContent=p?"✓ "+p.name:tr("Produit indisponible.","Unavailable product.","Produi bi amul.");
+  }catch(err){outcome.textContent=err?.userMessage||unavailable()}
+ };
+
+ const button=add("button",navigator.bluetooth?tr("Choisir une imprimante Bluetooth","Choose Bluetooth printer","Tànnal móolukaay Bluetooth"):tr("Tester l’impression système","Test system printing","Jéemal móol"));
+ button.type="button";button.className="button secondary";
+ const note=add("p",navigator.bluetooth?tr("BLE compatible FFE0 ou FF00.","Compatible BLE FFE0 or FF00.","BLE FFE0 walla FF00."):tr("Bluetooth direct indisponible. Utilisez le menu Imprimer de votre appareil.","Direct Bluetooth unavailable. Use system printing.","Bluetooth doxul fii. Jëfandikool móolukaayu appareil bi."));
+ button.onclick=async()=>{
+  if(!posAllowed())return;
+  if(!navigator.bluetooth)return viewDocument({title:tr("Test d’impression","Print test","Jéemal móol"),shop:"SAMA BUSINESS",items:[],total:0,date:day()});
+  const v=generation;
+  try{
+   const device=await choosePrinter();
+   await usePrinter(device,null,v);
+   if(v===generation){printer=device;note.textContent="✓ "+(device.name||"Bluetooth");}
+  }catch(e){if(e?.name!=="NotFoundError")note.textContent=tr("Connexion impossible. Essayez l’impression système.","Cannot connect. Try system printing.","Jokkoo bi doxul. Jéemal móol.");}
+ };
+}
+document.addEventListener("keydown",e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.repeat||!saleScreen()||readerMode()==="off"){readerText="";return;}
+ const target=e.target,field=["qsQuery","posSearch"].includes(target.id)||target.form?.id==="scanForm";
+ if(!field&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))){readerText="";return;}
+ const now=performance.now();
+ if(now-lastKey>95||target!==readerTarget||readerScope!==scope)readerText="";
+ readerScope=scope;readerTarget=target;lastKey=now;
+ if(e.key==="Shift")return;
+ if(/^[A-Za-z0-9._-]$/.test(e.key)){readerText+=e.key;return;}
+ const code=readerText;readerText="";
+ if(e.key!==(readerMode()==="tab"?"Tab":"Enter")||code.length<3||!validCode(code))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(field&&target.value.endsWith(code)){target.value=target.value.slice(0,-code.length);target.dispatchEvent(new Event("input",{bubbles:true}));}
+ addByCode(code).catch(scanFailure);
+},true);
 function receipt(s){
  return [s.shop,s.title,s.id,s.client,s.date,...s.items.map(i=>i.productName+" × "+i.quantity+" · "+formatMoney(i.lineTotal)),"Total · "+formatMoney(s.total),s.payment,s.saleId].filter(Boolean).join("\n");
 }
 async function printBle(ticket,version){
  if(!navigator.bluetooth)fail(tr("Bluetooth indisponible. Utilisez Imprimer le ticket.","Bluetooth unavailable. Use Print receipt.","Bluetooth doxul. Móolal tike bi."));
- const device=await navigator.bluetooth.requestDevice({filters:[{services:[0xffe0]},{services:[0xff00]}]});
+ const device=printer||await choosePrinter();
+ try{await usePrinter(device,ticket,version)}catch(e){printer=null;throw e}
+ if(version===generation)printer=device;
+}
+function choosePrinter(){return navigator.bluetooth.requestDevice({filters:[{services:[0xffe0]},{services:[0xff00]}]});}
+async function usePrinter(device,ticket,version){
+ if(version!==generation||scope!==identity()||!posAllowed())throw Error();
  const server=await device.gatt.connect();
  try{
  const services=await server.getPrimaryServices();
  for(const [service,characteristic] of [[0xffe0,0xffe1],[0xff00,0xff02]]){
  const target=services.find(s=>s.uuid===BluetoothUUID.getService(service));
  if(!target)continue;
- const writer=await target.getCharacteristic(characteristic);
+ const writer=await target.getCharacteristic(characteristic).catch(()=>null);
+ if(!writer)continue;
+ if(!writer.properties.write&&!writer.properties.writeWithoutResponse)continue;
+ if(ticket===null)return;
  const bytes=new TextEncoder().encode(ticket.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/×/g,"x").replace(/[   ]/g," ").replace(/[^\x20-\x7e\n]/g,"-")+"\n\n\n");
  for(let i=0;i<bytes.length;i+=20){
  if(version!==generation||scope!==identity()||!posAllowed())throw Error();
  const part=bytes.slice(i,i+20);
- if(writer.properties.write)await writer.writeValueWithResponse(part);
- else await writer.writeValueWithoutResponse(part);
+ if(writer.properties.write&&writer.writeValueWithResponse)await writer.writeValueWithResponse(part);
+ else if(writer.properties.writeWithoutResponse&&writer.writeValueWithoutResponse)await writer.writeValueWithoutResponse(part);
+ else await writer.writeValue(part);
  }
  return;
  }
@@ -928,6 +1098,22 @@ function viewDocument(s){
  const b=document.createElement("button");b.textContent=label;b.onclick=()=>{if(identity()===scope)run()};dialog.append(b)
  }
  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+}
+function saleKey(){return "last-ticket:"+JSON.stringify([currentUser?.id,currentBusinessId,profile()?.id,profile()?.role]);}
+window.addEventListener("sama:sale-recorded",({detail})=>{
+ if(detail?.profile===profile()&&detail.sale?.business_id===currentBusinessId&&posAllowed()){
+  try{localStorage.setItem(saleKey(),detail.sale.id)}catch{}
+ }
+});
+async function lastSale(){
+ let id=posTicket?.id;
+ if(!id)try{id=localStorage.getItem(saleKey())}catch{}
+ const shop=currentBusinessId;
+ const sale=id?await getLocalRecord("sales",id):manage()?(await all("sales")).filter(s=>s.business_id===shop&&!["blocked","rejected"].includes(s.sync_status)&&(!s.status||s.status==="completed")).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date))[0]:null;
+ if(!sale||sale.business_id!==shop||["blocked","rejected"].includes(sale.sync_status)||sale.status&&sale.status!=="completed")
+  fail(tr("Aucune vente disponible. Consultez l’historique.","No eligible sale. Check sales history.","Seetal jaar-jaaru njaay yi."));
+ if(!sale.items?.length)sale.items=[{productName:sale.productName,quantity:sale.quantity,lineTotal:sale.total}];
+ return sale;
 }
 async function action(type){
  if(!type||!posAllowed()||identity()!==scope)return;
@@ -952,16 +1138,26 @@ async function action(type){
  sale={items:[...posCart.values()].map(r=>({productName:r.name,quantity:r.quantity,lineTotal:r.price*r.quantity})),total:posTotal(),date:day()};
  }else{
  const ticket=posTicket;
- if(ticket)sale=await getLocalRecord("sales",ticket.id);
+ sale=await lastSale();
  if(!stillHere()||ticket!==posTicket)return;
- if(!sale||sale.business_id!==currentBusinessId||sale.sync_status!=="synced")fail(tr("Une vente synchronisée est nécessaire.","A synced sale is required.","Fàww njaay mi àgg ci serveur bi."));
+ if(type==="bill"&&sale.sync_status==="pending")fail(tr("Vente hors ligne. Partagez le ticket provisoire, puis créez la facture après synchronisation.","Share the provisional receipt. Invoice after sync.","Séddool tike bi. Defal faktuur bi gannaaw yeesal."));
  }
  const doc={shop:currentBusinessName||"SAMA BUSINESS",items:sale.items,total:sale.total,date:sale.date,id:sale.id,payment:sale.payment,title:tr("Ticket de vente","Receipt","Tike")};
- if(type==="share")return whatsapp(receipt(doc));
+ if(sale.sync_status==="pending")doc.title=tr("Ticket provisoire · en attente","Provisional receipt · pending","Tike buy xaar");
+ if(type==="print")return viewDocument(doc);
+ if(type==="share"){
+   const link=document.createElement("a");link.href="https://wa.me/?text="+encodeURIComponent(receipt(doc));link.target="_blank";link.rel="noopener noreferrer";
+   link.textContent=tr("Ouvrir WhatsApp","Open WhatsApp","Ubbi WhatsApp");docStatus.replaceChildren(link);link.click();return;
+ }
  if(type==="ble")return printBle(receipt(doc),version);
  if(!manage()||!valid())return;
+ if(!quote){
+  const existing=(await local("documents")).find(d=>d.id==="F-"+sale.id);
+  if(!stillHere())return;
+  if(existing){if(existing._conflict)fail(unavailable());return viewDocument(existing);}
+ }
  const client=prompt(tr("Client","Customer","Kiliyaan"))?.trim();
- if(!client)return;
+ if(!client||!stillHere())return;
  doc.client=client;doc.title=quote?tr("Devis","Quote","Devis"):tr("Facture","Invoice","Faktuur");
  doc.saleId=sale.id;doc.id=(quote?"D-":"F-")+(sale.id||uuid());
  const rows=await local("documents",list=>{if(!list.some(r=>r.id===doc.id))list.unshift(doc)});
@@ -969,7 +1165,10 @@ async function action(type){
 }
 docs.onclick=async e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
- b.disabled=true;try{await action(b.dataset.action)}catch(err){report(err)}finally{b.disabled=false}
+ const v=generation;docStatus.textContent="";
+ b.disabled=true;try{await action(b.dataset.action)}catch(err){
+  if(v===generation&&err?.name!=="AbortError")docStatus.textContent=err?.userMessage||(b.dataset.action==="ble"?tr("Vérifiez l’imprimante ou choisissez Imprimer.","Check printer or choose Print.","Seetal móolukaay bi."):unavailable());
+ }finally{b.disabled=false}
 };
 window.addEventListener("sama:profile-changed",()=>{
  document.querySelectorAll("dialog.sb-document").forEach(d=>d.close());
