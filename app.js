@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113")};
-     reg.active.postMessage("check-113",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.1")};
+     reg.active.postMessage("check-113.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -853,6 +853,7 @@ function syncPendingOperations(manual=false){
  syncFlight=withSyncLock(business,async()=>{
   await restorePending(business);
   if(currentBusinessId===business&&profile===window.SamaStaffSession?.getActiveProfile?.())await drainPending(manual===true);
+  if(typeof resumeCount==="function"&&currentBusinessId===business&&profile===window.SamaStaffSession?.getActiveProfile?.())await resumeCount();
  }).catch(e=>console.warn("Reprise différée",e)).finally(()=>{syncFlight=null});
  return syncFlight;
 }
@@ -4261,7 +4262,66 @@ function setupInventoryReports(){
 }
 
 let inventoryRequest=0,inventoryData=null,inventoryDraft=new Map(),inventoryBusy=false;
+function countKey(){
+ const profile=window.SamaStaffSession?.getActiveProfile?.();
+ return currentUser?.id&&currentBusinessId&&profile?.id?
+  "sama:count113:"+JSON.stringify([currentUser.id,currentBusinessId,profile.role,profile.id]):null;
+}
+function countNotice(text){$("countNotice").textContent=text;}
+function showCountState(){
+ const mode=inventoryData?.mode;
+ countNotice(mode==="sending"?offlineCopy("Envoi à vérifier dans Rapports avant toute nouvelle validation.","Check Reports before resubmitting.","Xoolal Rapoor yi bala ngay dellu yónnee."):
+ mode==="queued"?offlineCopy("Validé sur cet appareil. Envoi en attente de connexion et de synchronisation.","Confirmed locally. Waiting for connection and sync.","Dëggal nañu ko fii. Xaaral jokkoo gi."):
+ inventoryData?.saved?offlineCopy("Brouillon enregistré sur cet appareil.","Draft saved on this device.","Denc nañu ko ci appareil bii."):"");
+}
+function storeCount(mode="draft"){
+ const view=inventoryData;
+ if(!view?.key||view.key!==countKey()||!canViewBusinessAnalytics())return false;
+ try{
+  const reason=$("inventoryReason").value;
+  if(mode==="draft")view.mode="draft";
+  const items=view.products.filter(p=>inventoryDraft.has(p.id)).map(p=>({
+   product:{id:p.id,name:p.name,stock_quantity:p.stock_quantity,updated_at:p.updated_at,purchase_cost:p.purchase_cost,sale_price:p.sale_price,low_stock_threshold:p.low_stock_threshold},
+   value:inventoryDraft.get(p.id),cause:inventoryCauses.get(p.id)
+  }));
+  const raw=items.length||reason?JSON.stringify({mode,reason,items}):null;
+  if(localStorage.getItem(view.key)!==view.saved){
+   countNotice(offlineCopy("Comptage modifié ailleurs. Rouvrez l’application.","Count changed elsewhere. Reopen the app.","Ubbiwaatal aplikasiyoŋ bi."));return false;
+  }
+  if(raw)localStorage.setItem(view.key,raw);else localStorage.removeItem(view.key);
+  view.saved=raw;view.mode=mode;showCountState();return true;
+ }catch{
+  countNotice(offlineCopy("Sauvegarde impossible. Ne fermez pas l’application.","Save failed. Keep the app open.","Denc bi antuwul. Bul tëj aplikasiyoŋ bi."));return false;
+ }
+}
+function restoreCount(data,raw){
+ const saved=JSON.parse(raw);
+ if(!saved)return;
+ const catalog=new Map(data.products.map(p=>[p.id,p]));
+ for(const {product,value,cause} of saved.items){
+  // Preserve the version actually counted, even after a cloud refresh.
+  catalog.set(product.id,product);
+  inventoryDraft.set(product.id,value);
+  if(cause)inventoryCauses.set(product.id,cause);
+ }
+ data.products=[...catalog.values()];data.mode=saved.mode;
+ $("inventoryReason").value=saved.reason;
+ $("inventoryCountList").closest("details").open=true;
+}
+async function localCountCatalog(){
+ const products=(await all("products")).filter(p=>p.updated_at&&p.is_active!==false&&p.business_id===currentBusinessId)
+  .map(p=>({...p,stock_quantity:p.stock,purchase_cost:p.cost,sale_price:p.price,low_stock_threshold:p.threshold}));
+ return {products,local:true};
+}
+async function resumeCount(){
+ if(inventoryBusy||!canViewBusinessAnalytics()||!window.SamaStaffSession.getSessionToken?.()||!(window.samaOnline?.()??navigator.onLine))return;
+ const key=countKey();
+ if(!key||JSON.parse(localStorage.getItem(key))?.mode!=="queued")return;
+ if(!inventoryData)await loadAdvancedInventory();
+ if(inventoryData?.key===key&&inventoryData.mode==="queued")await submitAdvancedInventory(true);
+}
 function clearAdvancedInventory(){
+  countNotice("");
   inventoryRequest++;inventoryData=null;inventoryDraft.clear();inventoryCauses.clear();$("inventoryPreview").textContent="";
   if($("advancedInventory"))$("advancedInventory").hidden=true;
   if($("inventoryContent"))$("inventoryContent").hidden=true;
@@ -4298,23 +4358,38 @@ async function loadAdvancedInventory(force=false){
   if(!panel||!status)return;
   if(!canViewBusinessAnalytics()){clearAdvancedInventory();return;}
   panel.hidden=false;
-  if(!(window.samaOnline?.()??navigator.onLine)){
-    if(inventoryData?.businessId!==currentBusinessId||inventoryData?.profileId!==window.SamaStaffSession.getActiveProfile()?.id)clearAdvancedInventory();
-    panel.hidden=false;status.textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
   if(inventoryBusy)return;
-  const businessId=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
-  if(!force&&inventoryData?.businessId===businessId&&inventoryData?.profileId===profile.id){if(status.textContent==="Connexion Internet nécessaire pour réaliser un inventaire.")status.textContent="";return;}
-  if(inventoryDraft.size&&!confirm("Abandonner le comptage non enregistré ?"))return;
-  const request=++inventoryRequest;inventoryData=null;inventoryDraft.clear();inventoryCauses.clear();$("inventoryPreview").textContent="";$("inventoryContent").hidden=true;status.textContent="Chargement du stock…";
+  const businessId=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile(),key=countKey();
+  if(!key)return;
+  if(!force&&inventoryData?.key===key&&(!inventoryData.local||inventoryData.saved||inventoryDraft.size||!(window.samaOnline?.()??navigator.onLine)||!window.SamaStaffSession.getSessionToken?.()))return;
+  const request=++inventoryRequest;
   try{
-    const data=await window.SamaGateway.call("get_inventory_overview");
-    if(data?.truncated&&request===inventoryRequest){
-      data.products=await window.SamaGateway.call("get_products");
-      data.truncated=false;
+    if(force&&inventoryData?.key===key&&(inventoryDraft.size||inventoryData.saved||$("inventoryReason").value)){
+      if(!confirm(offlineCopy("Effacer ce comptage local et recharger le stock ?","Discard this count and reload stock?","Far lim bii te yeesal stok bi ?")))return;
+      if(localStorage.getItem(key)===inventoryData.saved)localStorage.removeItem(key);
     }
+    inventoryData=null;inventoryDraft.clear();inventoryCauses.clear();$("inventoryReason").value="";
+    countNotice("");$("inventoryPreview").textContent="";$("inventoryContent").hidden=true;status.textContent="Chargement du stock…";
+    let data;
+    if((window.samaOnline?.()??navigator.onLine)&&window.SamaStaffSession.getSessionToken?.()){
+      try{
+        data=await window.SamaGateway.call("get_inventory_overview");
+        if(data?.truncated&&request===inventoryRequest){
+          data.products=await window.SamaGateway.call("get_products");data.truncated=false;
+        }
+      }catch(error){
+        if(isPermanentSyncFailure(error))throw error;
+        data=await localCountCatalog();
+      }
+    }else data=await localCountCatalog();
     if(request!==inventoryRequest||businessId!==currentBusinessId||!canViewBusinessAnalytics()||window.SamaStaffSession.getActiveProfile()?.id!==profile.id)return;
     if(!Array.isArray(data?.products))throw new Error("Inventaire indisponible.");
-    inventoryData={...data,businessId,profileId:profile.id};
+    if(countKey()!==key)return;
+    const saved=localStorage.getItem(key);
+    $("inventoryMetrics").hidden=!!saved;
+    restoreCount(data,saved);
+    inventoryData={...data,businessId,profileId:profile.id,key,saved};
+    showCountState();
     const active=data.products.filter(p=>p.is_active!==false),sum=fn=>active.reduce((n,p)=>n+fn(p),0);
     const metrics=[["Références actives",active.length],["Produits en stock",sum(p=>Number(p.stock_quantity)||0)],["Valeur du stock au coût",formatMoney(sum(p=>Number(p.stock_quantity)*Number(p.purchase_cost)))],["Valeur de vente potentielle",formatMoney(sum(p=>Number(p.stock_quantity)*Number(p.sale_price)))],["Stock bas",active.filter(p=>Number(p.stock_quantity)>0&&Number(p.stock_quantity)<=Number(p.low_stock_threshold??5)).length],["Rupture",active.filter(p=>Number(p.stock_quantity)<=0).length]];
     $("inventoryMetrics").innerHTML=metrics.map(([label,value])=>'<article><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value)+'</strong></article>').join("");
@@ -4322,29 +4397,53 @@ async function loadAdvancedInventory(force=false){
     const names=new Map(data.products.map(p=>[p.id,p.name])),staff=new Map((data.staff||[]).map(p=>[p.id,p.full_name])),labels={opening:"Stock initial",sale:"Vente",adjustment:"Correction",return:"Retour",purchase:"Entrée de stock"};
     $("inventoryMovements").innerHTML=(data.movements||[]).map(m=>'<div class="inventory-movement"><div><strong>'+escapeHTML(names.get(m.product_id)||"Produit archivé")+'</strong><small><span>'+escapeHTML(labels[m.movement_type]||m.movement_type)+'</span> · '+escapeHTML(new Date(m.occurred_at).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"}))+'</small><small>'+escapeHTML(staff.get(m.performed_by_staff_id)||"—")+'</small>'+(m.reason?'<small>'+escapeHTML(m.reason)+'</small>':'')+'</div><strong data-negative="'+String(Number(m.quantity_delta)<0)+'">'+escapeHTML((Number(m.quantity_delta)>0?"+":"")+m.quantity_delta)+'</strong></div>').join("")||'<p class="muted">Aucun mouvement enregistré.</p>';
     status.textContent=data.truncated?"Affichage limité aux 500 premières références : les totaux sont partiels.":"";
+    if(data.local){
+      status.textContent=data.products.length?offlineCopy("Stock local · produits déjà synchronisés uniquement.","Local stock · synced products only.","Stok bi ci appareil bi · produi yi jot a jokkoo rekk."):offlineCopy("Connectez-vous pour charger les produits.","Connect to load products.","Jokkoole ngir yeb produi yi.");
+      $("inventoryMovements").textContent=offlineCopy("Historique en ligne uniquement.","History available online only.","Jokkoole ngir gis jaar-jaaru stok bi.");
+    }
     $("inventoryContent").hidden=false;
   }catch(error){if(request===inventoryRequest)status.textContent=error.message||"Inventaire indisponible.";}
 }
-async function submitAdvancedInventory(){
+async function submitAdvancedInventory(automatic=false){
   if(inventoryBusy||!inventoryData||!canViewBusinessAnalytics())return;
-  if(!(window.samaOnline?.()??navigator.onLine)){$("inventoryStatus").textContent="Connexion Internet nécessaire pour réaliser un inventaire.";return;}
+  const online=(window.samaOnline?.()??navigator.onLine)&&!!window.SamaStaffSession.getSessionToken?.();
+  if(automatic&&(!online||inventoryData.mode!=="queued"))return;
   const status=$("inventoryStatus"),button=$("inventorySubmit"),reason=$("inventoryReason").value.trim();
   const draft=countDraft(),lines=draft.map(({product_id,counted,expected_updated_at,cause})=>({product_id,counted,expected_updated_at,cause}));
   if(lines.length>100){status.textContent="Limite de 100 produits par validation dépassée.";return;}
   if(!lines.length||reason.length<5||reason.length>200||lines.some(r=>!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||!r.expected_updated_at)){status.textContent="Vérifiez les quantités et le motif du comptage.";return;}
   const businessId=currentBusinessId,request=inventoryRequest,profileId=inventoryData.profileId;
-  const same=()=>request===inventoryRequest&&businessId===currentBusinessId&&profileId===window.SamaStaffSession.getActiveProfile()?.id&&canViewBusinessAnalytics();
+  const view=inventoryData;
+  const same=()=>view.key===countKey()&&request===inventoryRequest&&businessId===currentBusinessId&&profileId===window.SamaStaffSession.getActiveProfile()?.id&&canViewBusinessAnalytics();
   if(!same()||inventoryData.businessId!==businessId)return;
   inventoryBusy=true;button.disabled=true;$("inventoryContent").inert=true;
   try{
+    if(!online){
+      if(confirm(countRecap(draft)+"\n"+offlineCopy("Envoyer automatiquement dès la reconnexion de cet espace ?","Submit automatically when this profile reconnects?","Yónnee bés bu espace bii jokkoowaat ?")))storeCount("queued");
+      return;
+    }
     const pending=(await all("sync_queue")).some(o=>o.business_id===businessId&&["sale","product","purchase","return","credit"].includes(o.entity));
     if(!same())return;
     if(pending){status.textContent="Synchronisez les opérations en attente avant de valider l’inventaire.";return;}
-    if(!confirm(countRecap(draft)+"\n"+offlineCopy("Confirmer la correction des stocks comptés ?","Confirm stock changes?","Ndax nga dëggal coppite yi ?")))return;
+    if(!automatic&&view.mode==="sending"&&!confirm(offlineCopy("Avez-vous vérifié dans Rapports que cet inventaire est absent ?","Have you checked that this count is absent from Reports?","Ndax seet nga ne lim bi nekkul ci Rapoor yi ?")))return;
+    if(!automatic&&!confirm(countRecap(draft)+"\n"+offlineCopy("Confirmer la correction des stocks comptés ?","Confirm stock changes?","Ndax nga dëggal coppite yi ?")))return;
+    if(automatic){
+      const catalog=await window.SamaGateway.call("get_products");
+      if(!same()||!Array.isArray(catalog))return;
+      const live=new Map(catalog.map(p=>[p.id,p]));
+      const changed=draft.filter(p=>{const now=live.get(p.product_id);return !now||now.updated_at!==p.expected_updated_at||Number(now.stock_quantity)!==p.counted-p.delta;});
+      if(changed.length){
+        if(storeCount())status.textContent=offlineCopy("Stock modifié. Recomptez après actualisation · ","Stock changed. Refresh and recount · ","Stok bi soppeeku na. Yeesal te limaat · ")+changed.map(p=>view.products.find(x=>x.id===p.product_id).name).join(", ");
+        return;
+      }
+    }
+    if(!same()||!storeCount("sending"))return;
     status.textContent="Enregistrement...";
     const result=await window.SamaGateway.call("submit_inventory_count",{lines,reason});
-    if(!same())return;
     if(!result?.report_id)throw new Error("Inventaire indisponible.");
+    if(localStorage.getItem(view.key)===view.saved)localStorage.removeItem(view.key);
+    if(!same())return;
+    countNotice("");
     inventoryDraft.clear();inventoryCauses.clear();inventoryData=null;clearInventoryReports();
     $("inventoryReason").value="";$("inventoryContent").hidden=true;$("inventoryPreview").textContent="";
     try{await syncProductsFromCloud();if(same())await render();}catch{
@@ -4480,12 +4579,24 @@ function setupAdvancedInventory(){
   setupTransfers();
   $("inventoryRefresh")?.addEventListener("click",()=>loadAdvancedInventory(true));
   $("inventorySearch")?.addEventListener("input",renderInventoryCountRows);
-  $("inventoryCountList")?.addEventListener("input",event=>{const id=event.target.dataset.countProduct;if(!id)return;const value=event.target.value;if(value==="")inventoryDraft.delete(id);else inventoryDraft.set(id,value);updateInventoryDelta(id);renderInventoryPreview();});
-  $("inventoryCountList")?.addEventListener("change",e=>{const id=e.target.dataset.countCause;if(id&&inventoryDraft.has(id)){inventoryCauses.set(id,e.target.value);renderInventoryPreview();}});
+  $("inventoryCountList")?.addEventListener("input",event=>{const id=event.target.dataset.countProduct;if(!id)return;const value=event.target.value;if(value==="")inventoryDraft.delete(id);else inventoryDraft.set(id,value);updateInventoryDelta(id);renderInventoryPreview();storeCount();});
+  $("inventoryCountList")?.addEventListener("change",e=>{const id=e.target.dataset.countCause;if(id&&inventoryDraft.has(id)){inventoryCauses.set(id,e.target.value);renderInventoryPreview();storeCount();}});
   $("language")?.addEventListener("change",()=>{if(inventoryData)renderInventoryCountRows();if(inventoryReportRows.length)renderInventoryReports();});
-  window.addEventListener("online",()=>{if(inventoryData)loadAdvancedInventory();});
-  $("inventorySubmit")?.addEventListener("click",submitAdvancedInventory);
+  $("inventoryReason")?.addEventListener("input",()=>storeCount());
+  $("inventorySubmit")?.addEventListener("click",()=>submitAdvancedInventory());
   window.addEventListener("sama:profile-changed",clearAdvancedInventory);
+  // A fresh PIN session may be needed after offline login. Wait for the
+  // product view and subscription to be ready before draining its queue.
+  let checkedProfile=null;
+  window.addEventListener("sama:profile-changed",()=>{checkedProfile=null;});
+  window.addEventListener("sama:inventory-ready",()=>{
+    const profile=window.SamaStaffSession?.getActiveProfile?.();
+    if(!profile||profile===checkedProfile||!canViewBusinessAnalytics()||!window.SamaStaffSession.getSessionToken?.())return;
+    checkedProfile=profile;
+    try{
+      if(JSON.parse(localStorage.getItem(countKey()))?.mode==="queued")void syncPendingOperations();
+    }catch{countNotice(offlineCopy("Lecture du comptage impossible.","Cannot read count.","Mëneesul a jàng lim bi."));}
+  });
   window.addEventListener("offline",()=>loadAdvancedInventory());
   document.querySelector('[data-view="products"]')?.addEventListener("click",()=>loadAdvancedInventory());
 }
@@ -4708,7 +4819,7 @@ async function submitPurchase(event) {
     await render();
     if(!same())return;
     await refreshCashInterface();
-    if((window.samaOnline?.()??navigator.onLine) && same())await Promise.all([loadAdvancedInventory(true),loadPurchaseHistory(),loadSupplierDebts()]);
+    if((window.samaOnline?.()??navigator.onLine) && same())await Promise.all([loadAdvancedInventory(!inventoryData?.saved),loadPurchaseHistory(),loadSupplierDebts()]);
   } catch(err) {
     if(same())message(confirmed?"Achat enregistré sur cet appareil. Ne ressaisis pas le bon.":err.message,true);
   } finally {
@@ -4733,6 +4844,7 @@ window.addEventListener("sama:profile-changed",()=>{purchaseRows=[];purchaseKey=
 function renderProducts(products) {
   purchaseCatalog=products;refreshPurchaseAccess();refreshSupplierDebtAccess();
   if(!canViewBusinessAnalytics())clearAdvancedInventory();else if($('view-products')?.classList.contains('active'))void loadAdvancedInventory();
+  window.dispatchEvent(new CustomEvent("sama:inventory-ready"));
   const target = $("productsList");
 
   if (!target) return;

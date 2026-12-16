@@ -34,8 +34,8 @@ function run(name,extra={}){
  }
  assert.equal(run("fetch",{request:{method:"GET",url:"https://api.invalid/private"}}),undefined);
  let ready;
- const status=()=>run("message",{data:"check-113",ports:[{postMessage:v=>ready=v}]});
- await status();assert.equal(ready,"ready-113");
+ const status=()=>run("message",{data:"check-113.1",ports:[{postMessage:v=>ready=v}]});
+ await status();assert.equal(ready,"ready-113.1");
  const app=read("app.js","utf8"),note={},profile={};
  const session={getActiveProfile:()=>profile,hasGrant:()=>true,grantStored:()=>true,localDeadline:()=>"DEADLINE"};
  const active={postMessage:(data,ports)=>run("message",{data,ports})};
