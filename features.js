@@ -254,10 +254,24 @@ async function readCachedBusinessData(action, filters, cacheState) {
   const key=prefix+profile.id+":"+suffix;
   const same=()=>businessId===getBusinessId() && profile===window.SamaStaffSession?.getActiveProfile?.();
   if ((window.samaOnline?.()??navigator.onLine)) {
+    const cash=action==="get_cash_registers";
+    const before=cash?(await getLocalRecord("app_context","cash-write:"+businessId))?.version:null;
+    if(!same())throw Error("Espace modifié.");
     const data = await window.SamaGateway.call(action, filters);
     if(!same())throw new Error("Espace modifié.");
     try {
-      await put("app_context", { id: key, data, cached_at: new Date().toISOString() });
+      const snapshot={id:key,data,cached_at:new Date().toISOString()};
+      if(cash){
+       let stale=false;
+       await recoveryTransaction([],(_,ctx)=>{
+        const request=ctx.get("cash-write:"+businessId);
+        request.onsuccess=()=>{
+         stale=!same()||before!==request.result?.version;
+         if(!stale)ctx.put(snapshot);
+        };
+       });
+       if(stale)return null;
+      }else await put("app_context",snapshot);
       if (cacheState) cacheState.saved = true;
     }
     catch (error) { console.warn("Cache local indisponible :", error); }
@@ -288,7 +302,7 @@ async function saveCashOperation(register,action,payload,provisionalReport=null)
     const tx=db.transaction(["app_context","sync_queue"],"readwrite");
     tx.objectStore("app_context").put({id:localCashKey(register.business_date),register});
     if(provisionalReport) tx.objectStore("app_context").put({id:"daily-local:"+getBusinessId()+":"+register.id,business_id:getBusinessId(),report:provisionalReport});
-    tx.objectStore("sync_queue").put({id,business_id:getBusinessId(),entity:"cash",business_date:register.business_date,operator_id:operator.id,operator_role:operator.role,action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
+    savePending(tx,{id,business_id:getBusinessId(),entity:"cash",business_date:register.business_date,operator_id:operator.id,operator_role:operator.role,action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
   });
 }
@@ -944,7 +958,7 @@ async function getDailyReports() {
       const profile=window.SamaStaffSession?.getActiveProfile?.();
       if(profile && register.business_id===getBusinessId() && !isPermanentSyncFailure(error)) {
         try {
-          await postponeReport(deferredReport(register.business_id,profile,"weekly_report",register.business_date),error);
+          await postponeReport(deferredReport(register.business_id,profile,"weekly_report",register.business_date),error,true);
           setMessage("Clôture enregistrée. Rapport hebdomadaire en attente de synchronisation.");
           return null;
         } catch(queueError) {console.warn("Report de la génération impossible",queueError);}

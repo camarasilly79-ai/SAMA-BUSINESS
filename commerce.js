@@ -211,7 +211,7 @@ function stageCredit(tx,key,actor,event,changed){
    };
   }
  }
- tx.objectStore("sync_queue").add({id:uuid(),business_id:key,operator_id:actor.id,operator_role:actor.role,operator_name:actor.full_name,entity:"credit",action:"sync_credit",payload,status:"pending",attempts:0,createdAt:occurred_at,updatedAt:occurred_at});
+ savePending(tx,{id:uuid(),business_id:key,operator_id:actor.id,operator_role:actor.role,operator_name:actor.full_name,entity:"credit",action:"sync_credit",payload,status:"pending",attempts:0,createdAt:occurred_at,updatedAt:occurred_at});
 }
 async function creditWrite(sale,change){
  if(window.samaCreditBusy||registerBusy||posBusy)throw Error();
