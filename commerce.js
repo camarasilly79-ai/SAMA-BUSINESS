@@ -137,8 +137,10 @@ const bar=document.createElement("div");
 bar.className="sb-tools";
 $("posSearch").after(bar);
 const docs=document.createElement("div");
-docs.className="sb-tools";
-$("posLastTicket").after(docs);
+const papers=document.createElement("details"),paperLabel=document.createElement("summary");
+papers.className="sb-tools sale-papers";
+$("posLastTicket").after(papers);
+papers.append(paperLabel,$("posLastTicket"),docs);
 let scope, generation=0;
 const unavailable=()=>tr("Opération impossible. Vérifiez les données et le stockage local.","Check the data and local storage.","Seetal say xibaar ak dencukaay bi.");
 function report(error){
@@ -789,13 +791,15 @@ function refresh(){
  for(const b of launches){b.hidden=!manage();b.textContent=tr("📒 Crédits clients","📒 Customer credit","📒 Boru kiliyaan yi")}
  panel.open=false;panel.hidden=!manage();
  panel.innerHTML='<summary>'+tr("Crédits simples et remboursements","Single credits and repayments","Bor ak fey yi")+'</summary><div id="creditBody"></div>';
+ papers.open=false;papers.hidden=!posAllowed();
+ paperLabel.textContent=tr("Tickets et documents","Receipts and documents","Tike ak kayit yi");
  bar.innerHTML=docs.innerHTML="";
  if(!posAllowed())return;
  bar.innerHTML='<form id="scanForm"><label>'+tr("Code-barres","Barcode","Koodu marsandises")+'<input required name="code" maxlength="64" autocomplete="off"></label><button>'+tr("Ajouter","Add","Yokk")+'</button></form>'+
  (window.BarcodeDetector?button("scan",tr("Scanner avec la caméra","Scan with camera","Jëfandikoo kamera")):'')+
  (manage()?button("bind",tr("Associer au seul produit du panier","Link to the only product in cart","Lëkkale ak benn mbir mi ci panier bi")):"");
- docs.innerHTML=button("share",tr("Dernier ticket · WhatsApp","Last receipt · WhatsApp","Tike bi mujj · WhatsApp"))+
- button("ble",tr("Ticket Bluetooth · BLE","Bluetooth receipt · BLE","Tike Bluetooth · BLE"))+
+ docs.innerHTML=button("share",tr("Partager le ticket sur WhatsApp","Last receipt · WhatsApp","Tike bi mujj · WhatsApp"))+
+ button("ble",tr("Imprimer en Bluetooth","Bluetooth receipt · BLE","Tike Bluetooth · BLE"))+
  (manage()?button("quote",tr("Devis du panier","Cart quote","Devis bu panier bi"))+button("bill",tr("Facture de la dernière vente","Last sale invoice","Faktuuru njaay mi mujj"))+button("history",tr("Documents","Documents","Kayit yi")):"");
 }
 panel.ontoggle=()=>{if(panel.open)showCredits()};

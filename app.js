@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.2")};
-     reg.active.postMessage("check-113.2",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.3")};
+     reg.active.postMessage("check-113.3",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -4625,7 +4625,7 @@ function setupSupplierDebts(){
 }
 
 // One IndexedDB transaction for stock, refund, cash snapshot and replay.
-async function saveTrade(entity,payload,profile,business){
+async function saveTrade(entity,payload,profile,business,order=null){
   const purchase=entity==="purchase";
   const same=()=>business===currentBusinessId && profile===window.SamaStaffSession.getActiveProfile();
   if(!same() || !profile?.id || !business || !subscriptionAllowsNewWrites(currentSubscription) ||
@@ -4671,6 +4671,10 @@ async function saveTrade(entity,payload,profile,business){
     };
     const write=()=>{
       if(purchase){
+        if(order)read(ctx,order.id,prior=>{
+          if(!purchaseAllowed())return stop("Accès refusé.");
+          ctx.put(receiveOrder(prior,order.revision,payload,business,date));
+        });
         for(const line of payload.lines)stock(line.product_id,line.quantity,line.unit_cost);
         op.amount=payload.lines.reduce((n,line)=>n+line.quantity*line.unit_cost,0);
         if(needsRegister){
@@ -4764,7 +4768,14 @@ function purchaseAllowed(){return canViewBusinessAnalytics();}
 function refreshPurchaseAccess(){const allowed=purchaseAllowed();for(const id of ["purchaseHub","purchaseHistory"])if($(id))$(id).hidden=!allowed;if(!allowed){if($("purchasePanel"))$("purchasePanel").hidden=true;purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];$("purchaseHistoryList")?.replaceChildren();}}
 function drawPurchaseLines(){const list=$("purchaseLines");if(!list)return;list.innerHTML=purchaseRows.map((r,i)=>'<div class="purchase-line"><label>Produit<select data-purchase-field="product_id" data-index="'+i+'" required><option value="">Choisir un produit</option>'+purchaseCatalog.map(p=>'<option value="'+escapeHTML(p.id)+'"'+(p.id===r.product_id?' selected':'')+'>'+escapeHTML(p.name)+'</option>').join("")+'</select></label><div class="purchase-line-fields"><label>Quantité<input type="number" min="1" max="1000000" step="1" required data-purchase-field="quantity" data-index="'+i+'" value="'+escapeHTML(r.quantity)+'"></label><label>Prix d’achat unitaire<input type="number" min="0" max="1000000000" step="1" required data-purchase-field="unit_cost" data-index="'+i+'" value="'+escapeHTML(r.unit_cost)+'"></label></div><button type="button" class="button secondary" data-purchase-remove="'+i+'">Retirer</button></div>').join("");updatePurchaseTotal();}
 function updatePurchaseTotal(){$("purchaseTotal").textContent=formatMoney(purchaseRows.reduce((n,r)=>n+(Number(r.quantity)||0)*(Number(r.unit_cost)||0),0));}
-function openPurchase(id=""){if(purchaseBusy||!purchaseAllowed())return;if(purchaseRows.length&& !$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
+function orderMode(on){
+ $("purchaseSubmit").hidden=on;
+ $("orderSave").hidden=!on;
+ $("purchasePayment").hidden=on;
+ document.querySelector('label[for="purchasePayment"]').hidden=on;
+ $("purchasePanel").querySelector("h2").textContent=on?offlineCopy("Bon de commande","Purchase order","Kayitu komànd"):offlineCopy("Bon d’approvisionnement","Stock receipt","Dugal stok");
+}
+function openPurchase(id="",asOrder=false){if(purchaseBusy||!purchaseAllowed())return;if(purchaseRows.length&& !$("purchasePanel").hidden){if(asOrder!==$("purchaseSubmit").hidden)alert(offlineCopy("Fermez le bon en cours avant de changer d’opération.","Close the current form first.","Tëjal kayit bi njëkk."));$("purchasePanel").scrollIntoView({block:"start"});return;}orderMode(asOrder);const p=purchaseCatalog.find(p=>p.id===id);purchaseRows=[{product_id:id,quantity:"1",unit_cost:p?String(p.cost):""}];purchaseKey=null;$("purchaseForm").reset();$("purchaseStatus").textContent="";$("purchasePanel").hidden=false;drawPurchaseLines();$("purchasePanel").scrollIntoView({behavior:"smooth",block:"start"});}
 async function loadPurchaseHistory(){if(!purchaseAllowed()||!(window.samaOnline?.()??navigator.onLine))return;const business=currentBusinessId;try{const rows=await window.SamaGateway.call("get_purchases");if(business!==currentBusinessId||!purchaseAllowed())return;purchaseHistoryRows=rows||[];$("purchaseSuppliers").innerHTML=[...new Set(purchaseHistoryRows.map(r=>r.supplier_name))].map(n=>'<option value="'+escapeHTML(n)+'"></option>').join("");$("purchaseHistoryList").innerHTML=purchaseHistoryRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(inventoryReportDate(r.created_at))+' · '+escapeHTML(r.payment_method==="credit"?"À crédit":r.payment_method)+'</small></span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></summary><div class="reports-archive-body">'+r.lines.map(l=>'<div class="report-line"><span>'+escapeHTML(l.name)+' × '+escapeHTML(l.quantity)+'</span><strong>'+escapeHTML(formatMoney(l.subtotal))+'</strong></div>').join("")+'<button type="button" class="button secondary" data-purchase-pdf="'+escapeHTML(r.id)+'">Exporter PDF</button></div></details>').join("")||'<p class="muted">Aucun approvisionnement enregistré.</p>';}catch(e){$("purchaseHistoryList").textContent=e.message||"Historique indisponible.";}}
 function printPurchase(r){if(!r||!purchaseAllowed())return;const p=window.open("","_blank");if(!p)return;const esc=escapeHTML;p.document.write('<!doctype html><meta charset="utf-8"><title>Bon d’approvisionnement</title><style>body{font:14px Arial;margin:30px;color:#123c32}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}@page{size:A4;margin:15mm}</style><h1>SAMA BUSINESS</h1><h2>Bon d’approvisionnement</h2><p>'+esc(r.supplier_name)+' · '+esc(inventoryReportDate(r.created_at))+'</p><p>'+esc(r.invoice_reference||r.id)+' · '+esc(r.payment_method)+'</p><table><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th>Total</th></tr>'+r.lines.map(l=>'<tr>'+[l.name,l.quantity,formatMoney(l.unit_cost),formatMoney(l.subtotal)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</table><h2>'+esc(formatMoney(r.total))+'</h2>');p.document.close();p.print();}
 function purchasePayload(rows, supplier, invoice, payment) {
@@ -4785,6 +4796,7 @@ function purchasePayload(rows, supplier, invoice, payment) {
 async function submitPurchase(event) {
   event.preventDefault();
   if (purchaseBusy || !purchaseAllowed()) return;
+  if($("purchaseSubmit").hidden)return createSupplierOrder();
   const message=(text,error=false)=>setMessage("purchaseStatus",text,error);
 
   const business=currentBusinessId, profile=window.SamaStaffSession.getActiveProfile();
@@ -4828,7 +4840,141 @@ async function submitPurchase(event) {
     purchaseBusy=false;
   }
 }
+// Orders stay local to this shop and device. Each receipt is a normal synced purchase.
+function receiveOrder(order,revision,payload,shop,date){
+ if(!order||order.kind!=="supplier-order"||order.business_id!==shop||order.revision!==revision||
+    order.supplier!==payload.supplier||order.closed||!payload.lines.length)
+  throw Error(offlineCopy("Commande modifiée. Actualisez la liste.","Order changed. Reload orders.","Yeesalal limu komànd yi."));
+ const lines=order.lines.map(r=>({...r}));
+ const seen=new Set();
+ for(const item of payload.lines){
+  const r=lines.find(x=>x.product_id===item.product_id);
+  if(!r||seen.has(item.product_id)||r.unit_cost!==item.unit_cost||!Number.isSafeInteger(item.quantity)||
+     item.quantity<1||item.quantity>r.quantity-r.received)
+   throw Error(offlineCopy("Vérifiez les quantités reçues.","Check received quantities.","Seetaatal li nga jot."));
+  seen.add(item.product_id);r.received+=item.quantity;
+ }
+ return {...order,revision:revision+1,lines,closed:lines.every(r=>r.received===r.quantity),
+  receipts:[...order.receipts,{id:payload.id,date,lines:payload.lines}]};
+}
+let orderEpoch=0;
+function openSupplierOrders(){
+ if(!purchaseAllowed())return;
+ const box=$("supplierOrders");box.hidden=false;box.open=true;
+ box.scrollIntoView({block:"start"});void drawOrders();
+}
+async function createSupplierOrder(){
+ if(purchaseBusy||!purchaseAllowed())return;
+ const shop=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile(),t=offlineCopy;
+ const same=()=>shop===currentBusinessId&&profile===window.SamaStaffSession.getActiveProfile()&&purchaseAllowed();
+ const form=$("purchaseForm");
+ if(!form.reportValidity())return;
+ try{
+  const data=purchasePayload(purchaseRows,$("purchaseSupplier").value.trim(),$("purchaseInvoice").value.trim(),"other");
+  const lines=data.lines.map(line=>{
+   const p=purchaseCatalog.find(p=>p.business_id===shop&&p.id===line.product_id&&p.is_active!==false);
+   if(!p)throw Error(t("Produit indisponible.","Unavailable product.","Produi bi amul."));
+   return {...line,name:p.name,received:0};
+  });
+  if(!confirm(t("Créer la commande sans modifier le stock ni la caisse ?","Create order without changing stock or cash?","Sos komànd bi te bañ a soppi stok ak kese bi ?")))return;
+  purchaseBusy=true;form.inert=true;
+  const code=uuid();
+  await put("app_context",{id:"supplier-order:"+code,kind:"supplier-order",business_id:shop,revision:0,
+   number:code.slice(0,8).toUpperCase(),supplier:data.supplier,ref:data.invoice,lines,receipts:[],closed:false,date:new Date().toISOString()});
+  if(!same())return;
+  purchaseRows=[];purchaseKey=null;form.reset();drawPurchaseLines();$("purchasePanel").hidden=true;openSupplierOrders();
+ }catch(e){if(same())setMessage("purchaseStatus",e.message,true);}
+ finally{form.inert=false;purchaseBusy=false;}
+}
+async function drawOrders(){
+ const box=$("supplierOrders"),epoch=++orderEpoch,t=offlineCopy;
+ if(!box)return;
+ const body=box.querySelector("div"),shop=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
+ const same=()=>epoch===orderEpoch&&shop===currentBusinessId&&profile===window.SamaStaffSession.getActiveProfile()&&purchaseAllowed();
+ if(!purchaseAllowed()){body.replaceChildren();box.hidden=true;box.open=false;return;}
+ box.hidden=false;
+ box.querySelector("summary").textContent=t("Commandes fournisseurs","Supplier orders","Komànd yi");
+ $("orderSave").textContent=t("Commander sans entrer en stock","Order without receiving","Komànde te bañ a yokk stok");
+ if(!box.open)return;
+ body.replaceChildren();
+ function add(parent,tag,text){
+  const e=document.createElement(tag);if(text!=null)e.textContent=text;if(tag==="button")e.type="button";
+  parent.append(e);return e;
+ }
+ const create=add(body,"button",t("＋ Nouvelle commande","+ New order","+ Komànd bu bees"));
+ create.onclick=()=>{if(same())openPurchase("",true);};
+ add(body,"p",t("Suivi sur cet appareil. À la livraison, saisissez uniquement les quantités reçues maintenant.","Tracked on this device. Enter only items received now.","Komànd yi ci appareil bii lañu nekk. Bindal li nga jot léegi rekk."));
+ const status=add(body,"p");status.setAttribute("role","status");
+ try{
+  const [records,pending]=await Promise.all([all("app_context"),all("sync_queue")]);
+  if(!same())return;
+  const orders=records.filter(r=>r.kind==="supplier-order"&&r.business_id===shop).sort((a,b)=>Number(a.closed)-Number(b.closed)||b.date.localeCompare(a.date));
+  if(!orders.length)status.textContent=t("Aucune commande.","No orders.","Amul komànd.");
+  for(const o of orders){
+   const card=add(body,"article"),title=t("Bon de commande","Purchase order","Kayitu komànd")+" · "+o.number;
+   add(card,"strong",o.supplier+" · "+o.number);
+   const stage=o.closed?t("Livrée","Delivered","Jot nañu lépp"):o.revision?t("Livraison partielle","Partially delivered","Jot nañu ci"):t("En attente","Pending","Ci xaar");
+   add(card,"p",o.date.slice(0,10)+" · "+stage+" · "+formatMoney(o.lines.reduce((s,r)=>s+r.quantity*r.unit_cost,0)));
+   const outstanding=o.receipts.map(x=>pending.find(q=>q.business_id===shop&&q.id===x.id)).filter(Boolean);
+   if(outstanding.length)add(card,"p",outstanding.some(q=>q.status==="blocked")?t("Conflit de synchronisation. Ne ressaisissez pas la livraison.","Sync conflict. Do not receive twice.","Jokkoo bi am na jafe-jafe. Bul ko bindaat."):t("Réception en attente de synchronisation.","Receipt pending sync.","Xaaral jokkoo gi."));
+   const share=add(card,"button",t("Partager le bon","Share order","Séddoo komànd bi"));
+   const text=orderMessage(title+" · "+o.date.slice(0,10)+"\n"+o.supplier+" "+o.ref,o.lines.map(r=>({name:r.name,qty:r.quantity})));
+   share.onclick=async()=>{
+    if(!same())return;
+    if(navigator.share)try{await navigator.share({text});return;}catch(e){if(e.name==="AbortError")return;}
+    if(!same())return;
+    const copy=card.querySelector("textarea")||add(card,"textarea");copy.readOnly=true;copy.value=text;copy.select();
+   };
+   const panel=add(card,"details");add(panel,"summary",t(o.closed?"Détail":"Réceptionner",o.closed?"Details":"Receive",o.closed?"Gis":"Jot"));
+   const inputs=[];
+   for(const r of o.lines){
+    const left=r.quantity-r.received;
+    const label=add(panel,"label",r.name+" · "+r.received+"/"+r.quantity+" · "+formatMoney(r.unit_cost));
+    if(!left)continue;
+    const el=add(label,"input");
+    Object.assign(el,{type:"number",min:"0",max:String(left),step:"1",inputMode:"numeric",placeholder:t("Reçu maintenant","Received now","Li nga jot")+" (0–"+left+")"});
+    inputs.push({el,r,left});
+   }
+   if(o.closed)continue;
+   add(panel,"button",t("Tout le reste","All remaining","Li des lépp")).onclick=()=>inputs.forEach(x=>x.el.value=x.left);
+   const pay=add(add(panel,"label",t("Paiement","Payment","Fey")),"select");
+   pay.innerHTML=$("purchasePayment").innerHTML;pay.selectedIndex=-1;
+   const receive=add(panel,"button",t("Confirmer la réception","Confirm receipt","Dëggal li nga jot"));receive.className="receive";
+   const message=add(panel,"p");message.setAttribute("role","status");
+   receive.onclick=async()=>{
+    if(purchaseBusy||!same())return;
+    let saved=false;
+    try{
+     if(inputs.some(x=>!x.el.validity.valid)||!pay.value)throw Error(t("Vérifiez les quantités et le paiement.","Check quantities and payment.","Seetaatal lim bi ak fey gi."));
+     const rows=inputs.filter(x=>Number(x.el.value)>0).map(({r,el})=>({...r,quantity:Number(el.value)}));
+     const payload={...purchasePayload(rows,o.supplier,"BC-"+o.number+"-"+(o.revision+1),pay.value),id:uuid()};
+     if(!confirm(orderMessage(title,rows.map(r=>({name:r.name,qty:r.quantity})))+"\n"+pay.selectedOptions[0].textContent+" · "+formatMoney(rows.reduce((n,r)=>n+r.quantity*r.unit_cost,0))+"\n"+t("Ajouter au stock ?","Add to stock?","Yokk ci stok bi ?")))return;
+     purchaseBusy=true;panel.inert=true;
+     await saveTrade("purchase",payload,profile,shop,{id:o.id,revision:o.revision});
+     saved=true;
+     if(!same())return;
+     if(!inventoryDraft.size&&!inventoryData?.saved)inventoryData=null;
+     await render();
+     if(window.samaOnline?.()&&shop===currentBusinessId&&profile===window.SamaStaffSession.getActiveProfile()){
+      await syncPendingOperations();
+      if(shop!==currentBusinessId||profile!==window.SamaStaffSession.getActiveProfile())return;
+      await refreshCashInterface();
+     }
+     if(shop===currentBusinessId&&profile===window.SamaStaffSession.getActiveProfile())await drawOrders();
+    }catch(e){if(same())message.textContent=saved?t("Réception enregistrée. Ne la ressaisissez pas.","Saved. Do not repeat.","Denc nañu ko. Bul ko defaat."):e.message;}
+    finally{panel.inert=false;purchaseBusy=false;}
+   };
+  }
+ }catch(e){if(same())status.textContent=e.message;}
+}
+
 function setupPurchases(){
+ $("supplierOrders")?.addEventListener("toggle",drawOrders);
+ $("orderSave")?.addEventListener("click",createSupplierOrder);
+ $("language")?.addEventListener("change",drawOrders);
+ window.addEventListener("sama:profile-changed",()=>{
+  orderEpoch++;$("supplierOrders").open=false;$("supplierOrders").hidden=true;$("supplierOrders").querySelector("div").replaceChildren();
+ });
 $("purchaseOpen")?.addEventListener("click",()=>openPurchase());
 $("purchaseCancel")?.addEventListener("click",()=>{if(purchaseBusy)return;if(confirm("Fermer le bon d’approvisionnement ?")){$("purchasePanel").hidden=true;purchaseRows=[];purchaseKey=null;}});
 $("purchaseAdd")?.addEventListener("click",()=>{if(purchaseBusy||purchaseRows.length>=100)return;purchaseRows.push({product_id:"",quantity:"1",unit_cost:""});purchaseKey=null;drawPurchaseLines();});
@@ -4842,7 +4988,7 @@ $("purchaseHub")?.addEventListener("click",e=>{const b=e.target.closest("[data-p
 window.addEventListener("sama:profile-changed",()=>{purchaseRows=[];purchaseKey=null;purchaseHistoryRows=[];purchaseCatalog=[];$("purchaseStatus").textContent="";$("purchaseSuppliers").replaceChildren();$("purchaseLines").replaceChildren();$("purchasePanel").hidden=true;$("purchaseForm").reset();$("purchaseHistoryList").replaceChildren();refreshPurchaseAccess();});
 }
 
-// V113.2 — estimates only. Sharing never changes stock or records a purchase.
+// V113.3 — estimates only. Sharing never changes stock or records a purchase.
 function replenishment(products,sales,shop,horizon,now){
  const sold=new Map(),start=Date.parse(new Date(now).toISOString().slice(0,10))-27*86400000;
  let incomplete=false;
@@ -4914,13 +5060,23 @@ function showRestock(products,sales){
  const list=add(body,"div",null,"inventory-count-list");
  const selected=()=>rows.map(r=>({...r,qty:state.changes.get(r.id)??r.qty})).filter(r=>r.qty>0);
  const total=add(body,"p"),share=add(body,"button",t("Partager la liste","Share list","Séddoo lim bi"),"button primary");
+ const buy=add(body,"button",t("Préparer une commande","Prepare an order","Waajal komànd bi"),"button secondary");
+ buy.onclick=()=>{
+   if(!active()||purchaseBusy||buy.disabled)return;
+   if(purchaseRows.length&&!$("purchasePanel").hidden){$("purchasePanel").scrollIntoView({block:"start"});return;}
+   const lines=selected();
+   if(lines.length>100){alert(t("100 produits maximum par bon.","Up to 100 products per order.","100 produi rekk ci komànd bi."));return;}
+   openPurchase("",true);
+   purchaseRows=lines.map(r=>({product_id:r.id,quantity:String(r.qty),unit_cost:String(r.cost)}));
+   drawPurchaseLines();
+ };
  const preview=add(body,"textarea");preview.readOnly=true;preview.rows=5;preview.hidden=true;
  preview.setAttribute("aria-label",t("Liste à copier","Copy list","Lim bi"));
  const title=t("Liste d’achats","Shopping list","Li ñuy jënd");
  function update(){
   const lines=selected(),partial=lines.some(r=>r.cost<=0);
   const bad=Array.from(list.querySelectorAll("input")).some(input=>!input.validity.valid);
-  share.disabled=bad||!lines.length;
+  buy.disabled=share.disabled=bad||!lines.length;
   preview.hidden=true;preview.value="";
   total.textContent=bad?t("Vérifiez les quantités.","Check quantities.","Seetaatal lim yi."):!lines.length?t("Liste vide","Empty list","Lim bi neen na"):
    lines.length+" "+t("références","products","produi")+" · "+(partial?t("Budget partiel","Partial budget","Njëg bi matul"):t("Budget estimé","Estimated budget","Xayma"))+" "+formatMoney(lines.reduce((sum,r)=>sum+Math.max(0,r.cost)*r.qty,0));
@@ -4948,7 +5104,7 @@ function showRestock(products,sales){
 }
 
 function renderProducts(products) {
-  purchaseCatalog=products;refreshPurchaseAccess();refreshSupplierDebtAccess();
+  purchaseCatalog=products;refreshPurchaseAccess();if(!$("supplierOrders")?.open||!purchaseAllowed())void drawOrders();refreshSupplierDebtAccess();
   if(!canViewBusinessAnalytics())clearAdvancedInventory();else if($('view-products')?.classList.contains('active'))void loadAdvancedInventory();
   window.dispatchEvent(new CustomEvent("sama:inventory-ready"));
   const target = $("productsList");
@@ -4978,6 +5134,7 @@ function renderProducts(products) {
       </div>
 
 ${!canManageProducts ? "" : `
+      <details class="item-tools"><summary data-sama-user-text>${offlineCopy("Actions","Actions","Tànn")} ▾</summary>
       <div class="record-actions">
         <button
           type="button"
@@ -4997,6 +5154,7 @@ ${!canManageProducts ? "" : `
           data-delete-product="${escapeHTML(product.id)}"
         >Supprimer</button>
       </div>
+      </details>
       <form class="stock-adjust-form" data-adjust-stock-form="${escapeHTML(product.id)}" hidden>
         <label>Nouvelle quantité</label>
         <input type="number" min="0" step="1" value="${escapeHTML(product.stock)}" required>
@@ -5075,12 +5233,7 @@ function renderSales(sales) {
     other: "Autres moyens"
   };
 
-  target.innerHTML = (canProcessReturns ? `
-    <p class="muted sale-return-policy">
-      Accès retours : Starter — propriétaire et gestionnaire. Business et Premium — propriétaire, gestionnaire et caissier.
-      La caisse du jour doit être ouverte pour enregistrer un retour.
-    </p>
-  ` : "") + sorted.slice(0, 30).map((sale) => {
+  target.innerHTML = sorted.slice(0, 30).map((sale) => {
     const items = Array.isArray(sale.items) && sale.items.length
       ? sale.items
       : (sale.itemId ? [{

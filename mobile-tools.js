@@ -46,7 +46,7 @@
     if(!list)return;
     if(reset)context.page=0;
     const entries=Array.from(list.children).filter(n=>n.classList.contains("record")&&!n.hidden);
-    const step=key==="catalog"?(list.clientHeight>=460?2:1):Math.max(1,Math.floor(list.clientHeight/115));
+    const step=key==="catalog"?10:Math.max(1,Math.floor(list.clientHeight/115));
     const pages=Math.max(1,Math.ceil(entries.length/step));
     context.page=Math.max(0,Math.min(context.page,pages-1));
     const start=context.page*step;
@@ -132,7 +132,13 @@
       }
       slots.push({key,node,marker,tab});
     }
-    tabs.hidden=slots.length<2||kind==="cash";
+    if(kind==="products"&&manager&&purchaseAllowed()){
+      const orders=document.createElement("button");
+      orders.type="button";orders.textContent=tr("Commandes","Orders","Komànd");
+      orders.onclick=()=>{if(!valid())return exit();exit();openSupplierOrders();};
+      tabs.append(orders);tabs.classList.add("order-tabs");
+    }
+    tabs.hidden=tabs.children.length<2||kind==="cash";
     if(kind!=="cash"){
       const pager=document.createElement("footer");
       pager.innerHTML='<button type="button">‹</button><b></b><button type="button">›</button>';

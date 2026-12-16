@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-mobile-v113.2";
+const CACHE = "sama-business-shell-mobile-v113.3";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -13,15 +13,15 @@ const CORE_FILES = [
   "./privacy.html",
   "./install.js?v=75",
   "./styles.css?v=release88",
-  "./features.js?v=113.2",
-  "./app.js?v=113.2",
-  "./commerce.js?v=113.2",
-  "./compact-nav.js?v=113.2",
-  "./compact-nav.css?v=113.2",
+  "./features.js?v=113.3",
+  "./app.js?v=113.3",
+  "./commerce.js?v=113.3",
+  "./compact-nav.js?v=113.3",
+  "./compact-nav.css?v=113.3",
   "./quick-sale.js?v=111.8",
   "./quick-sale.css?v=110.2",
-  "./mobile-tools.css?v=111.3.1",
-  "./mobile-tools.js?v=111.3.1",
+  "./mobile-tools.css?v=113.3",
+  "./mobile-tools.js?v=113.3",
   "./sale-receipt.js?v=111.3.1",
   "./performance.js?v=109.7-i18n",
   "./performance.css?v=97",
@@ -83,8 +83,8 @@ self.addEventListener("activate",event=>event.waitUntil((async()=>{
  await Promise.all((await caches.keys()).filter(k=>k.startsWith("sama-business-shell-")&&k!==CACHE).map(k=>caches.delete(k)));
 })()));
 self.addEventListener("message",event=>{
- if(event.data!=="check-113.2"||!event.ports[0])return;
- event.waitUntil(caches.open(CACHE).then(available).then(ok=>event.ports[0].postMessage(ok?"ready-113.2":"missing")));
+ if(event.data!=="check-113.3"||!event.ports[0])return;
+ event.waitUntil(caches.open(CACHE).then(available).then(ok=>event.ports[0].postMessage(ok?"ready-113.3":"missing")));
 });
 self.addEventListener("fetch",event=>{
  const request=event.request;

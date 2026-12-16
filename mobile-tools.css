@@ -109,3 +109,29 @@
 #mobileTools.short .panel[data-sheet=catalog],#mobileTools.short .panel[data-sheet=history]{min-height:105px}
 #view-reports .reports-archive[open]>summary{position:relative;cursor:pointer}
 #view-reports .periodic-reports-section>h2,#view-reports .weekly-reports-section>h2{display:none}
+
+/* V113.3 */
+#mobileTools nav.order-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#mobileTools nav.order-tabs button{min-width:0;font-size:14px;padding:4px;min-height:44px;white-space:normal}
+#productsList .product-record{position:relative;display:block;padding:10px 12px;margin:0;border:1px solid #d9e7df;border-radius:14px;background:white;line-height:1.35}
+#productsList .product-record>div:first-child{padding-right:82px;font-size:14px;overflow-wrap:anywhere;color:#23473d}
+#productsList .product-record strong{font-size:16px;color:#123c32}
+#productsList .product-record small{font-size:12px}
+#productsList .item-tools>summary{position:absolute;right:8px;top:10px;min-height:44px;display:flex;align-items:center;background:#edf6f1;color:#09583f;font-size:13px;font-weight:700;border-radius:12px;padding:0 9px;cursor:pointer}
+#productsList .item-tools[open] summary{background:#114f40;color:white}
+#productsList .item-tools .record-actions{display:flex;flex-wrap:wrap;margin-top:8px}
+#productsList .item-tools button,#posBasket .sale-papers button,#supplierOrders button{color:#105442;background:#edf6f1;min-height:44px;border:1px solid #cde1d8;border-radius:12px;white-space:normal;font-weight:650;font-size:14px;padding:9px}
+#productsList .item-tools [data-delete-product]{color:#982d22;background:#fff5f3;border-color:#f0dad6}
+#mobileTools #productsList{display:flex;flex-direction:column;gap:7px}
+#mobileTools #productsList .product-record{flex:none}
+#mobileTools #productsList .product-record.mt-skip,#productsList .product-record[hidden]{display:none!important}
+#posBasket .sale-papers{border-top:1px solid #dde9e3;margin:12px 0 0;padding-top:4px}
+#posBasket .sale-papers summary,#posHistoryPanel summary,#supplierOrders summary{color:#125443;font-size:16px;font-weight:700;cursor:pointer;padding:12px 0}
+#posBasket .sale-papers button{width:100%;text-align:left;margin:3px 0}
+#supplierOrders article{padding:12px 0;border-top:1px solid #d1e3db;overflow-wrap:anywhere}
+#supplierOrders article button{margin:5px 5px 5px 0}
+#supplierOrders label{display:block;margin-top:10px}
+#supplierOrders .receive{background:#104c3a;color:white;width:100%}
+#supplierOrders{scroll-margin-top:170px}
+#orderSave{background:#0c5945;color:white;border:0}
+#posHistoryPanel[open] summary{border-bottom:1px solid #e3ece7}
