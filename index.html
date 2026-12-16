@@ -15,15 +15,15 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=113.3" defer></script>
+   <script src="features.js?v=113.3.1" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=113.3" defer></script>
-<script src="commerce.js?v=113.3" defer></script>
+<script src="app.js?v=113.3.1" defer></script>
+<script src="commerce.js?v=113.3.1" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
-<link rel="stylesheet" href="mobile-tools.css?v=113.3">
+<link rel="stylesheet" href="mobile-tools.css?v=113.3.1">
 <script src="sale-receipt.js?v=111.3.1" defer></script>
-<script src="mobile-tools.js?v=113.3" defer></script>
+<script src="mobile-tools.js?v=113.3.1" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
 .sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=113.3">
-<script defer src="compact-nav.js?v=113.3"></script>
+<link rel="stylesheet" href="compact-nav.css?v=113.3.1">
+<script defer src="compact-nav.js?v=113.3.1"></script>
 </head>
 
 <body>
@@ -1005,19 +1005,22 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <section class="settings-panel" data-settings-content="reports" hidden>
               <div class="rd-box">
                 <h2>Envoi des rapports</h2>
-                <p class="muted">Choisissez où recevoir votre bilan après la clôture de caisse.</p>
+                <p class="muted">Recevez votre bilan par e-mail après la clôture de caisse.</p>
                 <form id="reportSettingsForm">
                   <fieldset id="rdFields" disabled>
+                    <template data-rd-whatsapp>
                     <label for="reportChannel">Canal de transmission</label>
                     <select id="reportChannel" required>
                       <option value="email">E-mail</option>
                       <option value="whatsapp">WhatsApp</option>
                       <option value="both">E-mail et WhatsApp</option>
                     </select>
+                    </template>
                     <div id="reportEmailGroup">
                       <label for="reportEmail">Adresse e-mail du responsable</label>
-                      <input id="reportEmail" type="email" maxlength="254" autocomplete="email" placeholder="responsable@exemple.com">
+                      <input id="reportEmail" required type="email" maxlength="254" autocomplete="email" placeholder="responsable@exemple.com">
                     </div>
+                    <template data-rd-whatsapp>
                     <div id="reportPhoneGroup" hidden>
                       <label for="reportPhone">Numéro WhatsApp du responsable</label>
                       <input id="reportPhone" type="tel" autocomplete="tel" maxlength="24" placeholder="+221 7X XXX XX XX">
@@ -1030,6 +1033,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                       </div>
                       <p class="rd-note" id="rdAvailability"></p>
                     </div>
+                    </template>
                     <label class="checkbox-label rd-auto" for="reportAutoEnabled">
                       <input id="reportAutoEnabled" type="checkbox"> Activer l’envoi automatique
                     </label>
@@ -1040,7 +1044,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
               </div>
               <div class="rd-box">
                 <h2>Historique des envois</h2>
-                <p class="muted">E-mails journaliers et rapports WhatsApp. Un message accepté par Meta peut encore être en attente de livraison.</p>
+                <p class="muted">Consultez les envois par e-mail.</p>
                 <button class="rd-minor" type="button" id="rdRefresh">Actualiser l’historique</button>
                 <div id="rdHistory" aria-live="polite"></div>
               </div>

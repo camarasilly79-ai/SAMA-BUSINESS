@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.3")};
-     reg.active.postMessage("check-113.3",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.3.1")};
+     reg.active.postMessage("check-113.3.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2960,10 +2960,14 @@ function setupTeamSettings() {
   });
 }
 
+// Keep the dormant controls available for a future rollout. Manual sharing is independent.
+const rdWhatsAppEnabled=false;
 function setupReportSettings() {
+  $("rdRefresh").onclick=()=> $("rdFields").disabled?loadReportSettings():rdRun(async()=>"Historique actualisé.",true);
+  if(rdWhatsAppEnabled){
+  for(const slot of document.querySelectorAll("template[data-rd-whatsapp]"))slot.replaceWith(slot.content);
   $("rdRequest").onclick=()=>rdVerify(true);
   $("rdConfirm").onclick=()=>rdVerify(false);
-  $("rdRefresh").onclick=()=> $("rdFields").disabled?loadReportSettings():rdRun(async()=>"Historique actualisé.",true);
   $("reportPhone").oninput=()=>{$("rdChallenge").hidden=true;$("rdCode").value="";updateReportChannelFields()};
 
   $("reportChannel")?.addEventListener(
@@ -2971,6 +2975,7 @@ function setupReportSettings() {
     updateReportChannelFields
   );
 
+  }
   $("reportSettingsForm")?.addEventListener(
     "submit",
     saveReportSettings
@@ -3024,6 +3029,8 @@ function rdClear(){
   if(!$("rdFields"))return;
   $("rdFields").disabled=true;
   $("rdHistory").replaceChildren();
+  $("reportSettingsMessage").textContent="";
+  if(!rdWhatsAppEnabled)return;
   $("rdChallenge").hidden=true;
   $("rdCode").value="";
   $("reportSettingsMessage").textContent="";
@@ -3031,6 +3038,7 @@ function rdClear(){
   $("rdAvailability").textContent="";
 }
 function updateReportChannelFields() {
+  if(!rdWhatsAppEnabled)return;
   const ch=$("reportChannel").value;
   for(const [key,show] of [["Phone",ch!=="email"],["Email",ch!=="whatsapp"]]){
     const group=$("report"+key+"Group");
@@ -3053,8 +3061,9 @@ function updateReportChannelFields() {
 function rdRenderHistory(){
   const root=$("rdHistory");root.replaceChildren();
   const states={pending:"En attente",sending:"En cours",sent:"Envoyé",accepted:"Accepté par Meta",failed:"Échec",rejected:"Refusé",incomplete:"Données incomplètes",invalid_settings:"Réglages modifiés",unknown:"Livraison incertaine",read:"Lu",delivered:"Livré",expired:"Délai dépassé"};
-  if(!rdData.history?.length)root.textContent="Aucun envoi enregistré.";
-  for(const item of rdData.history||[]){
+  const visible=(rdData.history||[]).filter(item=>rdWhatsAppEnabled||item.channel==="email");
+  if(!visible.length)root.textContent="Aucun envoi enregistré.";
+  for(const item of visible){
     const mail=item.channel==="email",row=document.createElement("div");
     row.className="rd-row";
     const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;row.append(el);return el};
@@ -3063,7 +3072,7 @@ function rdRenderHistory(){
     const failed=mail?item.state==="failed":item.state==="rejected";
     const state=item.state==="pending"&&!mail&&Date.now()-Date.parse(item.at)>86400000?"expired":item.state;
     add("span",states[state]||"À vérifier").dataset.tone=failed||state==="failed"?"bad":["sent","accepted","delivered","read"].includes(state)?"ok":"wait";
-    add("small",new Date(item.at).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dakar"})+(item.code?" · Meta "+item.code:""));
+    add("small",new Date(item.at).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dakar"})+(!mail&&item.code?" · Meta "+item.code:""));
     if(failed){
       const b=add("button","Relancer");b.type="button";b.className="rd-minor";
       b.disabled=!rdData.enabled||(mail?rdData.channel==="whatsapp":(!rdData.reportsReady||rdData.channel==="email"));
@@ -3128,10 +3137,12 @@ async function loadReportSettings(){
     const data=await window.SamaGateway.call("get_report_settings");
     if(!rdValid()||serial!==rdSerial)return;
     rdData=data||{};
-    $("reportChannel").value=data?.channel||"email";
-    $("reportPhone").value=data?.recipient_phone||"";
+    if(rdWhatsAppEnabled){
+      $("reportChannel").value=data?.channel||"email";
+      $("reportPhone").value=data?.recipient_phone||"";
+    }
     $("reportEmail").value=data?.recipient_email||"";
-    $("reportAutoEnabled").checked=!!data?.enabled;
+    $("reportAutoEnabled").checked=!!data?.enabled&&(rdWhatsAppEnabled||data.channel!=="whatsapp");
     updateReportChannelFields();rdRenderHistory();
     $("rdFields").disabled=false;$("rdHistory").inert=false;
   }catch(e){if(rdValid()&&serial===rdSerial)setMessage("reportSettingsMessage",e.message||"Chargement impossible.",true)}
@@ -3140,8 +3151,8 @@ async function loadReportSettings(){
 async function saveReportSettings(event){
   event.preventDefault();
   await rdRun(async()=>{
-    const channel=$("reportChannel").value,enabled=$("reportAutoEnabled").checked;
-    const phone=rdPhone(),email=$("reportEmail").value.trim();
+    const channel=rdWhatsAppEnabled?$("reportChannel").value:"email",enabled=$("reportAutoEnabled").checked;
+    const phone=rdWhatsAppEnabled?rdPhone():"",email=$("reportEmail").value.trim();
     if(channel!=="email"&&(!phone||(enabled&&phone!==rdData.verified_phone)))throw new Error("Vérifiez le numéro avant d’activer WhatsApp.");
     if(channel==="whatsapp"&&enabled&&!rdData.reportsReady)throw new Error("WhatsApp est en attente d’activation. Conservez l’e-mail.");
     await window.SamaGateway.call("save_report_settings",{channel,recipient_email:channel==="whatsapp"?"":email,recipient_phone:channel==="email"?"":phone,enabled});
@@ -9710,6 +9721,8 @@ for(const [source,[en,wo]] of Object.entries({
   translations.en[source]=en;
   translations.wo[source]=wo;
 }
+Object.assign(translations.en,{"Recevez votre bilan par e-mail après la clôture de caisse.":"Receive your report by email after closing the register.","Consultez les envois par e-mail.":"View email delivery history."});
+Object.assign(translations.wo,{"Recevez votre bilan par e-mail après la clôture de caisse.":"Jotal sa rapoor ci imeel bu nga tëjee kese bi.","Consultez les envois par e-mail.":"Xoolal imeel yi ñu yónnee."});
 const originalText = new WeakMap();
 const samaOriginalAttributeValues = new WeakMap();
 

@@ -1,0 +1,22 @@
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const read=f=>fs.readFileSync(f,"utf8"),app=read("app.js");
+const panel=read("index.html").split('data-settings-content="reports"')[1].split("</section>")[0].replace(/<template[\s\S]*?<\/template>/g,"");
+assert.doesNotMatch(panel,/whatsapp|meta|reportChannel|reportPhone|rdChallenge/i);
+assert.match(read("features.js"),/shareWhatsApp\(share.dataset.shareReport\)/);
+const fields={},owner={role:"owner"},calls=[];
+const element=()=>({children:[],dataset:{},append(el){this.children.push(el)},replaceChildren(){this.children=[]},reset(){},addEventListener(){}});
+for(const [,id] of panel.matchAll(/id="([^"]+)"/g))fields[id]=element();
+const data={channel:"email",enabled:true,recipient_email:"test@example.org",history:[{channel:"whatsapp",state:"rejected"},{channel:"email",state:"sent",at:"2026-12-16"}]};
+const ctx={currentBusinessId:"shop",isBusinessOwner:true,$:id=>fields[id],setMessage(){},document:{createElement:element},window:{samaOnline:()=>true,SamaStaffSession:{getActiveProfile:()=>owner},SamaGateway:{call:async(name,payload)=>{if(payload)calls.push(payload);return data}}}};
+const run=code=>vm.runInNewContext(code,ctx);
+run(app.slice(app.indexOf("const rdWhatsAppEnabled"),app.indexOf("function setReportTabVisibility"))+"function setReportTabVisibility(){}\n"+app.slice(app.indexOf("function rdPhone()"),app.indexOf("/* SAMA BUSINESS — FRAGMENT 14"))+";setupReportSettings()");
+(async()=>{
+ await run("loadReportSettings()");
+ assert.equal(fields.reportEmail.value,data.recipient_email);assert.equal(fields.reportAutoEnabled.checked,true);
+ assert.equal(fields.rdHistory.children.length,1);assert.match(fields.rdHistory.children[0].children[0].textContent,/E-mail/);
+ await run("saveReportSettings({preventDefault(){}})");
+ assert.equal(calls.length,1);assert.equal(calls[0].channel,"email");assert.equal(calls[0].recipient_email,data.recipient_email);
+ data.history.shift();data.history[0].channel="whatsapp";await run("loadReportSettings()");
+ assert.equal(fields.rdHistory.textContent,"Aucun envoi enregistré.");
+ console.log("PASS email-only settings and history, manual sharing intact");
+})().catch(e=>{console.error(e);process.exitCode=1});
