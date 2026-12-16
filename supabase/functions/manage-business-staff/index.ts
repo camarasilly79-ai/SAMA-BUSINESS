@@ -96,6 +96,16 @@ Deno.serve(async (req: Request) => {
       .select("role").eq("business_id", businessId).eq("user_id", auth.user.id).maybeSingle();
     if (memberErr || membership?.role !== "owner") return json({ error: "Accès propriétaire refusé." }, 403);
 
+    // The authenticated shop account may check one installation before PIN unlock.
+    if (body.action==="device_status") {
+      if(typeof body.device_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.device_id))
+        return json({error:"Appareil invalide."},400);
+      const {data: linked,error}=await admin.from("business_devices").select("revoked_at")
+        .eq("business_id",businessId).eq("device_id",body.device_id).maybeSingle();
+      if(error)return json({error:"Vérification indisponible."},503);
+      return json({success:true,blocked:!!linked?.revoked_at});
+    }
+
     const { data: planEntitlement, error: planError } = await admin.rpc(
       "get_subscription_entitlement",
       { p_business_id: businessId }
@@ -108,6 +118,7 @@ Deno.serve(async (req: Request) => {
     const starterPlan = effectivePlan === "starter";
 
     const action = body.action;
+    let currentDevice:string|null=null;
 
     // Authentication and the profile chooser precede any staff session.
     if (!["list_staff","set_owner_pin","verify_pin","login_manager_without_pin"].includes(action)) {
@@ -116,10 +127,11 @@ Deno.serve(async (req: Request) => {
         return json({error:"Rouvre le profil propriétaire pour accéder aux paramètres."},403);
       const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(token))));
       const {data: ownerSession,error: sessionError} = await admin.from("business_staff_sessions")
-        .select("id").eq("token_hash",digest).eq("role","owner").eq("owner_user_id",auth.user.id)
+        .select("id,device_id").eq("token_hash",digest).eq("role","owner").eq("owner_user_id",auth.user.id)
         .eq("business_id",businessId).is("revoked_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();
       if (sessionError || !ownerSession)
         return json({error:"Session propriétaire expirée ou révoquée. Rouvre ton profil."},403);
+      currentDevice=ownerSession.device_id;
     }
 
     if (action === "set_owner_pin") {
@@ -296,9 +308,15 @@ Deno.serve(async (req: Request) => {
       const deviceType = ["iphone", "ipad", "android", "desktop", "unknown"].includes(body.device_type) ? body.device_type : "unknown";
       const { error: deviceError } = await admin.from("business_devices").upsert({
         business_id: businessId, device_id: deviceId, device_name: deviceName,
-        device_type: deviceType, last_seen_at: new Date().toISOString(), revoked_at: null
-      }, { onConflict: "business_id,device_id" });
+        device_type: deviceType, last_seen_at: new Date().toISOString()
+      }, { onConflict: "business_id,device_id", ignoreDuplicates:true });
       if (deviceError) return json({ error: "Impossible d'enregistrer cet appareil sécurisé." }, 500);
+
+      const {data: authorized,error: deviceCheck}=await admin.from("business_devices")
+        .update({device_name:deviceName,device_type:deviceType,last_seen_at:new Date().toISOString()})
+        .eq("business_id",businessId).eq("device_id",deviceId).is("revoked_at",null).select("id").maybeSingle();
+      if(deviceCheck)return json({error:"Vérification indisponible."},503);
+      if(!authorized)return json({error:"Appareil bloqué par le propriétaire.",code:"DEVICE_BLOCKED"},403);
 
       await admin.from(credentialTable).update({ failed_attempts: 0, locked_until: null }).eq(keyColumn, keyValue);
 
@@ -318,25 +336,22 @@ Deno.serve(async (req: Request) => {
         .select("device_id,device_name,device_type,first_seen_at,last_seen_at,revoked_at")
         .eq("business_id", businessId).order("last_seen_at", { ascending: false });
       if (error) return json({ error: "Impossible de charger les appareils connectés." }, 500);
-      return json({ success: true, devices: data || [] });
+      return json({ success: true, current_device_id:currentDevice, devices: data || [] });
     }
 
-    if (action === "revoke_device") {
+    if (action === "revoke_device" || action === "restore_device") {
       const targetDeviceId = body.device_id;
       if (typeof targetDeviceId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetDeviceId)) {
         return json({ error: "Appareil invalide." }, 400);
       }
-      const revokedAt = new Date().toISOString();
-      const { data: device, error: deviceLookupError } = await admin.from("business_devices")
-        .select("device_id").eq("business_id", businessId).eq("device_id", targetDeviceId).maybeSingle();
-      if (deviceLookupError || !device) return json({ error: "Appareil introuvable." }, 404);
-      const { error: sessionError } = await admin.from("business_staff_sessions")
-        .update({ revoked_at: revokedAt }).eq("business_id", businessId)
-        .eq("device_id", targetDeviceId).is("revoked_at", null);
-      if (sessionError) return json({ error: "Impossible de révoquer les sessions de cet appareil." }, 500);
-      const { error: revokeError } = await admin.from("business_devices")
-        .update({ revoked_at: revokedAt }).eq("business_id", businessId).eq("device_id", targetDeviceId);
-      if (revokeError) return json({ error: "Impossible de révoquer cet appareil." }, 500);
+      if(!currentDevice||currentDevice.toLowerCase()===targetDeviceId.toLowerCase())
+        return json({error:"Utilise un autre appareil autorisé."},403);
+      // Database trigger closes all matching sessions in the same transaction.
+      const {data: changed,error: changeError}=await admin.from("business_devices")
+        .update({revoked_at:action==="revoke_device"?new Date().toISOString():null})
+        .eq("business_id",businessId).eq("device_id",targetDeviceId).select("id").maybeSingle();
+      if(changeError)return json({error:"Modification impossible."},500);
+      if(!changed)return json({error:"Appareil introuvable."},404);
       return json({ success: true });
     }
 

@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.7")};
-     reg.active.postMessage("check-112.7",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.8")};
+     reg.active.postMessage("check-112.8",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2367,6 +2367,7 @@ async function loadSecuritySettings() {
   forms.forEach(id => { if ($(id)) $(id).hidden = false; });
   setMessage("securityPasswordMessage", "");
   setMessage("securityOwnerPinMessage", "");
+  setMessage("securityDevicesMessage","");
   loadSecurityDevices();
   if (!pinList) return;
   pinList.textContent = "Chargement des collaborateurs…";
@@ -2393,54 +2394,101 @@ async function loadSecuritySettings() {
 }
 
  
-async function loadSecurityDevices() {
-  const list = $("securityDevicesList");
-  const profile=window.SamaStaffSession?.getActiveProfile?.();
-  if (!list||profile?.role!=="owner") return;
-  const currentId = window.SamaStaffSession?.getDeviceId?.();
-  list.textContent = "Chargement des appareils…";
-  try {
-    const response = await window.SamaStaff?.listDevices?.();
-    if(profile!==window.SamaStaffSession?.getActiveProfile?.())return;
-    const devices = Array.isArray(response?.devices) ? response.devices : [];
-    if (!devices.length) {
-      list.innerHTML = '<p class="muted">Aucun appareil enregistré pour le moment. Les appareils apparaîtront après leur prochaine connexion par PIN.</p>';
-      return;
-    }
-    list.innerHTML = devices.map(device => {
-      const current = device.device_id === currentId;
-      const revoked = !!device.revoked_at;
-      const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).toLocaleString("fr-FR") : "Date inconnue";
-      const firstSeen = device.first_seen_at ? new Date(device.first_seen_at).toLocaleDateString("fr-FR") : "";
-      return '<div class="security-device-row" data-security-device="' + escapeSettingsText(device.device_id) + '">' +
-        '<div class="security-device-info"><strong>' + escapeSettingsText(device.device_name || "Appareil") + (current ? ' <span class="security-device-current">Cet appareil</span>' : '') + '</strong>' +
-        '<span>' + (revoked ? 'Révoqué' : 'Actif') + ' · Dernière activité : ' + escapeSettingsText(lastSeen) + (firstSeen ? ' · Ajouté le ' + escapeSettingsText(firstSeen) : '') + '</span></div>' +
-        (revoked ? '<span class="muted">Accès révoqué</span>' : '<button type="button" class="secondary-button" data-security-device-revoke>' + (current ? 'Déconnecter cet appareil' : 'Révoquer') + '</button>') +
-        '</div>';
-    }).join("");
-    list.querySelectorAll("[data-security-device-revoke]").forEach(button => {
-      button.addEventListener("click", async () => {
-        const row = button.closest("[data-security-device]");
-        const deviceId = row?.dataset.securityDevice;
-        if (!deviceId) return;
-        if (!window.confirm("Révoquer cet appareil ? Sa session actuelle sera invalidée.")) return;
-        button.disabled = true;
-        setMessage("securityDevicesMessage", "Révocation de l’appareil…");
-        try {
-          await window.SamaStaff.revokeDevice(deviceId);
-          setMessage("securityDevicesMessage", "Appareil révoqué. Ses sessions actives ont été invalidées.");
-          await loadSecurityDevices();
-          if (deviceId === currentId) window.SamaStaffSession?.logoutProfile?.();
-        } catch (error) {
-          setMessage("securityDevicesMessage", error.message || "Révocation impossible.", true);
-          button.disabled = false;
-        }
-      });
-    });
-  } catch (error) {
-    list.textContent = error.message || "Impossible de charger les appareils.";
+let deviceListEpoch=0;
+async function loadSecurityDevices(){
+ const list=$("securityDevicesList"),session=window.SamaStaffSession,owner=session?.getActiveProfile(),shop=currentBusinessId;
+ const epoch=++deviceListEpoch,t=offlineCopy;
+ if(!list||!shop||owner?.role!=="owner")return;
+ const valid=()=>epoch===deviceListEpoch&&shop===currentBusinessId&&owner===session.getActiveProfile();
+ const message=(text,bad=false)=>setMessage("securityDevicesMessage",text,bad);
+ list.textContent=t("Chargement des appareils…","Loading devices…","Ñu ngi seet jumtukaay yi…");
+ try{
+  const response=await window.SamaStaff.listDevices();
+  if(!valid())return;
+  if(!Array.isArray(response?.devices))throw Error();
+  const current=response.current_device_id;
+  const devices=response.devices.slice().sort((a,b)=>Number(b.device_id===current)-Number(a.device_id===current)||Number(!!a.revoked_at)-Number(!!b.revoked_at));
+  list.replaceChildren();
+  if(!devices.length)list.textContent=t("Aucun appareil enregistré.","No registered devices.","Amul jumtukaay buñu bind.");
+  const add=(el,tag,cls,value)=>{
+    const child=document.createElement(tag);child.className=cls;child.textContent=value;
+    child.setAttribute("data-sama-user-text","");el.append(child);return child;
+  };
+  for(const d of devices){
+   const here=d.device_id===current,blocked=!!d.revoked_at;
+   const row=add(list,"div","security-device-row","");
+   const info=add(row,"div","security-device-info","");
+   const label=(d.device_name||t("Appareil","Device","Jumtukaay"))+" · "+d.device_id.slice(-6).toUpperCase();
+   add(info,"strong","",label);
+   add(info,"span",here?"security-device-current":"",here?t("Cet appareil","This device","Jumtukaay bii"):blocked?t("🔒 Bloqué","🔒 Blocked","🔒 Tëj na"):t("Autorisé","Allowed","Saaf na"));
+   const stamp=new Date(blocked?d.revoked_at:d.last_seen_at);
+   if(Number.isFinite(stamp.getTime()))add(info,"span","",(blocked?t("Bloqué le ","Blocked on ","Tëj na "):t("Dernier accès ","Last access ","Dugg bu mujj "))+stamp.toLocaleString(document.documentElement.lang==="en"?"en-GB":"fr-FR",{dateStyle:"short",timeStyle:"short",timeZone:"Africa/Dakar"})+" · Dakar");
+   if(here||!current)continue;
+   const button=add(row,"button","secondary-button",blocked?t("Autoriser","Allow","May mu dugg"):t("Bloquer","Block","Tëj"));
+   button.type="button";button.style.minHeight="48px";
+   button.onclick=async()=>{
+    if(!valid()||button.disabled)return;
+    const question=blocked?t("Autoriser à nouveau cet appareil ? Il faudra se reconnecter avec le PIN.","Allow this device again? PIN sign-in is required.","May ko mu duggaat ak PIN?"):t("Bloquer tous les profils sur cet appareil pour cette boutique ?","Block all profiles on this device for this shop?","Tëj profil yépp ci jumtukaay bii ngir bitig bii?");
+    if(!window.confirm(label+"\n"+question)||!valid())return;
+    button.disabled=true;
+    try{
+     const result=await window.SamaStaff.changeDevice(d.device_id,blocked);
+     if(!valid())return;
+     if(!result?.success)throw Error();
+     message(blocked?t("Appareil autorisé. Une connexion avec le PIN est nécessaire.","Device allowed. Sign in with the PIN.","Duggaat ak PIN bi."):t("Appareil bloqué. Les sessions serveur sont fermées.","Device blocked. Server sessions closed.","Tëj nañu jumtukaay bi."));
+     await loadSecurityDevices();
+    }catch{if(valid()){button.disabled=false;message(t("Modification non confirmée. Actualisez la liste.","Change not confirmed. Refresh the list.","Yeesalal lim bi."),true)}}
+   };
   }
+ }catch{if(valid())list.textContent=t("Liste indisponible. Vérifiez Internet et rouvrez le profil propriétaire.","Check your connection and reopen the owner profile.","Seetal internet te ubbiwaat pàccu boroom bitig bi.")}
 }
+$("refreshDevices")?.addEventListener("click",()=>loadSecurityDevices());
+$("language")?.addEventListener("change",()=>{
+ if($("securityDevicesList")?.closest(".settings-panel")?.classList.contains("active"))void loadSecurityDevices();
+});
+window.addEventListener("sama:profile-changed",()=>{
+ ++deviceListEpoch;
+ $("securityDevicesList")?.replaceChildren();
+ if($("securityDevicesMessage"))$("securityDevicesMessage").textContent="";
+});
+
+// Never clear queued business operations when disabling local PIN access.
+function eraseDeviceGrants(database,user,shop,device){
+ const prefix=["pin102",user,shop,device,""].join(":");
+ return new Promise((resolve,reject)=>{
+   const tx=database.transaction("app_context","readwrite");
+   tx.oncomplete=()=>resolve();
+   tx.onabort=()=>reject(tx.error);
+   tx.objectStore("app_context").delete(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+ });
+}
+let checkingDevice=false;
+async function checkRemoteDevice(){
+ const session=window.SamaStaffSession,user=currentUser?.id,shop=currentBusinessId;
+ if(checkingDevice||!session||!user||!shop||!db||!navigator.onLine||document.hidden)return;
+ const device=session.getDeviceId();
+ const same=()=>user===currentUser?.id&&shop===currentBusinessId&&device===session.getDeviceId();
+ checkingDevice=true;
+ try{
+   const result=await window.SamaStaff.deviceStatus(device);
+   if(!same()||!result?.success||result.blocked!==true)return;
+   const open=!!session.getActiveProfile()||!!session.getSessionToken?.();
+   if(open)session.logoutProfile();
+   try{await eraseDeviceGrants(db,user,shop,device)}
+   finally{
+    if(same()&&!session.getActiveProfile()){
+     if(open)await showProfileSelection();
+     if(same())setMessage("profileSelectionMessage",offlineCopy("Appareil bloqué. Contactez le propriétaire.","Device blocked. Contact the owner.","Jumtukaay bi tëj na. Waxal ak boroom bitig bi."),true);
+    }
+   }
+ }catch{/* Unreachable is not evidence of a block. */}
+ finally{checkingDevice=false}
+}
+window.addEventListener("online",checkRemoteDevice);
+window.addEventListener("sama:reconnected",checkRemoteDevice);
+window.addEventListener("sama:profile-changed",checkRemoteDevice);
+document.addEventListener("visibilitychange",checkRemoteDevice);
+setInterval(()=>{if(window.SamaStaffSession?.getActiveProfile?.())void checkRemoteDevice()},90000);
 
 async function saveSecurityPassword(event) {
   event.preventDefault();
@@ -8780,6 +8828,8 @@ for(const [source,[en,wo]] of Object.entries({
   "Sur chaque ancien appareil, synchronisez chaque boutique avant de supprimer quoi que ce soit.":["On every old device, sync each shop before deleting anything.","Ci bépp jumtukaay bu yàgg, jokkooleel bépp bitig bala ngay far dara."],
   "Sur le nouveau téléphone, connectez-vous avec le même compte, ouvrez la boutique et lancez la récupération. Seules les données déjà synchronisées sont récupérables.":["On the new phone, sign in with the same account, open your shop and start recovery. Only previously synced data can be recovered.","Ci telefon bu bees bi, duggal ak sa koont, ubbi bitig bi te jëlaat say xibaar. Xibaar yi jokkoo woon rekk nga mën a jëlaat."],
   "Produits actifs, ventes, dépenses et crédits clients. Les articles locaux sont conservés. Vérifiez aussi votre caisse et vos rapports.":["Active products, sales, expenses and customer credit. Local items are kept. Also check your register and reports.","Yëf yi, jaay yi, génne yi ak boru kiliyaan yi. Yëf yi ci telefon bi dañuy des. Seetal it sa kees ak say rapoor."],
+  "Actualiser la liste":["Refresh devices","Yeesal lim bi"],
+  "Le blocage concerne cette boutique et ce navigateur. Hors connexion, le PIN peut rester utilisable jusqu’au prochain contrôle en ligne ou à son expiration.":["Blocking applies to this shop and browser. Offline PIN access may last until the next online check or expiry.","Tëj gi mooy ci bitig bii ak navigateer bii. Su internet amul, PIN bi mën na dox ba kera ñuy seetaat ci internet walla ba diir bi jeex."],
   "Forfaits": ["Plans","Abonmaa yi"],
   "PREMIUM · STOCK": ["PREMIUM · STOCK","PREMIUM · STOK"],
   "Guide de démarrage": [
@@ -9751,6 +9801,7 @@ async function saveNewPassword(event) {
    ============================================================ */
 
 async function showProfileSelection(forceOnline=false) {
+  void checkRemoteDevice();
   drawOutletPicker();
   const hint=$("pendingSellerHint");
   if(hint){
@@ -10455,7 +10506,7 @@ window.SamaStaff = (() => {
 
     const client = window.supabaseClient || supabaseClient;
     const shop=currentBusinessId,actor=window.SamaStaffSession?.getActiveProfile?.();
-    const same=()=>shop===currentBusinessId&&actor===window.SamaStaffSession?.getActiveProfile?.();
+    const same=()=>shop===currentBusinessId&&(action==="device_status"||actor===window.SamaStaffSession?.getActiveProfile?.());
 
     const { data: sessionData, error: sessionError } =
       await client.auth.getSession();
@@ -10583,8 +10634,10 @@ window.SamaStaff = (() => {
       return call("list_devices");
     },
 
-    revokeDevice(deviceId) {
-      return call("revoke_device", { device_id: String(deviceId) });
+    deviceStatus(deviceId) { return call("device_status",{device_id:deviceId}); },
+
+    changeDevice(deviceId,allow) {
+      return call(allow?"restore_device":"revoke_device", { device_id: String(deviceId) });
     },
 
     getBusinessProfile() {
@@ -10770,6 +10823,10 @@ async function authenticate(payload) {
       if (error.context?.clone) {
         const response = await error.context.clone().json();
         serverMessage = response?.error || "";
+        if(response?.code==="DEVICE_BLOCKED" && ownerId===currentUser?.id && businessId===getBusinessId()){
+          serverMessage=offlineCopy("Appareil bloqué par le propriétaire.","Device blocked by the owner.","Boroom bitig bi tëj na jumtukaay bi.");
+          await eraseDeviceGrants(db,ownerId,businessId,getDeviceId()).catch(()=>{});
+        }
       }
     } catch (_) {}
 
