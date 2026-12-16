@@ -15,10 +15,10 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=112.7" defer></script>
+   <script src="features.js?v=112.8" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=112.7" defer></script>
-<script src="commerce.js?v=112.7" defer></script>
+<script src="app.js?v=112.8" defer></script>
+<script src="commerce.js?v=112.8" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
 <link rel="stylesheet" href="mobile-tools.css?v=111.3.1">
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=112.7">
-<script defer src="compact-nav.js?v=112.7"></script>
+<link rel="stylesheet" href="compact-nav.css?v=112.8">
+<script defer src="compact-nav.js?v=112.8"></script>
 </head>
 
 <body>
@@ -1045,6 +1045,15 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             </section>
 
             <section class="settings-panel" data-settings-content="security" hidden>
+              <details class="cn-fold" id="deviceAccess">
+                <summary>Appareils connectés</summary>
+                <div class="security-settings-note">
+                  <span>Le blocage concerne cette boutique et ce navigateur. Hors connexion, le PIN peut rester utilisable jusqu’au prochain contrôle en ligne ou à son expiration.</span>
+                  <button id="refreshDevices" type="button" class="secondary-button" style="min-height:48px">Actualiser la liste</button>
+                  <p id="securityDevicesMessage" class="message" aria-live="polite"></p>
+                  <div id="securityDevicesList" class="security-devices-list"></div>
+                </div>
+              </details>
               <h2>Sécurité du compte et des accès</h2>
               <p class="muted">Protégez le compte propriétaire et l'accès à votre espace. Ces réglages sont réservés au propriétaire.</p>
 
@@ -1096,12 +1105,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <div id="securityStaffPinList" class="security-staff-pin-list"><p class="muted">Chargement des collaborateurs…</p></div>
                 <p id="securityStaffPinMessage" class="message" aria-live="polite"></p>
               </div>
-              <div class="security-settings-note">
-                <strong>Appareils connectés</strong>
-                <span>Consulte les appareils ayant ouvert une session sur ce commerce. Tu peux révoquer à distance un appareil pour invalider ses sessions actives.</span>
-                <div id="securityDevicesList" class="security-devices-list"><p class="muted">Chargement des appareils…</p></div>
-                <p id="securityDevicesMessage" class="message" aria-live="polite"></p>
-              </div>
+
             </section>
 
             <section class="settings-panel" data-settings-content="preferences" hidden>
