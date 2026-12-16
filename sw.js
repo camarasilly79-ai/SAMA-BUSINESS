@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-mobile-v111.4.1";
+const CACHE = "sama-business-shell-mobile-v111.5";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -13,9 +13,9 @@ const CORE_FILES = [
   "./privacy.html",
   "./install.js?v=75",
   "./styles.css?v=release88",
-  "./features.js?v=109.4-i18n",
-  "./app.js?v=111.3.1",
-  "./commerce.js?v=111.4.1",
+  "./features.js?v=111.5",
+  "./app.js?v=111.5",
+  "./commerce.js?v=111.5",
   "./compact-nav.js?v=111.3.2",
   "./compact-nav.css?v=111.3.2",
   "./quick-sale.js?v=111.4",
@@ -38,120 +38,68 @@ const CORE_FILES = [
   "./assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png"
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-
-    for (const file of CORE_FILES) {
-      try {
-        await cache.add(new Request(new URL(file, BASE), {
-          cache: "reload"
-        }));
-      } catch (error) {
-        console.error("Installation annulée : fichier essentiel indisponible :", file, error);
-        throw error;
-      }
+const shell=new URL("./index.html",BASE).href;
+const home=new URL("./",BASE).href;
+const files=new Set(CORE_FILES.map(file=>new URL(file,BASE).href));
+const optional=new Set(["./help.html","./guide.html","./terms.html","./privacy.html",
+ "./assets/icon.svg","./assets/sama-business-logo.svg"].map(file=>new URL(file,BASE).href));
+const required=[...files,SUPABASE_SDK_URL].filter(url=>url!==home&&!optional.has(url));
+async function available(cache){
+ return (await Promise.all(required.map(url=>cache.match(url)))).every(Boolean);
+}
+async function installShell(){
+ const cache=await caches.open(CACHE);
+ const urls=required.slice();
+ async function worker(){
+  while(urls.length){
+   const url=urls.shift();
+   const request=new Request(url,{cache:"reload",credentials:"omit",mode:"cors"});
+   try{
+    const response=await fetch(request);
+    if(!response.ok||response.redirected)throw Error("Invalid shell asset");
+    if(url===shell){
+     const html=await response.clone().text();
+     if(![...files].filter(f=>f.includes(".js?v=")||f.includes(".css?v=")).every(f=>html.includes(f.slice(BASE.length))))throw Error("Inconsistent release");
     }
-
-    // Le SDK Supabase est nécessaire au démarrage, même si le réseau
-    // disparaît après l'installation. On le conserve dans le cache local.
-    try {
-      await cache.add(new Request(SUPABASE_SDK_URL, {
-        mode: "cors",
-        credentials: "omit",
-        cache: "reload"
-      }));
-
-      const cachedSdk = await cache.match(SUPABASE_SDK_URL);
-      if (!cachedSdk) {
-        throw new Error("Le SDK Supabase n'est pas présent dans le cache.");
-      }
-    } catch (error) {
-      console.error("Installation annulée : SDK Supabase non disponible hors connexion.", error);
-      // Ne pas activer une version qui ne peut pas démarrer sans réseau.
-      // Le navigateur conservera le service worker précédent et réessaiera
-      // l'installation lors d'une prochaine visite en ligne.
-      throw error;
-    }
-
-    await self.skipWaiting();
-  })());
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) =>
-              key.startsWith("sama-business-shell-") &&
-              key !== CACHE
-            )
-            .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener("fetch", (event) => {
-  const request = event.request;
-
-  if (request.method !== "GET") return;
-
-  const url = new URL(request.url);
-  const isSupabaseSdk = url.href === SUPABASE_SDK_URL;
-
-  // Les autres ressources externes ne sont pas interceptées.
-  if (url.origin !== self.location.origin && !isSupabaseSdk) return;
-
-  if (isSupabaseSdk) {
-    // Cache-first pour le SDK : il doit rester disponible hors connexion.
-    event.respondWith((async () => {
-      const cached = await caches.match(request);
-      if (cached) return cached;
-
-      try {
-        const response = await fetch(request);
-        if (response && response.ok) {
-          const cache = await caches.open(CACHE);
-          await cache.put(request, response.clone());
-        }
-        return response;
-      } catch (error) {
-        return Response.error();
-      }
-    })());
-    return;
+    await cache.put(url,response);
+   }catch(error){
+    // Only reuse an identically versioned dependency. Never mix HTML versions.
+    const prior=url!==shell&&(url===SUPABASE_SDK_URL||new URL(url).searchParams.has("v"))&&await caches.match(url);
+    if(!prior)throw error;
+    await cache.put(url,prior);
+   }
   }
-
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response && response.ok) {
-          const copy = response.clone();
-
-          caches.open(CACHE).then((cache) => {
-            cache.put(request, copy);
-          });
-        }
-
-        return response;
-      })
-      .catch(async () => {
-        const cached = await caches.match(request);
-
-        if (cached) return cached;
-
-        if (request.mode === "navigate") {
-          return (
-            await caches.match(new URL("./index.html", BASE).href)
-          ) || Response.error();
-        }
-
-        return Response.error();
-      })
-  );
+ }
+ await Promise.all(Array.from({length:5},worker));
+ if(!await available(cache))throw Error("Incomplete shell");
+ await self.skipWaiting();
+}
+self.addEventListener("install",event=>event.waitUntil(installShell()));
+self.addEventListener("activate",event=>event.waitUntil((async()=>{
+ await self.clients.claim();
+ const cache=await caches.open(CACHE);
+ await Promise.all([...optional].map(url=>cache.add(url).catch(()=>{})));
+ await Promise.all((await caches.keys()).filter(k=>k.startsWith("sama-business-shell-")&&k!==CACHE).map(k=>caches.delete(k)));
+})()));
+self.addEventListener("message",event=>{
+ if(event.data!=="check-111.5"||!event.ports[0])return;
+ event.waitUntil(caches.open(CACHE).then(available).then(ok=>event.ports[0].postMessage(ok?"ready-111.5":"missing")));
 });
-
+self.addEventListener("fetch",event=>{
+ const request=event.request;
+ if(request.method!=="GET")return;
+ const url=new URL(request.url);
+ // Only public, known assets. Never store account, reset or payment URLs.
+ const path=url.origin+url.pathname;
+ const entry=request.mode==="navigate"&&(path===home||path===shell);
+ const key=entry?shell:url.href;
+ if(!files.has(key)&&key!==SUPABASE_SDK_URL)return;
+ event.respondWith((async()=>{
+  const cache=await caches.open(CACHE);
+  const saved=await cache.match(key);
+  if(saved)return saved;
+  const response=await fetch(entry?new Request(shell,{cache:"reload"}):request);
+  if(response.ok&&!response.redirected)await cache.put(key,response.clone()).catch(()=>{});
+  return response;
+ })());
+});
