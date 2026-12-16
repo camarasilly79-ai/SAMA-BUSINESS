@@ -10,7 +10,7 @@ const ctx=vm.createContext({
  Date:class extends Date{static now(){return Date.parse(today+"T02:00:00Z")}constructor(...args){super(...(args.length?args:[Date.parse(today+"T02:00:00Z")]))}},
  getBusinessId:()=>"a",businessDate:()=>today,reportContext:()=>()=>true,readCachedBusinessData:async()=>remote,
  db:{transaction:()=>({objectStore:()=>({getAll:()=>{const r={result:local.map(register=>({register}))};queueMicrotask(()=>r.onsuccess());return r}})})},
- IDBKeyRange:{bound:()=>null},window:{samaOnline:()=>online,SamaGateway:{call:async(action,f)=>{
+ IDBKeyRange:{bound:()=>null},supabaseClient:{rpc:async()=>({data:{}})},window:{SamaStaffSession:{getSessionToken:()=>"test"},samaOnline:()=>online,SamaGateway:{call:async(action,f)=>{
  assert(Date.parse(f.to)-Date.parse(f.from)<=86400000);
  return action==="get_sales"?between(sales,f):action==="get_cash_purchase_total"?{total:0}:[]}}},
  all:async k=>k==="sales"?sales:[],put:async()=>{},number:v=>Number(v)||0,PAYMENT_METHODS:["cash","other"],
