@@ -685,10 +685,22 @@ Deno.serve(async (req: Request) => {
         }
       }
     } else if (action === "get_products") {
-      const { data, error } = await admin.from("products")
-        .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at")
-        .eq("business_id", businessId).eq("is_active", true).order("name").limit(500);
-      if (error) throw error; result = data || [];
+      const paged = body.page_offset !== undefined;
+      const offset = paged ? body.page_offset : 0;
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2147483000)
+        return json({error:"Position de lecture invalide."},400);
+      const {data,error,count} = await admin.from("products")
+        .select("id,business_id,category_id,name,sku,sale_price,purchase_cost,stock_quantity,low_stock_threshold,is_active,created_at,updated_at",paged ? {count:"exact"} : {})
+        .eq("business_id",businessId).eq("is_active",true)
+        .order("name").order("id").range(offset,offset+(paged?249:499));
+      if(error)throw error;
+      result=data||[];
+      if(paged){
+        if(count===null||!Number.isSafeInteger(count)||offset+result.length>count)
+          return json({error:"Catalogue modifié. Actualisez les données."},503);
+        return json({success:true,data:result,page:{offset,total:count},
+          profile:{id:role==="owner"?session.owner_user_id:session.staff_id,role}});
+      }
     } else if (action === "get_categories") {
       const { data, error } = await admin.from("categories")
         .select("id,business_id,name,created_at").eq("business_id", businessId).order("name").limit(300);

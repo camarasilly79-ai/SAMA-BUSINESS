@@ -15,10 +15,10 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=112.6" defer></script>
+   <script src="features.js?v=112.7" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=112.6" defer></script>
-<script src="commerce.js?v=112" defer></script>
+<script src="app.js?v=112.7" defer></script>
+<script src="commerce.js?v=112.7" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
 <link rel="stylesheet" href="mobile-tools.css?v=111.3.1">
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=112.6">
-<script defer src="compact-nav.js?v=112.6"></script>
+<link rel="stylesheet" href="compact-nav.css?v=112.7">
+<script defer src="compact-nav.js?v=112.7"></script>
 </head>
 
 <body>
@@ -873,12 +873,28 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
             <button type="button" class="settings-menu-item" data-settings-panel="security">
               <span class="settings-menu-icon">🔐</span><span><strong>Sécurité</strong><small>Codes PIN et accès</small></span>
             </button>
+            <button type="button" class="settings-menu-item" data-settings-panel="backup">
+              <span class="settings-menu-icon" aria-hidden="true">☁️</span><span><strong>Sauvegarde</strong><small>Changer de téléphone</small></span>
+            </button>
             <button type="button" class="settings-menu-item" data-settings-panel="preferences">
               <span class="settings-menu-icon">🌐</span><span><strong>Préférences</strong><small>Langue et affichage</small></span>
             </button>
           </nav>
 
           <div class="settings-content">
+            <section class="settings-panel" data-settings-content="backup" hidden>
+              <h2>Sauvegarde et récupération</h2>
+              <p id="backupShop" data-sama-user-text></p>
+              <div style="padding:16px;background:#edf6f1;border-radius:16px;color:#123c32">
+                <strong id="backupState" role="status" data-sama-user-text></strong>
+                <p id="backupCount" data-sama-user-text></p>
+                <button type="button" class="primary" id="backupRun" style="width:100%;min-height:52px;white-space:normal">Synchroniser et récupérer</button>
+                <button type="button" id="backupReview" hidden style="width:100%;min-height:48px;margin-top:8px">Voir les opérations en attente</button>
+              </div>
+              <p>Sur chaque ancien appareil, synchronisez chaque boutique avant de supprimer quoi que ce soit.</p>
+              <p>Sur le nouveau téléphone, connectez-vous avec le même compte, ouvrez la boutique et lancez la récupération. Seules les données déjà synchronisées sont récupérables.</p>
+              <small>Produits actifs, ventes, dépenses et crédits clients. Les articles locaux sont conservés. Vérifiez aussi votre caisse et vos rapports.</small>
+            </section>
             <section class="settings-panel active" data-settings-content="business">
               <h2>Identité du commerce</h2>
               <p class="muted">Ces informations identifient votre établissement dans SAMA BUSINESS et pourront être reprises sur les reçus.</p>

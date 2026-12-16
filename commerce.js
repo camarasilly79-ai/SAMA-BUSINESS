@@ -363,6 +363,10 @@ async function exchange(store,check,business,token,readOnly){
  }
  return updated.filter(r=>r._conflict).length;
 }
+window.samaOwnerBookSync=async function(business,owner){
+ if(!business||business!==currentBusinessId||owner!==profile()||owner?.role!=="owner")return false;
+ return (await synchronize())===true;
+};
 async function synchronize(){
  if(running){again=true;return}
  if(!manage()&&!posAllowed()){note.hidden=true;return}
@@ -394,6 +398,7 @@ async function synchronize(){
   check();
   notice(conflicts?tr("Conflit · copie locale conservée. Vérifiez avant tout encaissement.","Conflict · local copy kept. Check before collecting.","Seetal bor bi bala ngay jot xaalis."):
    failed?unavailable():tr("Synchronisé","Synced","Yeesal na")+" · "+new Date().toLocaleTimeString());
+  return !failed&&!conflicts&&!again;
  }catch{if(version===generation)notice(tr("En attente de connexion","Waiting for connection","Xaar connexion"))}
  finally{running=false;if(again){again=false;schedule()}}
 }
