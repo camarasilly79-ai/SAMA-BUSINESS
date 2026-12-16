@@ -15,10 +15,10 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=112.8" defer></script>
+   <script src="features.js?v=112.9" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=112.8" defer></script>
-<script src="commerce.js?v=112.8" defer></script>
+<script src="app.js?v=112.9" defer></script>
+<script src="commerce.js?v=112.9" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.8" defer></script>
 <link rel="stylesheet" href="mobile-tools.css?v=111.3.1">
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=112.8">
-<script defer src="compact-nav.js?v=112.8"></script>
+<link rel="stylesheet" href="compact-nav.css?v=112.9">
+<script defer src="compact-nav.js?v=112.9"></script>
 </head>
 
 <body>
@@ -989,7 +989,13 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
                 <div class="team-activity-controls"><label for="teamActivityPeriod">Période</label><select id="teamActivityPeriod"><option value="1">Aujourd’hui</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option></select><button type="button" class="secondary-button" id="teamActivityRefresh">Actualiser</button></div>
                 <p id="teamActivityStatus" class="muted" aria-live="polite"></p>
                 <div id="teamActivitySummary" class="team-activity-summary"></div>
-                <div id="teamActivityList" class="team-activity-list"></div>
+                <section id="teamJournal" hidden>
+                  <h3>Journal des opérations</h3>
+                  <div id="journalBody" data-sama-user-text></div>
+                </section>
+                <details class="cn-fold"><summary>Bilan par profil</summary>
+                  <div id="teamActivityList" class="team-activity-list"></div>
+                </details>
                 <p class="muted team-activity-note">Les opérations hors connexion non synchronisées ne sont pas comptabilisées. Les opérations sans profil attribué sont regroupées séparément.</p>
               </section>
               </section>
