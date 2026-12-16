@@ -25,6 +25,7 @@ window.SamaFeatures = window.SamaFeatures || {};
     cash: "Espèces",
     wave: "Wave",
     orange_money: "Orange Money",
+    credit: "À crédit",
     other: "Autres moyens"
   };
 
@@ -32,6 +33,7 @@ window.SamaFeatures = window.SamaFeatures || {};
     "cash",
     "wave",
     "orange_money",
+    "credit",
     "other"
   ];
 
@@ -323,6 +325,24 @@ async function getTodayRegister(){
 
 /* CALCUL DES TOTAUX DE CAISSE */
 
+async function creditCashTotal(register){
+ const business=getBusinessId(),key="cash-credit:"+business+":"+register.id;
+ const same=reportContext();
+ let amounts=(await getLocalRecord("app_context",key))?.amounts||{};
+ if((window.samaOnline?.()??navigator.onLine)&&!register.local_new){
+  const {data,error}=await supabaseClient.rpc("cash_credit_receipts",{p_business:business,p_register:register.id,p_token:window.SamaStaffSession.getSessionToken()});
+  if(error||!same()||!data||typeof data!=="object")throw Error("Impossible de vérifier les remboursements de crédits.");
+  amounts=data;
+  await put("app_context",{id:key,amounts});
+ }
+ const ledger=await getLocalRecord("app_context","ledger-v118:"+business);
+ if(!same())throw Error("Espace modifié.");
+ for(const row of ledger?.rows||[])for(const payment of row.payments||[]){
+  if(payment.register_id===register.id)amounts[payment.id]=payment.amount;
+ }
+ return Object.values(amounts).reduce((sum,n)=>sum+number(n),0);
+}
+
 async function getCashTotals(register) {
   if (!getBusinessId() || !register) {
     return {
@@ -358,7 +378,7 @@ async function getCashTotals(register) {
   }
   let sales, expenses, returns;
   const pendingTrade=(await all("sync_queue")).some(op=>op.business_id===getBusinessId() &&
-    ["return","purchase"].includes(op.entity) && op.payload?.register_id===register.id);
+    ["return","purchase","credit"].includes(op.entity) && op.payload?.register_id===register.id);
   const useLocal=!(window.samaOnline?.()??navigator.onLine) || register.local_pending || pendingTrade;
   if(useLocal) {
     const start = Date.parse(period.start);
@@ -444,8 +464,9 @@ async function getCashTotals(register) {
 
   let cashPurchases=0;
   if(!useLocal){for(const filters of ranges){const result=await window.SamaGateway.call("get_cash_purchase_total",filters);cashPurchases+=number(result?.total);}await put("app_context",{id:"cash-purchases:"+getBusinessId()+":"+register.business_date,total:cashPurchases});}else{const cached=await getLocalRecord("app_context","cash-purchases:"+getBusinessId()+":"+register.business_date);cashPurchases=number(cached?.total);}
+  const creditCollected=await creditCashTotal(register);
   const expectedAmount =
-    openingAmount + cashSales - cashExpenses - cashRefunds - cashPurchases;
+    openingAmount + creditCollected + cashSales - cashExpenses - cashRefunds - cashPurchases;
 
   return {
     salesTotal,
@@ -455,6 +476,7 @@ async function getCashTotals(register) {
     netSalesTotal: salesTotal - returnsTotal,
     cashRefunds,
     expensesTotal,
+    creditCollected,
     cashSales,
     cashExpenses,
     expectedAmount,
@@ -641,6 +663,7 @@ async function getDailyReports() {
       ["Fermeture", pdfDate(report.closed_at || snapshot.closed_at)],
       ...(available(report.cash_purchases ?? snapshot.cash_purchases ?? totals.cash_purchases) ? [["Achats réglés en espèces", pdfMoney(report.cash_purchases ?? snapshot.cash_purchases ?? totals.cash_purchases)]] : []),
       ["Fond de caisse initial", pdfMoney(snapshot.opening_amount ?? report.opening_amount)],
+      ["Crédits encaissés", pdfMoney(report.credit_collected ?? snapshot.credit_collected ?? 0)],
       ["Espèces attendues", pdfMoney(report.cash_expected ?? snapshot.cash_expected)],
       ["Espèces comptées", pdfMoney(report.cash_counted ?? snapshot.cash_counted)],
       ["Écart de caisse", pdfMoney(report.cash_difference ?? snapshot.cash_difference)]
@@ -1379,6 +1402,7 @@ async function refreshRegister() {
     currentRegister = {
       ...register,
       expected_amount: totals.expectedAmount,
+      credit_collected:totals.creditCollected,
       session_sales_count: totals.salesCount,
       sales_cash_total: totals.cashSales,
       expenses_cash_total: totals.cashExpenses
@@ -1426,7 +1450,7 @@ async function closeRegister(registerId, countedAmount) {
     cashOperator();
     const now=new Date().toISOString(), totals=await getCashTotals({...register,closed_at:now});
     const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
-    const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
+    const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,credit_collected:totals.creditCollected,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
     await saveCashOperation(closed,"close_register_offline",{register_id:registerId,counted_amount:amount,occurred_at:now},provisional);
     currentRegister=closed;
     return {local_pending:true,cash_expected:closed.expected_amount,cash_difference:closed.difference,cash_counted:amount};
@@ -1580,6 +1604,7 @@ async function closeRegister(registerId, countedAmount) {
       "",
       "*CAISSE*",
       `Fond initial : ${money(snapshot.opening_amount ?? report.opening_amount)}`,
+      `Crédits encaissés · ${money(report.credit_collected ?? snapshot.credit_collected ?? 0)}`,
       `Espèces attendues : ${money(report.cash_expected ?? snapshot.cash_expected)}`,
       `Espèces comptées : ${money(report.cash_counted ?? snapshot.cash_counted)}`,
       `Différence : ${money(report.cash_difference ?? snapshot.cash_difference)}`,
@@ -1744,6 +1769,7 @@ async function closeRegister(registerId, countedAmount) {
 
         <div class="report-section">
           <h4>Contrôle de caisse</h4>
+          <div class="report-line"><span>Crédits encaissés</span><strong>${money(report.credit_collected ?? snapshot.credit_collected ?? 0)}</strong></div>
 
           <div class="report-line">
             <span>Espèces attendues</span>
@@ -1937,7 +1963,27 @@ ${cashierReadOnly || report.local_pending ? "" : `
     if (!["cashier", "viewer"].includes(role)) renderWeeklySection();
   }
 
+ function clearCashAudit(){
+   const el=$("cashAudit");
+   if(el){el.hidden=true;el.open=false;el.querySelector("div").textContent=""}
+ }
+ window.addEventListener("sama:profile-changed",clearCashAudit);
+ async function showCashAudit(valid){
+   const el=$("cashAudit");
+   if(!el||!valid()||!(window.samaOnline?.()??navigator.onLine))return;
+   const {data,error}=await getClient().rpc("cash_review_summary",{p_business:getBusinessId(),p_token:window.SamaStaffSession.getSessionToken()});
+   if(!valid()||error||!data?.length)return;
+   el.querySelector("summary").textContent=offlineCopy("Caisse · vérifications nécessaires","Register · review needed","Kees · seetal lii");
+   const list=el.querySelector("div");list.replaceChildren();
+   for(const row of data){
+     const line=document.createElement("p");
+     line.textContent=row.day.split("-").reverse().join("/")+" · "+(row.kind==="sales"?row.n+offlineCopy(" vente(s) hors caisse"," sale(s) outside shifts"," njaay yu bokkul ci kees bi"):offlineCopy("Rapport à comparer à l’historique","Check report against history","Seetal ràppoor bi ak njaay yi"));
+     list.append(line);
+   }
+   el.hidden=false;
+ }
  async function loadReports() {
+  clearCashAudit();
   // Le caissier consulte les rapports journaliers, sans gestion ni renvoi.
   const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
   const cashierReadOnly = role === "cashier" || role === "viewer";
@@ -1951,6 +1997,7 @@ ${cashierReadOnly || report.local_pending ? "" : `
     if (!cashierReadOnly) {
       await checkBusinessOwner();
       const tasks = [getWeeklyReports(), getPeriodicReports()];
+      if(role==="owner")tasks.push(showCashAudit(valid));
       if (isBusinessOwner) tasks.push(loadWeeklyRecipients());
       const outcomes=await Promise.allSettled(tasks);
       for(const outcome of outcomes)if(outcome.status==="rejected")console.warn("Rapports complémentaires indisponibles",outcome.reason);

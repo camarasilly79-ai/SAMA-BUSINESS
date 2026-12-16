@@ -249,6 +249,7 @@
       window.SamaOpenCredits({lines,check,saved(client){
         if(!check())return;
         const amount=total();
+        for(const line of lines){const p=find(line.id);if(p)p.stock=Number(p.stock)-line.quantity}
         if(multi){posCart.clear();$("posReceived").value="";drawPos()}
         else{$("saleProduct").value="";$("saleProductSearch").value="";$("saleQty").value=1}
         selected=initialPrice=originalProduct=null;page=0;review=false;

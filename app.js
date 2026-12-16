@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.6")};
-     reg.active.postMessage("check-111.6",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.8")};
+     reg.active.postMessage("check-111.8",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -415,7 +415,7 @@ function fromCloudProduct(product) {
 function shouldProtectLocalRecordFromCloudMerge(operation) {
   // Les ventes et dépenses rejetées sont déjà annulées localement.
   // Un achat ou retour en conflit conserve son effet local jusqu’à rapprochement.
-  return Boolean(operation && (operation.status !== "blocked" || ["purchase","return"].includes(operation.entity)));
+  return Boolean(operation && (operation.status !== "blocked" || ["purchase","return","credit"].includes(operation.entity)));
 }
 
 async function mergeLocalRecords(storeName, cloudRecords, business, profile) {
@@ -620,10 +620,10 @@ async function refreshConnectionStatus() {
     try { const queue=(await all("sync_queue")).filter(o=>o.business_id===currentBusinessId);
       const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
       const activeId=window.SamaStaffSession?.getActiveProfile?.()?.id;
-      const firstSale=queue.filter(o=>["sale","return","purchase"].includes(o.entity) && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
+      const firstSale=queue.filter(o=>["sale","return","purchase","credit"].includes(o.entity) && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(activeId && firstSale?.operator_id && firstSale.operator_id!==activeId)
         sellerNeeded="Reprendre avec le profil "+(firstSale.operator_name||"ayant enregistré l’opération");
-      needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
+      needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product","credit"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
       pending=queue.filter(o=>o.status!=="blocked").length;blocked=queue.length-pending; } catch(_){}
   }
   const retry=$("retryConnection");
@@ -664,7 +664,7 @@ let registerBusy = false;
 function guardRegisterAction(handler, messageId, sale = false) {
   return async function(event) {
     event.preventDefault();
-    if (registerBusy) return setMessage(messageId,"Une opération est déjà en cours. Patientez.",true);
+    if (registerBusy||window.samaCreditBusy) return setMessage(messageId,"Une opération est déjà en cours. Patientez.",true);
     registerBusy = true;
     try {
       const business = currentBusinessId;
@@ -691,7 +691,7 @@ function guardRegisterAction(handler, messageId, sale = false) {
 
 // L'accusé local et le retrait de la file doivent réussir ensemble.
 function acknowledgeOperation(operation) {
-  const target = operation.entity === "sale" ? "sales" : operation.entity === "expense" ? "expenses" : null;
+  const target = operation.entity==="credit" && operation.payload?.sale_id ? "sales" : operation.entity === "sale" ? "sales" : operation.entity === "expense" ? "expenses" : null;
   return new Promise((resolve,reject) => {
     const tx = db.transaction(target ? ["sync_queue",target] : ["sync_queue"],"readwrite");
     tx.oncomplete = resolve;
@@ -699,7 +699,7 @@ function acknowledgeOperation(operation) {
     const remove = () => tx.objectStore("sync_queue").delete(operation.id);
     if (!target) return remove();
     const store = tx.objectStore(target);
-    const request = store.get(operation.payload[operation.entity + "_id"]);
+    const request = store.get(operation.payload[target==="sales"?"sale_id":"expense_id"]);
     request.onsuccess = () => {
       const row = request.result;
       if (row && (row.business_id !== operation.business_id || row.sync_status === "rejected")) {
@@ -740,7 +740,7 @@ async function syncPendingOperations() {
       if (operation.business_id !== currentBusinessId) continue;
       if (operation.status === "blocked") {
         if(operation.entity==="cash") break;
-        if(["purchase","return"].includes(operation.entity))break;
+        if(["purchase","return","credit"].includes(operation.entity))break;
         // Un rejet définitif ne sera jamais retenté : on le conserve pour audit
         // et on poursuit avec les opérations indépendantes suivantes.
         continue;
@@ -763,11 +763,12 @@ async function syncPendingOperations() {
         continue;
       }
       // Preserve stock and cash ordering until the original seller reconnects.
-      if (["sale","purchase","return"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
+      if (["sale","purchase","return","credit"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
       if (syncProfile.role==="cashier" && !["sale","return"].includes(operation.entity) &&
           !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
       if (Date.parse(operation.nextAttemptAt)>Date.now()) break;
       const supported =
+        (operation.entity==="credit" && operation.action==="sync_credit" && ["owner","manager"].includes(syncProfile.role)) ||
         (operation.entity==="purchase" && operation.action==="submit_purchase" && ["owner","manager"].includes(syncProfile.role)) ||
         (operation.entity==="return" && operation.action==="process_sale_return") ||
         (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
@@ -781,6 +782,16 @@ async function syncPendingOperations() {
       }
 
       try {
+        if(operation.entity==="credit"){
+          const {data,error}=await supabaseClient.rpc("sync_commerce_v110",{
+            p_business:syncBusiness,p_token:window.SamaStaffSession.getSessionToken(),p_kind:"credits",
+            p_after:Number.MAX_SAFE_INTEGER,p_items:operation.payload.records
+          });
+          if(error||!Array.isArray(data?.conflicts)||data.conflicts.length)
+            throw Object.assign(Error(error?.message||"Vérifiez le crédit avant clôture."),{status:error?.code==="P0001"||data?.conflicts?.length?409:503});
+          await acknowledgeOperation(operation);
+          continue;
+        }
         const result=await window.SamaGateway.call(operation.action, operation.payload);
         if(["purchase","return"].includes(operation.entity) && result?.id!==operation.id)
           throw Error("Confirmation manquante. Nouvelle tentative avec la même référence.");
@@ -3826,7 +3837,7 @@ async function submitAdvancedInventory(){
   const lines=[...inventoryDraft].filter(([,value])=>value!=="").map(([id,value])=>({product_id:id,counted:Number(value),expected_updated_at:inventoryData.products.find(p=>p.id===id)?.updated_at}));
   if(lines.length>100){status.textContent="Limite de 100 produits par validation dépassée.";return;}
   if(!lines.length||reason.length<5||reason.length>200||lines.some(r=>!Number.isSafeInteger(r.counted)||r.counted<0||r.counted>1000000000||!r.expected_updated_at)){status.textContent="Vérifiez les quantités et le motif du comptage.";return;}
-  const pending=(await all("sync_queue")).some(o=>o.business_id===currentBusinessId&&o.status!=="blocked"&&["sale","product","purchase","return"].includes(o.entity));
+  const pending=(await all("sync_queue")).some(o=>o.business_id===currentBusinessId&&(o.status!=="blocked"||o.entity==="credit")&&["sale","product","purchase","return","credit"].includes(o.entity));
   if(pending){status.textContent="Synchronisez les opérations en attente avant de valider l’inventaire.";return;}
   if(!confirm("Confirmer la correction des stocks comptés ?"))return;
   const businessId=currentBusinessId,request=inventoryRequest;
@@ -4332,6 +4343,7 @@ function renderSales(sales) {
   const profile = window.SamaStaffSession?.getActiveProfile?.();
   const canProcessReturns = ["owner", "manager", "cashier"].includes(profile?.role);
   const paymentLabels = {
+    credit: offlineCopy("À crédit","On credit","Ci bor"),
     cash: "Espèces",
     wave: "Wave",
     orange_money: "Orange Money",
@@ -4361,7 +4373,7 @@ function renderSales(sales) {
       const returnedQty = Number(item.returnedQuantity || 0);
       const remainingQty = Math.max(0, soldQty - returnedQty);
       const itemReturns = Array.isArray(item.returns) ? item.returns : [];
-      const canReturnLine = !sale.returnsIncomplete && Boolean(item.id) && sale.status === "completed" && remainingQty > 0;
+      const canReturnLine = sale.payment!=="credit" && !sale.returnsIncomplete && Boolean(item.id) && sale.status === "completed" && remainingQty > 0;
 
       return `
         <div class="sale-return-line">
@@ -4431,7 +4443,7 @@ function renderSales(sales) {
         </div>
         <div>${escapeHTML(sale.quantity)} unité(s) · ${escapeHTML(paymentLabels[sale.payment] || sale.payment || "Paiement")}</div>
         <small class="muted">${new Date(sale.date).toLocaleString("fr-FR")}</small>
-        ${canProcessReturns && !items.some(i=>i.id) ? '<p class="muted">Le retour sera disponible après synchronisation du détail des articles.</p>' : ""}
+        ${canProcessReturns && sale.payment!=="credit" && !items.some(i=>i.id) ? '<p class="muted">Le retour sera disponible après synchronisation du détail des articles.</p>' : ""}
         ${saleReturnedQty > 0 ? `
           <div class="sale-return-summary">
             <span data-sama-i18n="returned-total" data-sama-count="${escapeHTML(saleReturnedQty)}">Total retourné : ${saleReturnedQty} unité(s)</span>
@@ -8691,7 +8703,7 @@ async function refreshCashInterface() {
       }
 
       if (difference) {
-        difference.textContent = "En attente de clôture";
+        difference.textContent = register.credit_collected?offlineCopy("Crédits encaissés en espèces · ","Credit repayments in cash · ","Bor yi ñu fey · ")+features.money(register.credit_collected):"En attente de clôture";
       }
 
     } else {
@@ -9102,7 +9114,7 @@ async function showProfileSelection(forceOnline=false) {
     const shop=currentBusinessId;
     all("sync_queue").then(rows=>{
       if(!shop||shop!==currentBusinessId)return;
-      const next=rows.filter(o=>o.business_id===shop && ["sale","return","purchase"].includes(o.entity) && o.status!=="blocked")
+      const next=rows.filter(o=>o.business_id===shop && ["sale","return","purchase","credit"].includes(o.entity) && o.status!=="blocked")
         .sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(!next?.operator_id)return;
       hint.textContent="Opérations en attente · Pour synchroniser, reconnectez "+(next.operator_name||"le profil ayant enregistré l’opération")+".";
@@ -9853,7 +9865,7 @@ window.SamaStaff = (() => {
       const pending=await all("sync_queue");
       if(currentBusinessId!==business || owner!==window.SamaStaffSession.getActiveProfile() || owner?.role!=="owner")
         throw Error("Profil propriétaire requis.");
-      if(pending.some(op=>op.business_id===business && ["sale","purchase","return"].includes(op.entity) && op.operator_id===staff_id && (op.status!=="blocked" || op.entity!=="sale")))
+      if(pending.some(op=>op.business_id===business && ["sale","purchase","return","credit"].includes(op.entity) && op.operator_id===staff_id && (op.status!=="blocked" || op.entity!=="sale")))
         throw Error("Synchronisez les opérations en attente avec ce profil avant de le supprimer.");
       return call("remove_staff",{staff_id,current_pin});
     },

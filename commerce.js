@@ -146,7 +146,106 @@ function report(error){
 }
 function fail(userMessage){throw Object.assign(new Error(),{userMessage})}
 // One business record per store. Read and mutation share a transaction across tabs.
-function local(store,change,mode="edit"){
+// Keep the ledger, stock, sales and queue in one IndexedDB transaction.
+// Import the previous book on first use without replaying historical pickups.
+async function local(store,change,mode="edit",event=null){
+ if(store!=="credits")return legacyLocal(store,change,mode);
+ const key=currentBusinessId,version=generation,actor=profile(),id="ledger-v118:"+key;
+ const same=()=>key===currentBusinessId&&version===generation&&scope===identity()&&actor===profile()&&manage();
+ if(!same())throw Error();
+ let seed;
+ if(!(await getLocalRecord("app_context",id)))seed=await legacyLocal(store,null,"snapshot");
+ if(!same())throw Error();
+ const result=await new Promise((resolve,reject)=>{
+  const tx=db.transaction(event?["app_context","sync_queue","sales","products"]:["app_context"],"readwrite");
+  const ctx=tx.objectStore("app_context"),request=ctx.get(id);
+  let output,reason;
+  tx.onabort=()=>reject(reason||tx.error||Error());
+  tx.oncomplete=()=>resolve(output);
+  request.onsuccess=()=>{
+   try{
+    if(!same()||(change&&!valid()))throw Error();
+    const record=request.result||{id,business_id:key,rows:seed.rows,cursor:seed.cursor};
+    const rows=record.rows;
+    if(change){
+     if(mode==="edit")upgradePayments(rows);
+     const prior=new Map(rows.map(r=>[r.id,JSON.stringify(r)]));
+     change(rows,record);
+     if(mode==="edit"){
+      const changed=rows.filter(r=>prior.get(r.id)!==JSON.stringify(r));
+      for(const row of changed)delete row._saved;
+      if(event)stageCredit(tx,key,actor,event,changed);
+     }
+    }
+    if(change||!request.result)ctx.put(record);
+    output=mode==="snapshot"?{rows,cursor:record.cursor}:rows;
+   }catch(error){reason=error;tx.abort()}
+  };
+ });
+ if(change&&mode==="edit"){
+  notice(tr("En attente de synchronisation","Waiting for sync","Xaar yeesal"));
+  schedule();
+ }
+ return result;
+}
+function stageCredit(tx,key,actor,event,changed){
+ if(!changed.length||changed.length>40)fail(tr("Réglez au maximum 40 retraits à la fois.","Settle up to 40 pickups at once.","Feyal 40 jël rekk ci benn yoon."));
+ const {register_id,occurred_at}=event;
+ const row=changed[0],lines=event.sale?row.lines:[];
+ const payload={register_id,occurred_at,records:changed.map(wire),lines:lines.map(l=>({product_id:l.id}))};
+ if(event.sale){
+  if(changed.length!==1||!lines.length||new Set(lines.map(l=>l.id)).size!==lines.length)throw Error();
+  payload.sale_id=row.id;
+  const items=lines.map(l=>({productId:l.id,productName:l.name,unitPrice:l.price,quantity:l.quantity,lineTotal:l.quantity*l.price}));
+  const products=tx.objectStore("products");
+  let left=lines.length;
+  for(const [i,l] of lines.entries()){
+   const req=products.get(l.id);
+   req.onsuccess=()=>{
+    const p=req.result;
+    if(!p||p.business_id!==key||!Number.isSafeInteger(l.quantity)||l.quantity<=0||!Number.isFinite(Number(p.stock))||Number(p.stock)<l.quantity||Number(p.price)!==l.price||p.name!==l.name){tx.abort();return}
+    items[i].unitCost=Number(p.cost||0);
+    products.put({...p,stock:Number(p.stock)-l.quantity});
+    if(!--left)tx.objectStore("sales").add({id:row.id,business_id:key,register_id,productName:lines.map(l=>l.name).join(" + "),items,
+     quantity:lines.reduce((a,l)=>a+l.quantity,0),total:row.amount,payment:"credit",received:0,change:0,date:occurred_at,status:"completed",sync_status:"pending"});
+   };
+  }
+ }
+ tx.objectStore("sync_queue").add({id:uuid(),business_id:key,operator_id:actor.id,operator_role:actor.role,operator_name:actor.full_name,entity:"credit",action:"sync_credit",payload,status:"pending",attempts:0,createdAt:occurred_at,updatedAt:occurred_at});
+}
+async function creditWrite(sale,change){
+ if(window.samaCreditBusy||registerBusy||posBusy)throw Error();
+ window.samaCreditBusy=true;
+ const key=currentBusinessId,actor=profile();
+ try{
+  const r=await window.SamaFeatures.getTodayRegister();
+  if(!r||r.status!=="open"||r.business_id!==key||Date.parse(r.opened_at)>Date.now())
+   fail(tr("Ouvrez la caisse avant cette opération.","Open the register first.","Ubbil kees bi ba noppi."));
+  if(key!==currentBusinessId||actor!==profile()||!manage())throw Error();
+  const stamp={register_id:r.id,occurred_at:new Date().toISOString()};
+  await local("credits",rows=>change(rows,stamp),"edit",{...stamp,sale});
+  setTimeout(async()=>{
+   if(key!==currentBusinessId||actor!==profile())return;
+   try{
+    await render();
+    await syncPendingOperations();
+    if(key!==currentBusinessId||actor!==profile())return;
+    await refreshCashInterface();
+    schedule();
+   }catch{schedule()}
+  },0);
+ }finally{window.samaCreditBusy=false}
+}
+function allocateCash(rows,amount,stamp){
+ if(!Number.isSafeInteger(amount)||amount<=0||amount>rows.reduce((a,r)=>a+balance(r),0))throw Error();
+ for(const r of [...rows].reverse()){
+  const part=Math.min(amount,balance(r));
+  if(part>0)r.payments.push({id:uuid(),date:day(),time:creditTime(),amount:part,...stamp});
+  amount-=part;
+  if(!amount)break;
+ }
+}
+function legacyLocal(store,change,mode="edit"){
  const key=currentBusinessId, version=generation;
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open("sama-commercial-v1",1);
@@ -212,7 +311,7 @@ function notice(message){
  note.innerHTML='<small role="status"></small> '+button("sync",tr("Synchroniser","Sync","Yeesal"));
  note.querySelector("small").textContent=message;
 }
-note.onclick=e=>{if(e.target.dataset.action==="sync")schedule(0)};
+note.onclick=e=>{if(e.target.dataset.action==="sync")syncPendingOperations().finally(()=>schedule(0))};
 function mergeUpdates(store,rows,updates,blocked){
  const map=new Map(rows.map(row=>[recordKey(store,row),row]));
  for(const {row} of updates){
@@ -226,6 +325,7 @@ function mergeUpdates(store,rows,updates,blocked){
 async function exchange(store,check,business,token,readOnly){
  const snapshot=await local(store,null,"snapshot");
  const {rows,cursor}=snapshot;
+ if(store==="credits"&&(await all("sync_queue")).some(op=>op.business_id===business&&op.entity==="credit"))throw Error();
  const before=JSON.stringify(rows);
  if(store==="credits")upgradePayments(rows);
  const pending=readOnly?[]:rows.filter(row=>!row._saved&&!row._conflict);
@@ -277,6 +377,13 @@ async function synchronize(){
  try{
   check();
   notice(tr("Synchronisation…","Syncing…","Yeesal…"));
+  if(manage()){
+   const queued=(await all("sync_queue")).filter(op=>op.business_id===business&&op.entity==="credit");
+   if(queued.length){
+    notice(queued.some(op=>op.status==="blocked")?tr("Crédit bloqué · vérifiez la caisse avant clôture","Credit blocked · check register","Seetal bor bi bala ngay tëj"):tr("Crédit enregistré sur cet appareil · synchronisation en attente","Credit saved locally · sync pending","Bor bi denc na · xaar yeesal"));
+    return;
+   }
+  }
   let conflicts=0,failed=false;
   const stores=manage()?(plus()?["credits","documents","codes"]:["credits"]):["codes"];
   for(const store of stores){
@@ -530,7 +637,7 @@ async function fastCredit(order){
  <datalist id="fastNames">${names.map(n=>'<option>'+safe(n)+'</option>').join("")}</datalist>
  <div id="usualClients" style="display:flex;gap:6px;flex-wrap:wrap"></div>
  <p id="afterCredit"></p>
- <p>${tr("Carnet uniquement · aucun encaissement ni sortie de stock","Ledger only · no cash or stock change","Kaye rekk · xaalis ak stok soppeekuñu")}</p>
+ <p>${tr("Stock déduit maintenant · espèces à la réception du paiement","Stock deducted now · cash when paid","Stok bi wàññiku na · xaalis bi bu ñu feyee")}</p>
  <button>📒 ${tr("Mettre à crédit","Add to credit","Bind bor")} · ${formatMoney(amount)}</button>
  <div style="overflow-wrap:anywhere;max-height:24vh;overflow:auto">${order.lines.map(r=>'<p>'+safe(r.quantity+" × "+r.name)+' · '+formatMoney(r.price*r.quantity)+'</p>').join("")}</div>
  </form>`;
@@ -552,12 +659,12 @@ async function fastCredit(order){
  if(!client||save.disabled||!order.check()||!Number.isSafeInteger(amount)||amount<=0||amount>999999999999)return;
  save.disabled=true;$("bookBack").disabled=true;book.oncancel=e=>e.preventDefault();
  try{
- await local("credits",all=>{
+ await creditWrite(true,(all,stamp)=>{
  if(!order.check()||!book.open||ticket!==monthlyVersion)throw Error();
- all.unshift({id:uuid(),client,goods,lines:order.lines.map(({name,quantity,price})=>({name,quantity,price})),amount,date:day(),time:creditTime(),monthly:true,due:null,payments:[]});
+ all.unshift({id:uuid(),client,goods,...stamp,lines:order.lines.map(({id,name,quantity,price})=>({id,name,quantity,price})),amount,date:day(),time:creditTime(),monthly:true,due:null,payments:[]});
  });
  if(ticket===monthlyVersion){book.close();order.saved(client)}
- }catch{save.disabled=false;alert(unavailable())}
+ }catch(e){save.disabled=false;alert(e?.userMessage||unavailable())}
  finally{$("bookBack").disabled=false;book.oncancel=null}
  };
  }catch{if(ticket===monthlyVersion)host.textContent=unavailable()}
@@ -595,8 +702,9 @@ async function monthly(month,selected=""){
  <strong>📦 ${title}</strong>
  <input aria-label="${tr("Mois","Month","Weer")}" id="creditMonth" type="month" value="${month}" max="${today}">
  <div class="crStats"><div>${tr("Retraits","Pickups","Jël yi")}<b>${formatMoney(gross)}</b></div><div>${tr("Réglé","Paid","Fey na")}<b>${formatMoney(gross-owed)}</b></div><div>${tr("Reste du mois","Outstanding","Li des")}<b>${formatMoney(owed)}</b></div></div>
- <p class="crHint">${tr("Hors ventes, stock et caisse.","Separate from sales, stock and cash.","Bokk ul ci njaay, stok ak kees.")}</p>
- <details id="pickup" ${month===today?"":"hidden"}><summary>＋ ${tr("Ajouter un retrait","Add pickup","Bind jël")}</summary>
+ <button id="stockPickup" type="button">🛒 ${tr("Retrait avec produits","Product pickup","Jël ay marsandises")}</button>
+ <p class="crHint">${tr("Pour déduire le stock, utilisez Vente rapide → À crédit. Les saisies libres restent hors stock. Les remboursements entrent en caisse.","Use Quick sale → On credit to deduct stock. Manual entries leave stock unchanged. Cash repayments enter the register.","Ngir wàññi stok bi, jëfal Njaay → Ci bor. Bind ak loxo du wàññi stok. Fey bor dafay dugg ci kees bi.")}</p>
+ <details id="pickup" ${month===today?"":"hidden"}><summary>＋ ${tr("Note libre · sans stock","Manual note · no stock","Bind ak loxo · amul stok")}</summary>
  <form id="pickupForm">
  <label>${tr("Client + téléphone ou référence","Customer + phone or reference","Kiliyaan ak telefon walla lim")}<input name="person" required maxlength="90" list="knownClients"></label>
  <datalist id="knownClients">${names.map(n=>'<option>'+safe(n)+'</option>').join("")}</datalist>
@@ -605,6 +713,13 @@ async function monthly(month,selected=""){
  <button ${valid()?"":"disabled"}>${tr("Enregistrer le retrait","Save pickup","Denc jël bi")}</button></form></details>
  <input type="search" id="findCredit" placeholder="🔍 ${tr("Rechercher un client","Find customer","Seet kiliyaan")}">
  <div id="monthList"></div>`;
+ $("stockPickup").onclick=()=>{
+   book.close();
+   if(!$("qsCredit")?.closest("dialog[open]")){
+    document.querySelector('[data-view="sales"]')?.click();
+    document.querySelector(".qs-launch")?.click();
+   }
+ };
  $("allStatements").onclick=()=>openStatement();
  $("creditMonth").onchange=e=>{const m=e.target.value;if(/^\d{4}-(0[1-9]|1[012])$/.test(m)&&m<=today)monthly(m);else e.target.value=month};
  const list=$("monthList"),entries=Array.from(groups).sort((a,b)=>Number(!!total(b[1]))-Number(!!total(a[1])));
@@ -617,23 +732,27 @@ async function monthly(month,selected=""){
  card.innerHTML='<summary>'+safe(person)+'<b>'+(due?formatMoney(due):tr("✓ Soldé","✓ Paid","✓ Fey na"))+'</b></summary>'+
  '<button data-statement>▤ '+caption()+' · PDF</button>'+
  items.map(r=>'<article><strong>'+safe(dated(r))+'</strong>'+recordLines(r).map(l=>'<p>'+safe(l)+'</p>').join("")+'<b>'+formatMoney(r.amount)+'</b>'+r.payments.map(p=>'<p class="crPaid">✓ '+safe(dated(p))+' · −'+formatMoney(p.amount)+'</p>').join("")+'</article>').join("")+
- (conflict?tr("⚠ Conflit à vérifier","⚠ Check conflict","⚠ Seetal bor bi"):due&&valid()?'<button data-settle>'+tr("Solder le mois","Settle month","Fey weer wi")+' · '+formatMoney(due)+'</button>':'')+
- (valid()?'<button data-more>＋ '+tr("Autre retrait","Another pickup","Beneen jël")+'</button>':'');
+ (conflict?tr("⚠ Conflit à vérifier","⚠ Check conflict","⚠ Seetal bor bi"):due&&valid()?'<button data-settle>'+tr("Encaisser en espèces","Collect cash","Jot xaalis")+' · '+formatMoney(due)+'</button>':'')+
+ (valid()?'<button data-more>＋ '+tr("Note sans stock","Note without stock","Bind ak loxo")+'</button>':'');
  card.querySelector("[data-statement]").onclick=()=>openStatement(person,month);
  const more=card.querySelector("[data-more]");
  if(more)more.onclick=()=>{if(month!==today)return monthly(today, key).then(()=>{if(book.open)fill(person)});fill(person)};
  const pay=card.querySelector("[data-settle]");
  if(pay)pay.onclick=async()=>{
- if(ticket!==monthlyVersion||!confirm(person+" · "+month+"\n"+tr("Paiement reçu ?","Payment received?","Jot nga xaalis bi ?")+" "+formatMoney(due)))return;
+ if(ticket!==monthlyVersion||pay.disabled)return;
+ const amount=Number(prompt(tr("Espèces reçues · montant partiel ou total","Cash received · partial or full","Xaalis bi nga jot"),String(due)));
+ if(!amount)return;
+ if(!Number.isSafeInteger(amount)||amount<0||amount>due)return alert(tr("Montant invalide","Invalid amount","Xaalis bi baaxul"));
+ if(!confirm(person+" · "+formatMoney(amount)+" · "+tr("Espèces reçues ?","Cash received?","Jot nga xaalis bi ?")))return;
  pay.disabled=true;
  try{
- await local("credits",all=>{
+ await creditWrite(false,(all,stamp)=>{
  if(ticket!==monthlyVersion||!book.open)throw Error();
  const live=all.filter(r=>monthlyKey(r)===month&&clientKey(r.client)===key);
  if(total(live)!==due||live.length!==items.length||live.some(r=>r._conflict||!items.some(x=>x.id===r.id&&balance(x)===balance(r))))throw Error();
- for(const r of live)if(balance(r)>0)r.payments.push({id:uuid(),date:day(),time:creditTime(),amount:balance(r)});
+ allocateCash(live,amount,stamp);
  });
- }catch{alert(tr("Solde à vérifier. Rechargez le carnet.","Check the balance. Reopen the book.","Seetal li des. Ubbiwaatal kaye bi."))}
+ }catch(e){alert(e?.userMessage||tr("Solde à vérifier. Rechargez le carnet.","Check the balance. Reopen the book.","Seetal li des. Ubbiwaatal kaye bi."))}
  if(ticket===monthlyVersion)await monthly(month,key);
  };
  list.append(card);
@@ -683,7 +802,7 @@ async function showCredits(){
  const rows=(await local("credits")).filter(r=>!r.monthly);
  if(version!==generation||scope!==identity()||!panel.open)return;
  const advanced=plus();
- body.innerHTML='<p>'+tr("Attendez la synchronisation avant d’effacer les données locales. Sans effet sur les ventes et la caisse.","Wait for sync before clearing local data. Sales and cash are unchanged.","Xaaral yeesal bi bala ngay far xibaar yi. Du soppi njaay ak kese bi.")+'</p>'+
+ body.innerHTML='<p>'+tr("Note libre sans sortie de stock. Les remboursements entrent en caisse en espèces.","Manual notes leave stock unchanged. Repayments enter the register as cash.","Bind ak loxo du wàññi stok. Fey bor dafay dugg ci kees bi.")+'</p>'+
  '<form id="creditForm"><label>'+tr("Client et référence","Customer and reference","Kiliyaan ak lim bi")+'<input name="client" maxlength="90" required></label><label>'+tr("Produit et quantité (facultatif)","Item and quantity (optional)","Mbir ak lim (su la neexee)")+'<input name="goods" maxlength="120"></label><label>FCFA<input name="amount" type="number" inputmode="numeric" min="1" max="999999999999" required></label>'+
  (advanced?'<label>'+tr("Échéance","Due date","Bésub fey")+'<input name="due" type="date"></label>':'')+
  '<button '+(valid()?'':'disabled')+'>'+tr("Inscrire le crédit","Record credit","Bind bor bi")+'</button></form><strong>'+tr("Reste à recevoir","Outstanding","Li des")+' · '+formatMoney(rows.reduce((a,r)=>a+balance(r),0))+'</strong>'+
@@ -714,15 +833,15 @@ async function showCredits(){
  if(b.dataset.action==="statement")return openStatement(r.client);
  if(b.dataset.action==="remind"&&plus())return whatsapp([currentBusinessName,r.client,tr("Solde restant","Outstanding","Li des")+" · "+formatMoney(balance(r)),r.due].filter(Boolean).join("\n"));
  if(b.dataset.action!=="pay")return;
- const value=prompt(tr("Montant reçu en FCFA","Amount received in FCFA","Li nga jot ci FCFA"));
+ const value=prompt(tr("Espèces reçues en FCFA","Cash received in FCFA","Li nga jot ci FCFA"));
  if(!value)return;
  const amount=Number(value);
- try{await local("credits",list=>{
+ try{await creditWrite(false,(list,stamp)=>{
  const row=list.find(x=>x.id===r.id);
  if(!Number.isSafeInteger(amount)||amount<=0||amount>balance(row))throw Error();
- if(row._conflict)throw Error();
- row.payments.push({id:uuid(),date:day(),time:creditTime(),amount});
- });await showCredits()}catch{alert(unavailable())}
+ if(row._conflict||balance(row)!==balance(r))throw Error();
+ allocateCash([row],amount,stamp);
+ });await showCredits()}catch(e){alert(e?.userMessage||unavailable())}
  };
  }catch{body.textContent=unavailable()}
 }
