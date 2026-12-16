@@ -81,16 +81,16 @@ async function showOfflineReadiness(session){
  if(!note||!profile||!session.hasGrant()||!session.grantStored())return;
  const deadline=session.localDeadline();
  const ready=offlineCopy("PIN utilisable sans Internet jusqu’au ","Offline PIN access until ","Dugg ak PIN ba ")+deadline;
- if(!samaOnline()){note.textContent=ready;return}
  note.textContent=offlineCopy("Préparation hors connexion… Garde l’application ouverte.","Preparing offline access… Keep the app open.","Xaaral, bul tëj aplikasiyoŋ bi.");
  try{
    if(!navigator.serviceWorker)throw Error();
-   const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),30000))]);
+   let timeout;
+   const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),samaOnline()?30000:4000)})]).finally(()=>clearTimeout(timeout));
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.2")};
-     reg.active.postMessage("check-112.2",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.4")};
+     reg.active.postMessage("check-112.4",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;

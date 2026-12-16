@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-mobile-v112.2";
+const CACHE = "sama-business-shell-mobile-v112.4";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -13,8 +13,8 @@ const CORE_FILES = [
   "./privacy.html",
   "./install.js?v=75",
   "./styles.css?v=release88",
-  "./features.js?v=112.2",
-  "./app.js?v=112.2",
+  "./features.js?v=112.4",
+  "./app.js?v=112.4",
   "./commerce.js?v=112",
   "./compact-nav.js?v=111.3.2",
   "./compact-nav.css?v=111.3.2",
@@ -57,6 +57,7 @@ async function installShell(){
    try{
     const response=await fetch(request);
     if(!response.ok||response.redirected)throw Error("Invalid shell asset");
+    if(url!==shell&&/^text\/html/i.test(response.headers.get("Content-Type")||""))throw Error("Unexpected HTML asset");
     if(url===shell){
      const html=await response.clone().text();
      if(![...files].filter(f=>f.includes(".js?v=")||f.includes(".css?v=")).every(f=>html.includes(f.slice(BASE.length))))throw Error("Inconsistent release");
@@ -82,8 +83,8 @@ self.addEventListener("activate",event=>event.waitUntil((async()=>{
  await Promise.all((await caches.keys()).filter(k=>k.startsWith("sama-business-shell-")&&k!==CACHE).map(k=>caches.delete(k)));
 })()));
 self.addEventListener("message",event=>{
- if(event.data!=="check-112.2"||!event.ports[0])return;
- event.waitUntil(caches.open(CACHE).then(available).then(ok=>event.ports[0].postMessage(ok?"ready-112.2":"missing")));
+ if(event.data!=="check-112.4"||!event.ports[0])return;
+ event.waitUntil(caches.open(CACHE).then(available).then(ok=>event.ports[0].postMessage(ok?"ready-112.4":"missing")));
 });
 self.addEventListener("fetch",event=>{
  const request=event.request;
