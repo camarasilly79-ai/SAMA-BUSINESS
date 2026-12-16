@@ -261,8 +261,24 @@ Deno.serve(async (req: Request) => {
       const from=typeof body.from==="string"?Date.parse(body.from):NaN;
       const to=typeof body.to==="string"?Date.parse(body.to):NaN;
       if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from||to-from>32*86400000||to>Date.now()+86400000) return json({error:"Période invalide."},400);
+      if(body.journal===true){
+        const kind=body.kind??"all",actor=body.actor??"all",cursor=body.cursor??null;
+        const uuid=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+        if(!["all","sale","expense","return","open","close","product"].includes(kind)||
+           (!["all","none"].includes(actor)&&!uuid(actor))||
+           (cursor!==null&&(!uuid(cursor.id)||!["sale","expense","return","open","close","create","edit","archive"].includes(cursor.kind)||
+             typeof cursor.event_at!=="string"||!Number.isFinite(Date.parse(cursor.event_at)))))
+          return json({error:"Filtre invalide."},400);
+        const {data,error}=await admin.rpc("gateway_team_journal_1129",{
+          p_business_id:businessId,p_from:new Date(from).toISOString(),p_to:new Date(to).toISOString(),
+          p_kind:kind,p_actor:actor,p_cursor:cursor?{id:cursor.id,kind:cursor.kind,event_at:cursor.event_at}:null
+        });
+        if(error)throw error;
+        result={events:(data||[]).slice(0,20),more:(data||[]).length>20};
+      }else{
       const {data,error}=await admin.rpc("gateway_team_activity",{p_business_id:businessId,p_from:new Date(from).toISOString(),p_to:new Date(to).toISOString()});
       if(error)throw error;result=data||[];
+      }
     } else if (action === "process_sale_return") {
       const returnId = typeof body.return_id === "string" ? body.return_id : "";
       const saleId = typeof body.sale_id === "string" ? body.sale_id : "";
@@ -508,7 +524,7 @@ Deno.serve(async (req: Request) => {
       }
       const checked = action === "update_product" && typeof body.expected_updated_at === "string";
       if(checked && Number.isNaN(Date.parse(body.expected_updated_at))) return json({error:"Version produit invalide."},400);
-      const { data, error } = await admin.rpc(checked ? "gateway_update_product_checked" : "gateway_save_product_with_stock", {
+      const { data, error } = await admin.rpc("gateway_product_event_1129", {
         p_product_id: productId,
         p_business_id: businessId,
         p_name: name,
@@ -518,7 +534,7 @@ Deno.serve(async (req: Request) => {
         p_low_stock_threshold: threshold,
         p_category_id: categoryId,
         p_staff_id: session.staff_id || null,
-        ...(checked ? {p_expected_updated_at:body.expected_updated_at} : {p_is_create:action === "create_product"})
+        p_action:action==="create_product"?"create":"edit",p_expected_updated_at:checked?body.expected_updated_at:null
       });
       if (error) { if (/Conflit de stock|Produit introuvable/.test(error.message)) return json({error:error.message},409); throw error; }
       if (!data?.id) return json({ error: "Le produit n'a pas été confirmé." }, 500);
@@ -528,13 +544,12 @@ Deno.serve(async (req: Request) => {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
         return json({ error: "Identifiant produit invalide." }, 400);
       }
-      const { data, error } = await admin.from("products").update({
-        is_active: false, updated_at: new Date().toISOString()
-      }).eq("id", productId).eq("business_id", businessId)
-        .select("id,is_active").maybeSingle();
-      if (error) throw error;
-      if (!data) return json({ error: "Produit introuvable dans ce commerce." }, 404);
-      result = data;
+      const {data,error}=await admin.rpc("gateway_product_event_1129",{
+        p_business_id:businessId,p_product_id:productId,p_staff_id:session.staff_id||null,p_action:"archive"
+      });
+      if(error)throw error;
+      if(!data?.id)return json({error:"Produit introuvable dans ce commerce."},404);
+      result={id:data.id,is_active:data.is_active};
     } else if (action === "get_weekly_reports") {
       const { data, error } = await admin.from("weekly_reports")
         .select("id,business_id,week_start,week_end,status,snapshot,generated_at,generated_by,email_status,email_error,email_sent_at,created_at,updated_at")

@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.8")};
-     reg.active.postMessage("check-112.8",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-112.9")};
+     reg.active.postMessage("check-112.9",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -476,7 +476,8 @@ async function mergeLocalRecords(storeName, cloudRecords, business, profile,vers
    FILE D'ATTENTE DE SYNCHRONISATION
    ============================================================ */
 
-async function queueSyncOperation(entity, action, payload, product) {
+async function queueSyncOperation(entity, action, payload, product,actor) {
+  if(!actor?.id||actor!==window.SamaStaffSession?.getActiveProfile?.())throw Error("Profil modifié.");
   if (!currentBusinessId) {
     throw new Error("Commerce introuvable : opération hors connexion non enregistrée.");
   }
@@ -485,6 +486,7 @@ async function queueSyncOperation(entity, action, payload, product) {
     id: uuid(),
     business_id: currentBusinessId,
     entity,
+    operator_id:actor.id,operator_role:actor.role,operator_name:actor.full_name,
     action,
     payload,
     status: "pending",
@@ -500,7 +502,7 @@ async function queueSyncOperation(entity, action, payload, product) {
     const products=tx.objectStore("products"),lookup=products.get(product.id);
     lookup.onsuccess=()=>{
       const prior=lookup.result;
-      if(currentBusinessId!==operation.business_id||prior&&prior.business_id!==currentBusinessId){tx.abort();return}
+      if(actor!==window.SamaStaffSession.getActiveProfile()||currentBusinessId!==operation.business_id||prior&&prior.business_id!==currentBusinessId){tx.abort();return}
       if(action==="deactivate_product")products.delete(product.id);
       else products.put(product);
       savePending(tx,operation);
@@ -644,7 +646,7 @@ async function refreshConnectionStatus() {
     try { const queue=(await all("sync_queue")).filter(o=>o.business_id===currentBusinessId);
       const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
       const activeId=window.SamaStaffSession?.getActiveProfile?.()?.id;
-      const firstSale=queue.filter(o=>["sale","return","purchase","credit"].includes(o.entity) && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
+      const firstSale=queue.filter(o=>["sale","return","purchase","credit","product","expense","cash"].includes(o.entity) && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(activeId && firstSale?.operator_id && firstSale.operator_id!==activeId)
         sellerNeeded="Reprendre avec le profil "+(firstSale.operator_name||"ayant enregistré l’opération");
       needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product","credit"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
@@ -918,7 +920,7 @@ async function drainPending(manual=false){
         continue;
       }
       // Preserve stock and cash ordering until the original seller reconnects.
-      if (["sale","purchase","return","credit"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
+      if (["sale","purchase","return","credit","product","expense","cash"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
       if (syncProfile.role==="cashier" && !["sale","return"].includes(operation.entity) &&
           !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
       if (!manual&&Date.parse(operation.nextAttemptAt)>Date.now()) break;
@@ -2646,9 +2648,101 @@ function updateStaffPinVisibility() {
   if (pin) pin.required = true;
 }
 
+let journalEpoch=0;
+function journalAllowed(){
+ return window.SamaStaffSession?.getActiveProfile?.()?.role==="owner" &&
+  ["business","premium"].includes(getEffectiveSubscriptionPlan()) && subscriptionAllowsNewWrites(currentSubscription);
+}
+function resetJournal(){
+ journalEpoch++;
+ $("journalBody")?.replaceChildren();
+ if($("teamJournal"))$("teamJournal").hidden=true;
+}
+function openJournal(profiles,shop,owner,from,to){
+ if(!journalAllowed()||shop!==currentBusinessId||owner!==window.SamaStaffSession.getActiveProfile())return;
+ const root=$("journalBody"),t=offlineCopy,epoch=++journalEpoch;
+ const valid=()=>epoch===journalEpoch&&shop===currentBusinessId&&owner===window.SamaStaffSession.getActiveProfile()&&journalAllowed();
+ const make=(parent,tag,text="")=>{
+   const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+ };
+ const labels={
+   sale:"🛒 "+t("Vente","Sale","Jaay"),expense:"💸 "+t("Dépense","Expense","Génne"),
+   return:"↩️ "+t("Retour","Return","Delloo"),open:"🔓 "+t("Ouverture de caisse","Register opened","Ubbi kees"),
+   close:"🔒 "+t("Clôture de caisse","Register closed","Tëj kees"),
+   create:"📦 "+t("Produit ajouté","Product added","Yëf bu bees"),
+   edit:"✏️ "+t("Produit modifié","Product edited","Soppi yëf"),
+   archive:"📥 "+t("Produit retiré","Product archived","Dindi yëf")
+ };
+ const none=t("Non attribué","Unassigned","Kenn féñul");
+ const noStaff=t("Propriétaire ou non attribué","Owner or unassigned","Boroom bitig walla kenn féñul");
+ root.replaceChildren();$("teamJournal").hidden=false;
+ make(root,"small",t("Produits · heure de confirmation par le serveur.","Products · time confirmed by the server.","Yëf yi · waxtu wi serveur bi feddali."));
+ const filters=make(root,"div");
+ filters.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:10px 0";
+ function select(title,pairs){
+   const el=make(filters,"select");el.setAttribute("aria-label",title);
+   el.style.cssText="width:100%;min-width:0;min-height:46px;font-size:16px";
+   for(const [value,name] of pairs)make(el,"option",name).value=value;
+   el.onchange=()=>load(null,[]);return el;
+ }
+ const allKinds=t("Toutes les actions","All actions","Jëf yépp");
+ const kind=select(allKinds,[["all",allKinds],...["sale","expense","return","open","close"].map(k=>[k,labels[k]]),["product","📦 "+t("Produits","Products","Yëf yi")]]);
+ const everyone=t("Tous les profils","All profiles","Profil yépp");
+ const person=select(everyone,[["all",everyone],["none",noStaff],...profiles.filter(p=>p.id).map(p=>[p.id,p.full_name||none])]);
+ const note=make(root,"p");note.setAttribute("role","status");
+ const feed=make(root,"div"),pager=make(root,"div");
+ pager.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0";
+ function button(label,handler){
+   const b=make(pager,"button",label);b.type="button";b.className="secondary-button";
+   b.style.cssText="min-height:46px;flex:1";b.onclick=handler;
+ }
+ const date=new Intl.DateTimeFormat($("language").value==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar",dateStyle:"short",timeStyle:"medium",hourCycle:"h23"});
+ function line(e){
+   const card=make(feed,"article");card.style.cssText="background:#fff;border:1px solid #d5e5dd;border-radius:14px;padding:12px;margin-top:8px;overflow-wrap:anywhere;display:grid;gap:5px;color:#123c32";
+   const who=e.person||(e.staff_id?none:e.details?t("Propriétaire","Owner","Boroom bitig"):noStaff);
+   make(card,"strong",labels[e.kind]+" · "+who);
+   make(card,"small",date.format(new Date(e.event_at))+" · Dakar");
+   if(e.label)make(card,"div",String(e.label));
+   if(e.items)make(card,"div",e.items);
+   const d=e.details;
+   if(e.amount!=null){
+     const was=d?.price!=null&&d.price!==e.amount?formatMoney(d.price)+" → ":"";
+     make(card,"strong",(d?t("Prix","Price","Njëg")+" · ":"")+was+formatMoney(e.amount));
+   }
+   if(d?.stock!=null)make(card,"div","Stock · "+(d.before!=null&&d.before!==d.stock?d.before+" → ":"")+d.stock);
+ }
+ let seq=0;
+ async function load(cursor,history){
+   if(!valid())return;
+   const turn=++seq;
+   feed.replaceChildren();pager.replaceChildren();note.textContent=t("Chargement…","Loading…","Xaaral…");
+   try{
+     const data=await window.SamaGateway.call("get_team_activity",{journal:true,kind:kind.value,actor:person.value,from,to,cursor});
+     if(!valid()||seq!==turn)return;
+     if(!Array.isArray(data?.events))throw Error();
+     const events=data.events;
+     note.textContent=events.length?t("Page","Page","Xët")+" "+(history.length+1):t("Aucune opération pour ce choix.","No matching activity.","Amul jëf bu méngoo.");
+     for(const e of events)line(e);
+     if(history.length)button(t("‹ Retour","‹ Back","‹ Dellu"),()=>load(history.at(-1),history.slice(0,-1)));
+     if(data.more&&events.length){
+       const {id,event_at,kind}=events.at(-1);
+       button(t("Suite ›","Next ›","Li ci topp ›"),()=>load({id,event_at,kind},[...history,cursor]));
+     }
+     if(turn>1&&root.getBoundingClientRect().top<0)root.scrollIntoView({block:"start"});
+   }catch{
+     if(!valid()||seq!==turn)return;
+     feed.replaceChildren();pager.replaceChildren();
+     note.textContent=t("Journal indisponible.","Activity log unavailable.","Jaar-jaar bi jotul.");
+     button(t("Réessayer","Retry","Jéemaat"),()=>load(cursor,history));
+   }
+ }
+ void load(null,[]);
+}
+
 let teamActivityRequest=0;
 function clearTeamActivity(){
   teamActivityRequest++;
+  resetJournal();
   if($("businessTeamActivity")) $("businessTeamActivity").hidden=true;
   for(const id of ["teamActivitySummary","teamActivityList","teamActivityStatus"]) if($(id)) $(id).textContent="";
 }
@@ -2657,7 +2751,8 @@ async function loadTeamActivity(){
   if(!section)return;
   if(window.SamaStaffSession?.getActiveProfile?.()?.role!=="owner" || !["business","premium"].includes(getEffectiveSubscriptionPlan()) || !subscriptionAllowsNewWrites(currentSubscription,Date.now())){clearTeamActivity();return;}
   section.hidden=false;
-  const request=++teamActivityRequest,businessId=currentBusinessId;
+  resetJournal();
+  const request=++teamActivityRequest,businessId=currentBusinessId,actor=window.SamaStaffSession.getActiveProfile();
   const summary=$("teamActivitySummary"),list=$("teamActivityList"),status=$("teamActivityStatus");
   summary.textContent="";list.textContent="";status.textContent="Chargement de l’activité…";
   if(!(window.samaOnline?.()??navigator.onLine)){status.textContent="Connectez-vous à Internet pour consulter l’activité de l’équipe.";return;}
@@ -2666,15 +2761,16 @@ async function loadTeamActivity(){
     const start=new Date(getDakarDateKey()+"T00:00:00Z");start.setUTCDate(start.getUTCDate()-count+1);
     const end=new Date(getDakarDateKey()+"T00:00:00Z");end.setUTCDate(end.getUTCDate()+1);
     const data=await window.SamaGateway.call("get_team_activity",{from:start.toISOString(),to:end.toISOString()});
-    if(request!==teamActivityRequest||businessId!==currentBusinessId||window.SamaStaffSession?.getActiveProfile?.()?.role!=="owner")return;
+    if(request!==teamActivityRequest||businessId!==currentBusinessId||actor!==window.SamaStaffSession?.getActiveProfile?.()||!journalAllowed())return;
     const rows=Array.isArray(data)?data:[];
+    openJournal(rows,businessId,actor,start.toISOString(),end.toISOString());
     const sum=k=>rows.reduce((a,r)=>a+Number(r[k]||0),0);
     const metrics=[["Ventes confirmées",sum("sales_count")],["Chiffre d'affaires brut",formatMoney(sum("sales_total"))],["Dépenses",formatMoney(sum("expenses_total"))],["Retours et remboursements",formatMoney(sum("returns_total"))]];
     summary.innerHTML=metrics.map(([label,value])=>'<div><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value)+'</strong></div>').join("");
-    const labels={manager:"Gestionnaire",cashier:"Caissier",viewer:"Consultation",owner:"Sans profil attribué / propriétaire"};
+    const labels={manager:"Gestionnaire",cashier:"Caissier",viewer:"Consultation",owner:offlineCopy("Propriétaire ou non attribué","Owner or unassigned","Boroom bitig walla kenn féñul")};
     list.innerHTML=rows.map(r=>{
       const fields=[["Nombre de ventes",r.sales_count],["Total des ventes",formatMoney(r.sales_total)],["Dépenses",formatMoney(r.expenses_total)],["Retours et remboursements",formatMoney(r.returns_total)],["Ouvertures de caisse",r.opened_count],["Clôtures de caisse",r.closed_count]];
-      return '<article class="team-activity-card"><div class="team-activity-person"><div class="team-activity-avatar" aria-hidden="true">'+escapeHTML((r.full_name||"SB").slice(0,2).toUpperCase())+'</div><div><strong>'+escapeHTML(r.full_name||labels.owner)+'</strong><small>'+escapeHTML(labels[r.role]||r.role)+'</small></div><span class="team-activity-state" data-active="'+String(r.is_active!==false)+'">'+(r.is_active===false?"Désactivé":"Actif")+'</span></div><div class="team-activity-fields">'+fields.map(([label,value])=>'<div><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value??0)+'</strong></div>').join("")+'</div><small class="muted"><span>Dernière activité</span> : '+escapeHTML(r.last_seen_at?new Date(r.last_seen_at).toLocaleString($("language")?.value==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar"}):"—")+'</small></article>';
+      return '<article class="team-activity-card"><div class="team-activity-person"><div class="team-activity-avatar" aria-hidden="true">'+escapeHTML((r.full_name||"SB").slice(0,2).toUpperCase())+'</div><div><strong data-sama-user-text>'+escapeHTML(r.full_name||labels.owner)+'</strong><small>'+escapeHTML(labels[r.role]||r.role)+'</small></div><span class="team-activity-state" data-active="'+String(r.is_active!==false)+'">'+(r.is_active===false?"Désactivé":"Actif")+'</span></div><div class="team-activity-fields">'+fields.map(([label,value])=>'<div><small>'+escapeHTML(label)+'</small><strong>'+escapeHTML(value??0)+'</strong></div>').join("")+'</div><small class="muted"><span>Dernière activité</span> : '+escapeHTML(r.last_seen_at?new Date(r.last_seen_at).toLocaleString($("language")?.value==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar"}):"—")+'</small></article>';
     }).join("");
     status.textContent="";
   }catch(error){if(request===teamActivityRequest&&businessId===currentBusinessId)status.textContent=error.message||"Activité de l’équipe indisponible.";}
@@ -2742,6 +2838,9 @@ function setupTeamSettings() {
   setupInventoryReports();
   $("teamActivityPeriod")?.addEventListener("change",loadTeamActivity);
   $("teamActivityRefresh")?.addEventListener("click",loadTeamActivity);
+  $("language")?.addEventListener("change",()=>{
+    if($("businessTeamActivity")&&!$("businessTeamActivity").hidden)void loadTeamActivity();
+  });
   window.addEventListener("sama:profile-changed",clearTeamActivity);
   $("staffRole")?.addEventListener("change", updateStaffPinVisibility);
   updateStaffPinVisibility();
@@ -4960,7 +5059,7 @@ async function addProduct(event) {
   event.preventDefault();
   if(!requireCurrentSubscriptionWrite("productMessage")) return;
 
-  const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  const productActor=window.SamaStaffSession?.getActiveProfile?.(),productRole=productActor?.role;
   if (!["owner", "manager"].includes(productRole)) {
     setMessage("productMessage", "Ce profil ne peut pas ajouter ou modifier des produits.", true);
     return;
@@ -5020,7 +5119,7 @@ async function addProduct(event) {
   try {
     // Si Internet est indisponible, conserver le produit localement.
     if (!(window.samaOnline?.()??navigator.onLine)) {
-      await queueSyncOperation("product", action, payload,localProduct);
+      await queueSyncOperation("product", action, payload,localProduct,productActor);
 
       setMessage(
         "productMessage",
@@ -5067,7 +5166,7 @@ async function addProduct(event) {
         }
 
         // Une erreur réseau temporaire déclenche la file d'attente.
-        await queueSyncOperation("product", action, payload,localProduct);
+        await queueSyncOperation("product", action, payload,localProduct,productActor);
 
         setMessage(
           "productMessage",
@@ -5102,7 +5201,7 @@ async function addProduct(event) {
 
 
 async function editProduct(productId) {
-  const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  const productActor=window.SamaStaffSession?.getActiveProfile?.(),productRole=productActor?.role;
   if (!["owner", "manager"].includes(productRole)) return;
 
   const products = await all("products");
@@ -5146,7 +5245,7 @@ async function editProduct(productId) {
 
 async function deleteProduct(productId) {
   if(!requireCurrentSubscriptionWrite("productMessage")) return;
-  const productRole = window.SamaStaffSession?.getActiveProfile?.()?.role;
+  const productActor=window.SamaStaffSession?.getActiveProfile?.(),productRole=productActor?.role;
   if (!["owner", "manager"].includes(productRole)) return;
 
   const product = (await all("products")).find(
@@ -5164,7 +5263,7 @@ async function deleteProduct(productId) {
 
   try {
     if (!(window.samaOnline?.()??navigator.onLine)) {
-      await queueSyncOperation("product","deactivate_product",{product_id:productId},product);
+      await queueSyncOperation("product","deactivate_product",{product_id:productId},product,productActor);
       setMessage(
         "productMessage",
         "Produit retiré du téléphone. Désactivation sur le serveur en attente."
@@ -5408,6 +5507,7 @@ async function addExpense(event) {
     id: uuid(),
     business_id: currentBusinessId,
     entity: "expense",
+    operator_id:profile.id,operator_role:profile.role,operator_name:profile.full_name,
     action: "create_expense_idempotent",
     payload,
     status: "pending",
@@ -8830,6 +8930,8 @@ for(const [source,[en,wo]] of Object.entries({
   "Produits actifs, ventes, dépenses et crédits clients. Les articles locaux sont conservés. Vérifiez aussi votre caisse et vos rapports.":["Active products, sales, expenses and customer credit. Local items are kept. Also check your register and reports.","Yëf yi, jaay yi, génne yi ak boru kiliyaan yi. Yëf yi ci telefon bi dañuy des. Seetal it sa kees ak say rapoor."],
   "Actualiser la liste":["Refresh devices","Yeesal lim bi"],
   "Le blocage concerne cette boutique et ce navigateur. Hors connexion, le PIN peut rester utilisable jusqu’au prochain contrôle en ligne ou à son expiration.":["Blocking applies to this shop and browser. Offline PIN access may last until the next online check or expiry.","Tëj gi mooy ci bitig bii ak navigateer bii. Su internet amul, PIN bi mën na dox ba kera ñuy seetaat ci internet walla ba diir bi jeex."],
+  "Journal des opérations":["Activity log","Jaar-jaaru liggéey yi"],
+  "Bilan par profil":["Summary by profile","Tënk ci profil bu nekk"],
   "Forfaits": ["Plans","Abonmaa yi"],
   "PREMIUM · STOCK": ["PREMIUM · STOCK","PREMIUM · STOK"],
   "Guide de démarrage": [
@@ -9809,7 +9911,7 @@ async function showProfileSelection(forceOnline=false) {
     const shop=currentBusinessId;
     all("sync_queue").then(rows=>{
       if(!shop||shop!==currentBusinessId)return;
-      const next=rows.filter(o=>o.business_id===shop && ["sale","return","purchase","credit"].includes(o.entity) && o.status!=="blocked")
+      const next=rows.filter(o=>o.business_id===shop && ["sale","return","purchase","credit","product","expense","cash"].includes(o.entity) && o.status!=="blocked")
         .sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(!next?.operator_id)return;
       hint.textContent=offlineCopy("Opérations en attente · Reconnectez le profil d’origine.","Pending operations · Reopen the original profile.","Duggalaat ci profil bi.");
