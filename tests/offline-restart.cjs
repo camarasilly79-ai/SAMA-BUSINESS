@@ -33,8 +33,8 @@ function run(name,extra={}){
  }
  assert.equal(run("fetch",{request:{method:"GET",url:"https://api.invalid/private"}}),undefined);
  let ready;
- const status=()=>run("message",{data:"check-111.5.2",ports:[{postMessage:v=>ready=v}]});
- await status();assert.equal(ready,"ready-111.5.2");
+ const status=()=>run("message",{data:"check-111.6",ports:[{postMessage:v=>ready=v}]});
+ await status();assert.equal(ready,"ready-111.6");
  assets.delete(base+"index.html");await status();assert.equal(ready,"missing");
  activated=false;await assert.rejects(run("install"));assert(!activated);
  console.log("PASS: offline shell, launch URLs, SDK, versioned dependencies, incomplete installation");

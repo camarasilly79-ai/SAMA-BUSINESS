@@ -209,10 +209,10 @@ window.SamaFeatures = window.SamaFeatures || {};
   }
 
   function getPeriod(register) {
-    const start = register?.opened_at || register?.created_at;
-    const end = register?.closed_at || new Date().toISOString();
-
-    return { start, end };
+    const start=register.opened_at;
+    const end=register.closed_at||new Date(Date.now()+1).toISOString();
+    if(!Number.isFinite(Date.parse(start))||Date.parse(end)<=Date.parse(start))throw Error("Période de caisse invalide.");
+    return {start,end};
   }
 
   function isSunday(dateString) {
@@ -286,30 +286,40 @@ async function saveCashOperation(register,action,payload,provisionalReport=null)
     const tx=db.transaction(["app_context","sync_queue"],"readwrite");
     tx.objectStore("app_context").put({id:localCashKey(register.business_date),register});
     if(provisionalReport) tx.objectStore("app_context").put({id:"daily-local:"+getBusinessId()+":"+register.id,business_id:getBusinessId(),report:provisionalReport});
-    tx.objectStore("sync_queue").put({id,business_id:getBusinessId(),entity:"cash",operator_id:operator.id,operator_role:operator.role,action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
+    tx.objectStore("sync_queue").put({id,business_id:getBusinessId(),entity:"cash",business_date:register.business_date,operator_id:operator.id,operator_role:operator.role,action,payload,status:"pending",attempts:0,createdAt:now,updatedAt:now});
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
   });
 }
-async function getTodayRegister() {
-  if (!getBusinessId()) {
-    throw new Error("Entreprise introuvable.");
-  }
-
-  if (!window.SamaGateway) {
-    throw new Error("Gateway sécurisé indisponible.");
-  }
-
-  const local=await getLocalRecord("app_context",localCashKey());
-  if(local?.register) return local.register;
-  const registers = await readCachedBusinessData("get_cash_registers");
-
-  const today = businessDate();
-
-  return (registers || []).find(
-    (register) => register.business_date === today
-  ) || null;
+function selectCashRegister(records,local,business,today){
+ const days=new Map();
+ for(const r of records.concat(local)){
+  if(!r?.id||r.business_id!==business||!/^\d{4}-\d{2}-\d{2}$/.test(r.business_date)||r.business_date>today)continue;
+  const prior=days.get(r.business_date);
+  if(prior&&prior.id!==r.id)throw Error("Conflit de caisse. Vérifiez la synchronisation.");
+  if(!prior||prior.status!=="closed")days.set(r.business_date,r);
+ }
+ return [...days.values()].filter(r=>r.status==="open")
+   .sort((a,b)=>b.business_date.localeCompare(a.business_date))[0]||days.get(today)||null;
 }
-
+async function getTodayRegister(){
+ const business=getBusinessId(),same=reportContext();
+ if(!business)throw Error("Entreprise introuvable.");
+ const prefix="cash-local:"+business+":";
+ const local=await new Promise((resolve,reject)=>{
+   const req=db.transaction("app_context","readonly").objectStore("app_context")
+    .getAll(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+   req.onsuccess=()=>resolve(req.result.map(row=>row.register).filter(Boolean));
+   req.onerror=()=>reject(req.error);
+ });
+ let records;
+ try{records=await readCachedBusinessData("get_cash_registers")}
+ catch(error){
+   if((window.samaOnline?.()??navigator.onLine)||!local.some(r=>r.business_id===business&&r.status==="open"))throw error;
+   records=[];
+ }
+ if(!same()||!Array.isArray(records))throw Error("Actualisez la caisse.");
+ return selectCashRegister(records,local,business,businessDate());
+}
 
 /* CALCUL DES TOTAUX DE CAISSE */
 
@@ -338,14 +348,14 @@ async function getCashTotals(register) {
     throw new Error("Période de caisse invalide.");
   }
 
-  // Le Gateway utilise une borne finale exclusive.
-  endDate.setMilliseconds(endDate.getMilliseconds() + 1);
-
-  const filters = {
-    from: period.start,
-    to: endDate.toISOString()
-  };
-
+  // Half-open ranges, including shifts longer than the gateway's 48-hour limit.
+  const ranges=[];
+  for(let from=period.start;Date.parse(from)<endDate.getTime();){
+    const next=Date.parse(from)+86400000;
+    const to=next>=endDate.getTime()?period.end:new Date(next).toISOString();
+    ranges.push({from,to});
+    from=to;
+  }
   let sales, expenses, returns;
   const pendingTrade=(await all("sync_queue")).some(op=>op.business_id===getBusinessId() &&
     ["return","purchase"].includes(op.entity) && op.payload?.register_id===register.id);
@@ -367,9 +377,11 @@ async function getCashTotals(register) {
     returns=cached?.data||[];
     if(!cached && !register.local_new) throw new Error("Retours de vente non téléchargés : reconnecte-toi avant de clôturer.");
   } else {
-    [sales,expenses,returns]=await Promise.all([
-      window.SamaGateway.call("get_sales",filters),window.SamaGateway.call("get_expenses",filters),window.SamaGateway.call("get_sale_returns",filters)
-    ]);
+    sales=[]; expenses=[]; returns=[];
+    for(const filters of ranges){
+      const [a,b,c]=await Promise.all(["get_sales","get_expenses","get_sale_returns"].map(action=>window.SamaGateway.call(action,filters)));
+      sales.push(...(a||[]));expenses.push(...(b||[]));returns.push(...(c||[]));
+    }
     const totals=PAYMENT_METHODS.map(payment_method=>({payment_method,amount:(expenses||[]).filter(e=>(PAYMENT_METHODS.includes(e.payment_method)?e.payment_method:"other")===payment_method).reduce((sum,e)=>sum+number(e.amount),0)}));
     await put("app_context",{id:"cash-expenses:"+getBusinessId()+":"+register.id,totals});
     await put("app_context",{id:"cash-returns:"+getBusinessId()+":"+register.business_date,data:returns||[]});
@@ -431,7 +443,7 @@ async function getCashTotals(register) {
   const openingAmount = number(register.opening_amount);
 
   let cashPurchases=0;
-  if(!useLocal){const result=await window.SamaGateway.call("get_cash_purchase_total",filters);cashPurchases=number(result?.total);await put("app_context",{id:"cash-purchases:"+getBusinessId()+":"+register.business_date,total:cashPurchases});}else{const cached=await getLocalRecord("app_context","cash-purchases:"+getBusinessId()+":"+register.business_date);cashPurchases=number(cached?.total);}
+  if(!useLocal){for(const filters of ranges){const result=await window.SamaGateway.call("get_cash_purchase_total",filters);cashPurchases+=number(result?.total);}await put("app_context",{id:"cash-purchases:"+getBusinessId()+":"+register.business_date,total:cashPurchases});}else{const cached=await getLocalRecord("app_context","cash-purchases:"+getBusinessId()+":"+register.business_date);cashPurchases=number(cached?.total);}
   const expectedAmount =
     openingAmount + cashSales - cashExpenses - cashRefunds - cashPurchases;
 
@@ -1317,6 +1329,8 @@ async function openRegister(openingAmount) {
   }
 
   const existing = await getTodayRegister();
+  if(existing?.status==="open"&&existing.business_date!==businessDate())
+    throw Error("Clôturez la caisse du "+existing.business_date.split("-").reverse().join("/")+" avant une nouvelle ouverture.");
 
   if (existing?.status === "open") {
     throw new Error("Une caisse est déjà ouverte aujourd'hui.");
@@ -1365,6 +1379,7 @@ async function refreshRegister() {
     currentRegister = {
       ...register,
       expected_amount: totals.expectedAmount,
+      session_sales_count: totals.salesCount,
       sales_cash_total: totals.cashSales,
       expenses_cash_total: totals.cashExpenses
     };
@@ -1409,7 +1424,7 @@ async function closeRegister(registerId, countedAmount) {
     if ((await all("sync_queue")).some(op => blocksClosing(op,getBusinessId(),register.business_date,true)))
       throw new Error("Clôture bloquée : vérifiez les opérations en conflit.");
     cashOperator();
-    const now=new Date().toISOString(), totals=await getCashTotals(register);
+    const now=new Date().toISOString(), totals=await getCashTotals({...register,closed_at:now});
     const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
     const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
     await saveCashOperation(closed,"close_register_offline",{register_id:registerId,counted_amount:amount,occurred_at:now},provisional);
@@ -1419,7 +1434,8 @@ async function closeRegister(registerId, countedAmount) {
   const stillCurrent = reportContext();
   const result = await window.SamaGateway.closeRegister(
     registerId,
-    amount
+    amount,
+    register.business_date
   );
 
   let report = Array.isArray(result)
@@ -1792,8 +1808,8 @@ async function closeRegister(registerId, countedAmount) {
     const actions=$("reportsLatestActions"),description=$("reportsLatestDescription");
     if(!actions||!description)return;
     const today=getDakarDateKey();
-    const report=(reports||[]).find(r=>r.business_date===today);
-    description.textContent=report?"Synthèse des ventes et de la caisse":"Aucun rapport du jour disponible.";
+    const report=(reports||[]).find(r=>r.business_date===today||r.closed_at?.slice(0,10)===today);
+    description.textContent=report?"Caisse du "+report.business_date.split("-").reverse().join("/"):"Aucun rapport du jour disponible.";
     if(!report){actions.innerHTML='<button type="button" class="button secondary" data-report-shortcut="daily">Consulter les archives</button>';return;}
     const id=escapeHTML(report.id),canExport=["owner","manager"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)&&!report.local_pending;
     actions.innerHTML='<button type="button" class="button primary" data-report-latest-open="'+id+'">Voir le rapport</button>'+(canExport?'<button type="button" class="button secondary" data-export-daily="'+id+'">Exporter PDF</button><button type="button" class="button secondary" data-share-report="'+id+'">WhatsApp</button>':'');

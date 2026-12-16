@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.5.2")};
-     reg.active.postMessage("check-111.5.2",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-111.6")};
+     reg.active.postMessage("check-111.6",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -657,7 +657,7 @@ function blocksClosing(op, business, day, local) {
   if (op.status !== "blocked") return !local;
   if (!["sale","expense"].includes(op.entity)) return true;
   const stamp = Date.parse(op.payload?.occurred_at || op.createdAt);
-  return !Number.isFinite(stamp) || getDakarDateKey(new Date(stamp)) === day;
+  return !Number.isFinite(stamp) || getDakarDateKey(new Date(stamp)) >= day;
 }
 
 let registerBusy = false;
@@ -673,7 +673,7 @@ function guardRegisterAction(handler, messageId, sale = false) {
       if ((window.samaOnline?.()??navigator.onLine) && !window.SamaStaffSession.getSessionToken()) throw new Error("Session expirée. Rouvrez votre profil.");
       if (sale) {
         const register = await window.SamaFeatures.getTodayRegister();
-        if (register?.status !== "open" || register.business_date !== window.SamaFeatures.businessDate() ||
+        if (register?.status !== "open" ||
             (register.business_id && register.business_id !== business)) {
           throw new Error("Ouvrez la caisse du jour avant de vendre.");
         }
@@ -724,7 +724,7 @@ async function syncPendingOperations() {
     for (const operation of operations) {
       if (currentBusinessId !== syncBusiness || window.SamaStaffSession.getActiveProfile() !== syncProfile) break;
       if (operation?.business_id === syncBusiness && operation?.payload && operation.action === "close_register_offline") {
-        const day = getDakarDateKey(new Date(operation.payload.occurred_at));
+        const day = operation.business_date||getDakarDateKey(new Date(operation.payload.occurred_at));
         if (operations.some(op => op.status === "blocked" && blocksClosing(op,syncBusiness,day,true))) break;
       }
       if (!operation?.id || !operation.entity || !operation.action || !operation.payload) {
@@ -785,7 +785,7 @@ async function syncPendingOperations() {
         if(["purchase","return"].includes(operation.entity) && result?.id!==operation.id)
           throw Error("Confirmation manquante. Nouvelle tentative avec la même référence.");
         if(operation.entity==="cash") {
-          const day=getDakarDateKey(new Date(operation.payload.occurred_at));
+          const day=operation.business_date||getDakarDateKey(new Date(operation.payload.occurred_at));
           const key="cash-local:"+syncBusiness+":"+day;
           const local=await getLocalRecord("app_context",key);
           if(local?.register && local.register.id !== operation.payload.register_id) throw new Error("Caisse locale différente.");
@@ -4003,8 +4003,8 @@ async function saveTrade(entity,payload,profile,business){
     throw Error("Espace ou forfait non autorisé.");
   const needsRegister=!purchase || payload.payment==="cash";
   const register=needsRegister?await window.SamaFeatures.getTodayRegister():null;
-  const now=new Date(),date=now.toISOString(),day=getDakarDateKey(now);
-  if(needsRegister && (!register?.id || register.status!=="open" || register.business_date!==day ||
+  const now=new Date(),date=now.toISOString(),day=register?.business_date||getDakarDateKey(now);
+  if(needsRegister && (!register?.id || register.status!=="open" ||
       register.business_id!==business || Date.parse(register.opened_at)>now.getTime()))
     throw Error("Ouvre la caisse du jour avant cette opération.");
   const id=purchase?payload.id:payload.return_id;
@@ -8618,7 +8618,21 @@ function setupLanguage() {
    CAISSE ET RAPPORTS
    ============================================================ */
 
+let cashRefreshSequence=0;
+function cashDayLabel(day){return day.split("-").reverse().join("/")}
+function showPendingCash(register){
+ const previous=register?.status==="open"&&register.business_date<getDakarDateKey();
+ const banner=$("pendingCashReport");
+ if(banner){
+  banner.hidden=!previous;
+  banner.textContent=previous?offlineCopy("Caisse du "+cashDayLabel(register.business_date)+" encore ouverte · Rapport après clôture. Voir la caisse →",
+    "Register still open · Close it for the daily report →","Kees bi ubbeeku na · Tëjal ko ngir am ràppoor bi →"):"";
+  banner.onclick=()=>document.querySelector('[data-view="cash"]')?.click();
+ }
+}
+window.addEventListener("sama:profile-changed",()=>{cashRefreshSequence++;showPendingCash(null)});
 async function refreshCashInterface() {
+  const request=++cashRefreshSequence;
   const features = window.SamaFeatures;
 
   if (!features?.refreshRegister) return;
@@ -8632,8 +8646,17 @@ async function refreshCashInterface() {
   const profile=window.SamaStaffSession?.getActiveProfile?.(), business=currentBusinessId;
   try {
     const register = await features.refreshRegister();
-    if(profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
+    if(request!==cashRefreshSequence||profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
 
+    const previous=register?.status==="open"&&register.business_date<getDakarDateKey();
+    showPendingCash(register);
+    if(closeForm){
+      const key=register?.status==="open"?register.id:"";
+      if(closeForm.dataset.register!==key&&$("countedAmount"))$("countedAmount").value="";
+      closeForm.dataset.register=key;
+      const submit=closeForm.querySelector("button[type=submit]");
+      if(submit)submit.textContent=offlineCopy("Clôturer la caisse","Close register","Tëjal kees bi")+(previous?" · "+cashDayLabel(register.business_date):"");
+    }
     window.SamaPilot?.cash(business,profile,register?.status || "none");
     if (!register) {
       if (status) {
@@ -8653,8 +8676,10 @@ async function refreshCashInterface() {
     if (register.status === "open") {
       if (status) {
         status.textContent =
-          "Caisse ouverte. Fond initial : " +
-          features.money(register.opening_amount);
+          previous ? "🟢 "+offlineCopy("Caisse ouverte depuis le ","Register open since ","Kees bi ubbeeku na li dale ")+cashDayLabel(register.business_date)+
+          (register.session_sales_count==null?"":" · "+register.session_sales_count+offlineCopy(" vente(s)"," sale(s)", " njaay"))+" · "+
+          offlineCopy("Fond initial ","Opening cash ","Xaalis bu njëkk ")+features.money(register.opening_amount)
+          : "Caisse ouverte. Fond initial : "+features.money(register.opening_amount);
       }
 
       if (openForm) openForm.hidden = true;
@@ -8690,7 +8715,7 @@ async function refreshCashInterface() {
     }
 
   } catch (error) {
-    if(profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
+    if(request!==cashRefreshSequence||profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
     window.SamaPilot?.cash(business,profile,"unknown");
     if(expected)expected.textContent="—";
     if(difference)difference.textContent="—";
@@ -8777,15 +8802,24 @@ function setupCashAndReports() {
     try {
       if (button) button.disabled = true;
 
+      const shown=$("closeCashForm").dataset.register;
+      const closingBusiness=currentBusinessId, closer=window.SamaStaffSession.getActiveProfile();
       const register = await features.refreshRegister();
-
+      if(closingBusiness!==currentBusinessId||closer!==window.SamaStaffSession.getActiveProfile())return;
+      if(!shown||shown!==register?.id||shown!==$("closeCashForm").dataset.register){
+        await refreshCashInterface();
+        throw Error("La caisse a changé. Vérifiez la date avant de clôturer.");
+      }
       if (!register || register.status !== "open") {
         throw new Error(
           "Aucune caisse ouverte à clôturer."
         );
       }
 
-      const closingBusiness=currentBusinessId, closer=window.SamaStaffSession.getActiveProfile();
+      if(register.business_date<getDakarDateKey()){
+        const day=cashDayLabel(register.business_date);
+        if(!confirm(offlineCopy("Clôturer la caisse du ","Close register for ","Tëj kees bi ci ")+day+" · "+features.money($("countedAmount").value)+" ?"))return;
+      }
       const reportResult = await features.closeRegister(
         register.id,
         $("countedAmount")?.value
@@ -10584,7 +10618,8 @@ window.SamaGateway = (function () {
 
   window.SamaGateway.closeRegister = async function (
     registerId,
-    countedAmount
+    countedAmount,
+    registerDay=getDakarDateKey()
   ) {
     const amount = Number(countedAmount);
 
@@ -10602,7 +10637,7 @@ window.SamaGateway = (function () {
     const business = currentBusinessId, profile = window.SamaStaffSession.getActiveProfile();
     await syncPendingOperations();
     const remaining = (await all("sync_queue")).filter(op =>
-      blocksClosing(op,currentBusinessId,getDakarDateKey(),false)
+      blocksClosing(op,currentBusinessId,registerDay,false)
     );
     if (!canOperateRegister(profile?.role) || business !== currentBusinessId || profile !== window.SamaStaffSession.getActiveProfile() || remaining.length || window.__samaSyncRunning) {
       throw new Error("Clôture bloquée : des opérations restent à synchroniser ou à régulariser.");

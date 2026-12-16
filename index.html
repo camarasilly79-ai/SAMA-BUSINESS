@@ -15,9 +15,9 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=111.5" defer></script>
+   <script src="features.js?v=111.6" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=111.5.2" defer></script>
+<script src="app.js?v=111.6" defer></script>
 <script src="commerce.js?v=111.5" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=110.2">
 <script src="quick-sale.js?v=111.4" defer></script>
@@ -821,6 +821,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
       <!-- RAPPORTS -->
       <section id="view-reports" class="view hidden">
         <header class="reports-hero"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M8 15v-4m5 4V6m5 9v-7"/></svg></span><div><h1>Rapports</h1><p>Analysez et gérez vos données</p></div><svg class="reports-hero-decoration" viewBox="0 0 100 70" aria-hidden="true"><rect x="7" y="43" width="17" height="27" rx="5"/><rect x="32" y="29" width="17" height="41" rx="5"/><rect x="57" y="15" width="17" height="55" rx="5"/><rect x="82" y="0" width="17" height="70" rx="5"/></svg></header>
+        <button id="pendingCashReport" class="button secondary" type="button" hidden style="width:100%;white-space:normal;min-height:48px;background:#fff1c6;color:#593700"></button>
         <p id="reportsMessage" class="message" aria-live="polite"></p>
         <section id="reportsLatestCard" class="reports-surface">
           <div class="reports-section-heading"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><div><h2>Rapport du jour</h2><p id="reportsLatestDescription">Synthèse des ventes et de la caisse</p></div></div>
