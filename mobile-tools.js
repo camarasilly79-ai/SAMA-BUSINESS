@@ -166,9 +166,15 @@
     $("view-"+kind).prepend(launch);
     document.querySelector('[data-view="'+kind+'"]')?.addEventListener("click",()=>{
       rename();
-      if(matchMedia("(max-width:900px), (pointer:coarse)").matches)requestAnimationFrame(()=>show(kind));
+      const draft=kind==="products"&&document.querySelector('[data-view="products"]')?.dataset.voiceDraft;
+      if(draft==="purchase")return;
+      if(matchMedia("(max-width:900px), (pointer:coarse)").matches)requestAnimationFrame(()=>{
+        show(kind);
+        if(draft==="create"&&context?.kind==="products")select("create");
+      });
     });
   }
+  window.addEventListener("sama:voice-purchase",()=>{if(context?.kind==="products")exit()});
   window.addEventListener("sama:edit-product",()=>{if(context?.kind==="products")select("create")});
   $("productsList").addEventListener("click",e=>{if(e.target.closest("[data-purchase-product]"))exit()},true);
   const searchObserver=new MutationObserver(()=>{
