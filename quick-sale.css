@@ -115,3 +115,16 @@ dialog.qs-options{box-sizing:border-box;width:min(94vw,450px);max-height:87dvh;b
 .qs-mic .qs-network[data-offline=true]{background:#fff0c8;color:#513b06}
 .qs-mic .qs-shortcuts{display:flex;gap:6px;margin:6px 0}
 .qs-mic .qs-shortcuts button{flex:1;min-height:44px;padding:5px;text-align:center;background:white;color:#075642;font-size:14px}
+
+#phoneScan [hidden]{display:none!important}
+#phoneScan{padding-bottom:max(14px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+#phoneScan input{box-sizing:border-box;width:100%;border:1px solid #447762;border-radius:10px;min-height:46px;margin-top:8px;padding:10px;font:18px system-ui;color:#10392f;background:white}
+#phoneScan button{font-size:15px;padding:6px}
+#phoneScan video{max-height:clamp(110px,calc(100dvh - 380px),38dvh)}
+#phoneScan button:last-child{background:#edf6f1}
+@media(max-height:500px) and (orientation:landscape){
+ #phoneScan{width:min(96vw,760px);max-height:94dvh}
+ #phoneScan video:not([hidden]){float:left;width:48%;margin-right:3%;max-height:78dvh}
+ #phoneScan video:not([hidden])~button{width:48%}
+ #phoneScan video:not([hidden])~p{overflow:hidden}
+}

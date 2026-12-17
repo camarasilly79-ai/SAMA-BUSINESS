@@ -976,7 +976,7 @@ window.SamaProductCodes={bindCode,async edit(id){
   if(v===generation&&editingProductId===id&&!barcodeField.value)barcodeField.value=rows.find(r=>r.id===id&&!r._conflict)?.code||"";
  }catch{}
 }};
-let stopQuickCamera=null;
+let stopQuickCamera=null,scanSession=0;
 window.SamaScanPhone=async function(){
  stopQuickCamera?.();
  if(scope!==identity())refresh();
@@ -994,6 +994,13 @@ window.SamaScanPhone=async function(){
  info.setAttribute("role","status");
  const photo=add("button",tr("📷 Prendre une photo","📷 Take a photo","📷 Jël nataal"));
  const basket=add("button","");
+ const manual=add("button",tr("⌨ Saisir le code","⌨ Enter code","⌨ Bind kood bi"));
+ const retry=add("button",tr("↻ Relancer la caméra","↻ Restart camera","↻ Tàmbaliwaatal kamera bi"));
+ const field=add("input");field.maxLength=64;field.autocomplete="off";field.spellcheck=false;
+ field.placeholder=tr("Code-barres","Barcode","Kood bi");field.setAttribute("aria-label",field.placeholder);
+ const submit=add("button",tr("Ajouter au panier","Add to cart","Yokk ci pañe bi"));
+ submit.type=manual.type=retry.type="button";
+ retry.hidden=field.hidden=submit.hidden=true;
  const cancel=add("button",tr("Fermer","Close","Tëj"));
  basket.type="button";
  dialog.insertBefore(basket,photo);
@@ -1004,7 +1011,7 @@ window.SamaScanPhone=async function(){
  }
  summary();
  basket.onclick=()=>{close();if(same()&&posCart.size&&$("qsCart")?.getAttribute("aria-pressed")!=="true")$("qsCart")?.click()};
- let held="",empty=0,audio;
+ let held="",empty=0,audio,lastTime=-1;
  try{
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(Audio){audio=new Audio();audio.resume().catch(()=>{})}
@@ -1020,12 +1027,12 @@ window.SamaScanPhone=async function(){
   }catch{}
  }
  photo.type=cancel.type="button";
- let stream,timer,done=false,frames=0;
+ let stream,timer,watchdog,done=false,paused=false,frames=0,reading=false;
  const stop=s=>s?.getTracks().forEach(track=>track.stop());
  const hide=()=>{if(document.hidden)close()};
  function close(){
   if(done)return;
-  done=true;clearTimeout(timer);audio?.close().catch(()=>{});stop(stream);video.srcObject=null;
+  done=true;clearTimeout(timer);clearTimeout(watchdog);audio?.close().catch(()=>{});stop(stream);video.srcObject=null;
   document.removeEventListener("visibilitychange",hide);
   window.removeEventListener("pagehide",close);
   $("quickSale")?.removeEventListener("close",close);
@@ -1038,28 +1045,69 @@ window.SamaScanPhone=async function(){
  document.addEventListener("visibilitychange",hide);
  window.addEventListener("pagehide",close);
  $("quickSale").addEventListener("close",close);
- const fallback=()=>{
-  stop(stream);video.hidden=true;
-  info.textContent=tr("Caméra indisponible. Essayez une photo ou autorisez la caméra dans votre navigateur.","Camera unavailable. Take a photo or allow camera access.","Kamera bi doxul. Jëlal nataal walla nga may kamera bi.");
+ function pauseCamera(message){
+  if(done||paused)return;
+  paused=true;clearTimeout(timer);clearTimeout(watchdog);
+  stop(stream);stream=null;video.srcObject=null;video.hidden=true;
+  retry.hidden=false;
+  info.dataset.state="error";info.textContent=message;
+ }
+ const interrupted=()=>pauseCamera(tr("Caméra interrompue. Relancez-la ou saisissez le code.","Camera interrupted. Restart or enter the code.","Kamera bi taxaw na. Tàmbaliwaatal walla bind kood bi."));
+ function watch(ms){
+  clearTimeout(watchdog);
+  watchdog=setTimeout(interrupted,ms);
+ }
+ retry.onclick=()=>{
+  if(done||reading||!same())return;
+  close();
+  window.SamaScanPhone().catch(()=>scanFailure({userMessage:unavailable()}));
  };
+ manual.onclick=()=>{
+  if(done||reading||!same())return;
+  pauseCamera("");
+  manual.hidden=true;field.hidden=submit.hidden=false;
+  info.dataset.state="";
+  info.textContent=tr("Saisissez le code puis validez.","Enter the code and confirm.","Bindal kood bi te dëggal.");
+  field.focus();
+ };
+ field.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();submit.onclick()}};
+ async function accept(code){
+  if(reading||done||!same()||!dialog.open)return;
+  reading=true;submit.disabled=manual.disabled=retry.disabled=basket.disabled=true;
+  try{
+   const message=await addByCode(code,trigger,dialog);
+   if(done||!same())return close();
+   if(message){info.textContent=message;info.dataset.state="ok";tone(true);field.value=""}
+  }catch(e){
+   if(done||!same())return close();
+   info.textContent="⚠ "+(e.userMessage||unavailable());info.dataset.state="error";tone(false);
+   scanFailure(e);
+  }finally{
+   reading=false;
+   if(!done){submit.disabled=manual.disabled=retry.disabled=false;summary()}
+  }
+ }
+ submit.onclick=()=>{if(!field.hidden)return accept(field.value.trim())};
  async function read(){
-  if(done||!same()||!dialog.open)return close();
+  if(done||paused)return;
+  if(!same()||!dialog.open)return close();
   let code;
-  try{if(video.readyState>=2)code=await frameCode(video,video.videoWidth,video.videoHeight)}catch{}
-  if(done||!same()||!dialog.open)return close();
+  // A frozen frame is neither a fresh scan nor evidence that the item was removed.
+  if(video.readyState<2||(Number.isFinite(video.currentTime)&&lastTime===video.currentTime)){
+   timer=setTimeout(read,240);return;
+  }
+  lastTime=video.currentTime;
+  try{code=await frameCode(video,video.videoWidth,video.videoHeight)}
+  catch{if(!done&&!paused)timer=setTimeout(read,240);return}
+  if(done||paused)return;
+  if(!same()||!dialog.open)return close();
+  watch(6500);
   if(code){
    empty=0;frames=0;
    if(code!==held){
     held=code;
-    try{
-     const message=await addByCode(code,trigger,dialog);
-     if(done||!same())return close();
-     if(message){info.textContent=message;info.dataset.state="ok";tone(true);summary()}
-    }catch(e){
-     if(done||!same())return close();
-     info.textContent="⚠ "+(e.userMessage||unavailable());info.dataset.state="error";tone(false);
-     scanFailure(e);
-    }
+    await accept(code);
+    if(done||paused)return;
    }
   }else if(++empty>=4)held="";
 
@@ -1067,22 +1115,32 @@ window.SamaScanPhone=async function(){
   timer=setTimeout(read,240);
  }
  try{
+  watch(15000);
   const result=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280}}});
-  if(done||!same()){stop(result);return close()}
-  stream=result;video.srcObject=stream;await video.play();
+  if(done||paused||!same()){stop(result);if(!paused)close();return}
+  stream=result;
   const track=stream.getVideoTracks?.()[0];
+  track?.addEventListener?.("ended",interrupted,{once:true});
+  video.onerror=interrupted;
+  video.srcObject=stream;watch(6500);await video.play();
+  if(done||paused)return;
   try{if(track?.getCapabilities?.().focusMode?.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{});}catch{}
   void read();
- }catch{if(!done)fallback()}
+ }catch(e){
+  if(e?.name==="NotAllowedError")pauseCamera(tr("Accès refusé. Autorisez la caméra dans les réglages de ce site.","Allow camera access in site settings.","Mayal kamera bi ci réglages yi."));
+  else if(e?.name==="NotReadableError")pauseCamera(tr("Caméra occupée. Fermez les autres applications photo.","Camera busy. Close other camera apps.","Tëjal yeneen aplikasiyoŋ yi di jëfandikoo kamera bi."));
+  else interrupted();
+ }
 };
 function scan(product=false,trigger=null){
  if(!posAllowed()||(product&&!manage()))return;
  const input=document.createElement("input");
  input.type="file";input.accept="image/*";input.capture="environment";
- const version=generation,editing=editingProductId;
+ const version=generation,editing=editingProductId,session=scanSession;
  input.onchange=async()=>{
   try{
    const code=await photoCode(input.files[0]);
+   if(!product&&session!==scanSession)return;
    if(trigger&&trigger!==$("qsScan"))return;
    if(version!==generation||scope!==identity()||!posAllowed())return;
    if(!code||!validCode(code))throw Error();
@@ -1091,7 +1149,7 @@ function scan(product=false,trigger=null){
    }else await addByCode(code,trigger);
   }catch(e){
    if(trigger){
-    if(version===generation&&trigger===$("qsScan"))scanFailure(e?.userMessage?e:{userMessage:tr("Code illisible. Reprenez la photo.","Unreadable code. Try another photo.","Kood bi leerul. Natalal ko waat.")});
+    if(session===scanSession&&version===generation&&trigger===$("qsScan"))scanFailure(e?.userMessage?e:{userMessage:tr("Code illisible. Reprenez la photo.","Unreadable code. Try another photo.","Kood bi leerul. Natalal ko waat.")});
     return;
    }
    if(version===generation)setMessage(product?"productMessage":"posStatus",e.userMessage||tr("Cadrez un code EAN net ou saisissez-le.","Frame a clear EAN or type it.","Natalal kood EAN bi walla nga bind ko."),true);
@@ -1112,15 +1170,15 @@ function saleScreen(camera=null){
  (quick?"quick":"normal");
 }
 let lastScan=null;
-window.addEventListener("sama:sale-recorded",()=>{lastScan=null;stopQuickCamera?.()});
+window.addEventListener("sama:sale-recorded",()=>{scanSession++;lastScan=null;stopQuickCamera?.()});
 async function addByCode(code,trigger=null,camera=null){
- const v=generation,screen=saleScreen(camera);
+ const v=generation,session=scanSession,screen=saleScreen(camera);
  const activeButton=screen==="quick"?$("qsScan"):null;
  if(camera&&!camera.open)return;
  if(!screen||(trigger&&(screen!=="quick"||trigger!==$("qsScan"))))fail(unavailable());
  if(!validCode(code))fail(tr("Code invalide.","Invalid code.","Kood bi baaxul."));
  const rows=await local("codes");
- if(v!==generation||scope!==identity()||(camera&&!camera.open)||(screen==="quick"&&activeButton!==$("qsScan")))return;
+ if(session!==scanSession||v!==generation||scope!==identity()||(camera&&!camera.open)||(screen==="quick"&&activeButton!==$("qsScan")))return;
  if(screen!==saleScreen(camera))fail(unavailable());
  const id=lookupCode(rows,code);
  const p=posCatalog.find(p=>p.id===id&&p.business_id===currentBusinessId&&p.is_active!==false);
