@@ -125,3 +125,36 @@ test("V116 offline cash excludes void, rejected and foreign rows and requires sn
  const result=await calculate();
  assert.equal(result.salesCount,1);assert.equal(result.expectedAmount,30400);
 });
+
+test("V116.2 cash counts one receipt per ID and refuses inconsistent copies",async()=>{
+ const {ctx}=setup("manager","empty");
+ const payments=[{id:"same",amount:1000,register_id:"reg"},{id:"pending",amount:500,register_id:"reg"},{id:"other",amount:3000,register_id:"another"}];
+ const row={payments};
+ ctx.getLocalRecord=async(_,id)=>id==="ledger-v118:A"?{business_id:"A",rows:[row]}:null;
+ vm.runInContext('supabaseClient={rpc:async()=>({data:{same:1000}})}',ctx);
+ const calculate=()=>ctx.SamaFeatures.getCashTotals(register116);
+ assert.equal((await calculate()).creditCollected,1500);
+ payments[0].amount=1200;
+ await assert.rejects(calculate(),/incohérents/);
+ payments[0].amount=1000;payments[1].amount=-1;
+ await assert.rejects(calculate(),/incohérents/);
+ payments[1].amount=500;row._conflict={};
+ await assert.rejects(calculate(),/incohérents/);
+});
+test("V116.2 outstanding expenses merge by ID and only cash changes the till",async()=>{
+ const {ctx}=setup("manager","empty");
+ const op=(id,method="cash",amount=500)=>({entity:"expense",business_id:"A",payload:{expense_id:id,amount,payment_method:method,occurred_at:date}});
+ const pending=op("pending");
+ const queue=[op("received"),pending,pending,op("wave","wave",200),{...op("foreign"),business_id:"B"},{...op("failed"),status:"blocked"}];
+ ctx.all=async name=>name==="sync_queue"?queue:[];
+ ctx.SamaGateway.call=async action=>action==="get_expenses"?[{id:"received",payment_method:"cash",amount:500}]:action==="get_cash_purchase_total"?{total:0}:[];
+ const totals=await ctx.SamaFeatures.getCashTotals(register116);
+ assert.equal(totals.expensesTotal,1200);assert.equal(totals.cashExpenses,1000);assert.equal(totals.expectedAmount,4000);
+});
+test("V116.2 an offline credit sale records revenue but no cash until repayment",async()=>{
+ const {ctx}=setup();ctx.navigator.onLine=false;
+ ctx.all=async name=>name==="sales"?[{business_id:"A",payment:"credit",total:3000,date,status:"completed"}]:[];
+ const totals=await ctx.SamaFeatures.getCashTotals({...register116,local_new:true});
+ assert.equal(totals.salesTotal,3000);assert.equal(totals.paymentTotals.credit,3000);
+ assert.equal(totals.expectedAmount,5000);
+});

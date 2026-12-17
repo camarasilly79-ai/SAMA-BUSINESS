@@ -345,21 +345,35 @@ async function creditCashTotal(register){
  const same=reportContext();
  const saved=await getLocalRecord("app_context",key);
  if(!same())throw Error("Espace modifié.");
- let amounts={...saved?.amounts};
+ const entries=new Map();
+ const invalid=()=>Error(offlineCopy("Remboursements incohérents. Vérifiez le carnet avant de clôturer.","Inconsistent repayments. Check the ledger before closing.","Seetal feyug bor yi bala ngay tëj kees bi."));
+ function add(id,amount){
+  const value=Number(amount);
+  if(typeof id!=="string"||!id.trim()||!["number","string"].includes(typeof amount)||!Number.isSafeInteger(value)||value<=0||
+    (entries.has(id)&&entries.get(id)!==value))throw invalid();
+  entries.set(id,value);
+ }
+ let amounts=saved?.amounts,downloaded=false;
  if((window.samaOnline?.()??navigator.onLine)&&!register.local_new){
   const {data,error}=await supabaseClient.rpc("cash_credit_receipts",{p_business:business,p_register:register.id,p_token:window.SamaStaffSession.getSessionToken()});
-  if(error||!same()||!data||typeof data!=="object")throw Error("Impossible de vérifier les remboursements de crédits.");
-  amounts=data;
-  await put("app_context",{id:key,amounts});
- }else if(!register.local_new&&!saved?.amounts){
+  if(error||!same()||!data)throw invalid();
+  amounts=data;downloaded=true;
+ }else if(!register.local_new&&!amounts){
   throw Error(offlineCopy("Reconnectez-vous pour vérifier les crédits encaissés.","Reconnect to verify cash repayments.","Jokkal ci internet ngir seet bor yi ñu fey."));
  }
+ if(amounts!=null&&(typeof amounts!=="object"||Array.isArray(amounts)))throw invalid();
+ for(const [id,amount] of Object.entries(amounts||{}))add(id,amount);
  const ledger=await getLocalRecord("app_context","ledger-v118:"+business);
- if(!same())throw Error("Espace modifié.");
+ if(!same()||(ledger?.business_id&&ledger.business_id!==business))throw invalid();
  for(const row of ledger?.rows||[])for(const payment of row.payments||[]){
-  if(payment.register_id===register.id)amounts[payment.id]=payment.amount;
+  if(payment.register_id!==register.id)continue;
+  if(row._conflict)throw invalid();
+  add(payment.id,payment.amount);
  }
- return Object.values(amounts).reduce((sum,n)=>sum+number(n),0);
+ const total=[...entries.values()].reduce((sum,n)=>sum+n,0);
+ if(!Number.isSafeInteger(total))throw invalid();
+ if(downloaded)await put("app_context",{id:key,amounts});
+ return total;
 }
 
 async function getCashTotals(register) {
@@ -401,7 +415,8 @@ async function getCashTotals(register) {
     from=to;
   }
   let sales, expenses, returns;
-  const pendingTrade=(await all("sync_queue")).some(op=>op.business_id===business &&
+  const queue=(await all("sync_queue")).filter(op=>op.business_id===business);
+  const pendingTrade=queue.some(op=>
     ["return","purchase","credit"].includes(op.entity) && op.payload?.register_id===register.id);
   const useLocal=!(window.samaOnline?.()??navigator.onLine) || register.local_pending || pendingTrade;
   ensureSession();
@@ -427,6 +442,19 @@ async function getCashTotals(register) {
       const [a,b,c]=await Promise.all(["get_sales","get_expenses","get_sale_returns"].map(action=>window.SamaGateway.call(action,filters)));
       ensureSession();
       sales.push(...(a||[]));expenses.push(...(b||[]));returns.push(...(c||[]));
+    }
+    // A server acknowledgement can be lost. Count an expense ID only once.
+    if(["manager","owner"].includes(window.SamaStaffSession?.getActiveProfile?.()?.role)){
+      const known=new Set(expenses.map(row=>row.id));
+      for(const op of queue){
+        const item=op.payload;
+        if(op.entity!=="expense"||op.status==="blocked"||!item?.expense_id||known.has(item.expense_id))continue;
+        const time=Date.parse(item.occurred_at);
+        if(!(time>=Date.parse(period.start)&&time<endDate.getTime()))continue;
+        if(!Number.isSafeInteger(item.amount)||item.amount<=0)throw Error(offlineCopy("Vérifiez les dépenses en attente.","Check pending expenses.","Seetal génne yiy xaar."));
+        expenses.push({id:item.expense_id,amount:item.amount,payment_method:item.payment_method});
+        known.add(item.expense_id);
+      }
     }
     const totals=PAYMENT_METHODS.map(payment_method=>({payment_method,amount:(expenses||[]).filter(e=>(PAYMENT_METHODS.includes(e.payment_method)?e.payment_method:"other")===payment_method).reduce((sum,e)=>sum+number(e.amount),0)}));
     await put("app_context",{id:"cash-expenses:"+business+":"+register.id,totals});

@@ -9,7 +9,7 @@ const env={
  document:{head:el(),body:el(),createElement:el,addEventListener(){},querySelector:()=>el(),querySelectorAll:()=>[]},
  $:id=>nodes[id]??=el(),translations:{en:{},wo:{}},applyLanguage(){},currentBusinessId:"one",currentBusinessName:"Shop",currentSubscription:{},role:"owner",plan:"starter",SamaStaffSession:{getActiveProfile:()=>({role:env.role})},getEffectiveSubscriptionPlan:()=>env.plan,subscriptionAllowsNewWrites:()=>true,posAllowed:()=>env.plan!=="starter"&&env.role!=="viewer",formatMoney:String,MutationObserver:class{observe(){}},posTicket:{id:'sale'},getLocalRecord:async()=>({id:'sale',items:[],total:500,sync_status:'pending',business_id:'one'})};
 env.window=env;
-vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'Object.assign(window,{refresh,panel,docs,bar,balance,late,receipt,action});})();'),env);
+vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'Object.assign(window,{refresh,panel,docs,bar,balance,late,receipt,action,allocateCash});})();'),env);
 assert.equal(env.balance({amount:500,payments:[{amount:200},{amount:50}]}),250);
 assert.ok(env.late({amount:500,payments:[],due:"2000-01-01"}));
 assert.ok(!env.late({amount:500,payments:[{amount:500}],due:"2000-01-01"}));
@@ -71,3 +71,23 @@ vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'local=window.fakeLocal;Object.as
  assert.equal(state.cursor,7);assert.equal(state.rows[0].payments[0].amount,450);
  console.log('OK: migration, retry, conflict, session change, offline and recovery');
 })();
+
+{
+ let seq=0;
+ env.uuid=()=>"receipt-"+(++seq);
+ const rows=[{id:"new",amount:800,payments:[]},{id:"old",amount:600,payments:[{amount:100}]}];
+ const stamp={register_id:"reg",occurred_at:new Date().toISOString()};
+ env.allocateCash(rows,700,stamp);
+ assert.equal(env.balance(rows[1]),0);
+ assert.equal(env.balance(rows[0]),600);
+ assert.equal(rows[1].payments[1].register_id,"reg");
+ assert.notEqual(rows[1].payments[1].id,rows[0].payments[0].id);
+ const before=JSON.stringify(rows);
+ for(const n of [601,0,-1,0.1])assert.throws(()=>env.allocateCash(rows,n,stamp));
+ assert.throws(()=>env.allocateCash([rows[0],rows[0]],100,stamp));
+ assert.throws(()=>env.allocateCash(rows,100,{}));
+ assert.equal(JSON.stringify(rows),before);
+ env.allocateCash(rows,600,stamp);
+ assert.equal(env.balance(rows[0]),0);
+ console.log("OK: partial settlement, full settlement, overpayment, duplicate debts and register");
+}

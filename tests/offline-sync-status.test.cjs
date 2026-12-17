@@ -667,3 +667,40 @@ test("an interrupted cart sale and cash closing keep their original identifiers 
  assert.equal(calls[0][1],"cart");assert.equal(calls[2][1],"reg");
  assert.ok(d.sync_queue["report-send:report"]);assert.equal(d.sync_queue.c,undefined);
 });
+
+function expenseFixture116(role="manager"){
+ const {context:c,data,profile}=sandbox78(role);profile.id="agent";
+ vm.runInContext('currentSubscription={plan:"business",status:"active",current_period_end:"2099-01-01"}',c);
+ const fields={expenseName:{value:"Transport"},expenseAmount:{value:"500"},expensePayment:{value:"cash"},expenseForm:{reset(){}}};
+ c.document.getElementById=id=>fields[id];
+ const messages=[];
+ c.setMessage=(_,message)=>messages.push(message);
+ c.SamaFeatures={getTodayRegister:async()=>({business_id:"A",status:"open"})};
+ c.render=async()=>{};c.refreshCashInterface=async()=>{};c.syncExpensesFromCloud=async()=>{};
+ c.navigator.onLine=false;c.confirm=()=>false;
+ return {c,data,messages,save:()=>c.addExpense({preventDefault(){}})};
+}
+test("V116.2 cash expenses request confirmation outside register and respect roles",async()=>{
+ for(const role of ["cashier","viewer"]){
+   const f=expenseFixture116(role);await f.save();assert.equal(Object.keys(f.data.expenses).length,0);
+ }
+ const f=expenseFixture116();f.c.SamaFeatures.getTodayRegister=async()=>null;
+ await f.save();assert.equal(Object.keys(f.data.expenses).length,0);
+ f.c.confirm=()=>true;await f.save();
+ const [expense]=Object.values(f.data.expenses),[op]=Object.values(f.data.sync_queue);
+ assert.equal(expense.id,op.payload.expense_id);assert.equal(expense.amount,500);
+});
+test("V116.2 refresh failure after commit does not invite duplicate entry",async()=>{
+ const f=expenseFixture116();
+ f.c.render=async()=>{throw Error("interrupted")};await f.save();
+ assert.equal(Object.keys(f.data.expenses).length,1);
+ assert.match(f.messages.at(-1),/déjà enregistrée/);
+});
+test("V116.2 distinguish rejected expense and pending sync; cancel after shop switch",async()=>{
+ const f=expenseFixture116();f.c.navigator.onLine=true;
+ f.c.syncPendingOperations=async()=>{Object.values(f.data.sync_queue)[0].status="blocked"};
+ await f.save();assert.match(f.messages.at(-1),/refusée/);
+ const other=expenseFixture116();
+ other.c.SamaFeatures.getTodayRegister=async()=>{vm.runInContext('currentBusinessId="B"',other.c);return null};
+ await other.save();assert.equal(Object.keys(other.data.expenses).length,0);
+});

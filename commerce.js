@@ -241,7 +241,18 @@ async function creditWrite(sale,change){
  }finally{window.samaCreditBusy=false}
 }
 function allocateCash(rows,amount,stamp){
- if(!Number.isSafeInteger(amount)||amount<=0||amount>rows.reduce((a,r)=>a+balance(r),0))throw Error();
+ if(!stamp?.register_id||!Number.isSafeInteger(amount)||amount<=0)throw Error();
+ const seen=new Set();
+ let due=0;
+ for(const row of rows){
+  if(!row.id||seen.has(row.id)||row._conflict||!Number.isSafeInteger(row.amount)||row.amount<=0||
+     !Array.isArray(row.payments)||row.payments.some(p=>!Number.isSafeInteger(p.amount)||p.amount<=0))throw Error();
+  seen.add(row.id);
+  const outstanding=balance(row);
+  if(!Number.isSafeInteger(outstanding)||outstanding<0)throw Error();
+  due+=outstanding;
+ }
+ if(!Number.isSafeInteger(due)||amount>due)throw Error();
  for(const r of [...rows].reverse()){
   const part=Math.min(amount,balance(r));
   if(part>0)r.payments.push({id:uuid(),date:day(),time:creditTime(),amount:part,...stamp});
@@ -877,6 +888,8 @@ async function showCredits(){
  const value=prompt(tr("Espèces reçues en FCFA","Cash received in FCFA","Li nga jot ci FCFA"));
  if(!value)return;
  const amount=Number(value);
+ if(!Number.isSafeInteger(amount)||amount<=0||amount>balance(r))return alert(tr("Montant invalide","Invalid amount","Xaalis bi baaxul"));
+ if(!confirm(r.client+" · "+formatMoney(amount)+" · "+tr("Espèces reçues ?","Cash received?","Jot nga xaalis bi ?")))return;
  try{await creditWrite(false,(list,stamp)=>{
  const row=list.find(x=>x.id===r.id);
  if(!Number.isSafeInteger(amount)||amount<=0||amount>balance(row))throw Error();

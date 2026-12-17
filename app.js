@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.1")};
-     reg.active.postMessage("check-116.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.2")};
+     reg.active.postMessage("check-116.2",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -6026,6 +6026,21 @@ async function addExpense(event) {
     return;
   }
 
+  const business=currentBusinessId;
+  const same=()=>business===currentBusinessId&&profile===window.SamaStaffSession?.getActiveProfile?.();
+  const unchanged=()=>name===$("expenseName")?.value.trim()&&amount===Number($("expenseAmount")?.value)&&payment===$("expensePayment")?.value;
+  if(payment==="cash"){
+    let register;
+    try{register=await window.SamaFeatures.getTodayRegister()}catch{register=undefined}
+    if(!same())return;
+    if(register?.status!=="open"||register.business_id!==business){
+      const warning=offlineCopy("Aucune caisse ouverte confirmée. Cette dépense peut être absente du rapport de caisse. Enregistrer quand même ?","No open register confirmed. This expense may be missing from the cash report. Save anyway?","Kees bu ubbeeku wóorul. Génne gi mën na ñàkk ci rapoor bi. Denc ko?");
+      if(!confirm(warning))return;
+    }
+  }
+  if(!same()||!requireCurrentSubscriptionWrite("expenseMessage"))return;
+  if(!unchanged())return setMessage("expenseMessage",offlineCopy("Dépense modifiée. Vérifiez puis validez.","Expense changed. Review and confirm.","Génne gi soppeeku na. Seetal te dëggal."),true);
+  let saved=false;
   const expenseId = uuid();
   const occurredAt = new Date().toISOString();
   const expense = {
@@ -6071,28 +6086,31 @@ async function addExpense(event) {
       tx.onabort = () => reject(tx.error);
     });
 
-    $("expenseForm")?.reset();
-
-    if ((window.samaOnline?.()??navigator.onLine)) {
+    saved=true;
+    if(!same())return;
+    if(unchanged())$("expenseForm")?.reset();
+    const online=window.samaOnline?.()??navigator.onLine;
+    if(online){
       await syncPendingOperations();
-      try { await syncExpensesFromCloud(); }
-      catch (error) { console.warn("Actualisation différée :", error); }
-      const stillPending = (await all("sync_queue")).some((item) => item.id === operation.id);
-      setMessage(
-        "expenseMessage",
-        stillPending
-          ? "Dépense enregistrée sur cet appareil. Synchronisation en attente."
-          : "Dépense enregistrée et synchronisée."
-      );
-    } else {
-      setMessage("expenseMessage", "Dépense enregistrée hors connexion. Elle sera synchronisée automatiquement au retour d’Internet.");
+      if(!same())return;
+      try{await syncExpensesFromCloud()}catch(error){console.warn("Actualisation différée",error)}
     }
-
+    if(!same())return;
+    const queued=(await all("sync_queue")).find(item=>item.business_id===business&&item.id===operation.id);
+    if(!same())return;
+    const blocked=queued?.status==="blocked";
+    const message=blocked
+      ?offlineCopy("Dépense refusée. Vérifiez la synchronisation avant de la ressaisir.","Expense rejected. Check sync before entering it again.","Nanguñu génne gi. Seetal jokkoo bi bala ngay bindaat.")
+      :queued?offlineCopy("Dépense enregistrée sur cet appareil. Synchronisation en attente.","Expense saved on device. Sync pending.","Denc nañu génne gi ci telefon bi. Xaar jokkoo.")
+      :offlineCopy("Dépense enregistrée et synchronisée.","Expense saved and synced.","Denc nañu génne gi te jokkoo na.");
+    setMessage("expenseMessage",message,blocked);
     await render();
-    await refreshCashInterface();
-  } catch (error) {
-    console.error("Enregistrement local de la dépense :", error);
-    setMessage("expenseMessage", "Impossible d'enregistrer la dépense localement : " + (error.message || "Erreur inconnue."), true);
+    if(same())await refreshCashInterface();
+  }catch(error){
+    if(!same())return;
+    setMessage("expenseMessage",saved
+      ?offlineCopy("Dépense déjà enregistrée sur cet appareil. Ne la ressaisissez pas. Vérifiez la synchronisation.","Expense already saved on device. Do not enter it again. Check sync.","Denc nañu génne gi. Bul ko bindaat. Seetal jokkoo bi.")
+      :offlineCopy("Échec de l’enregistrement local. Vérifiez la dépense.","Could not save locally. Review the expense.","Denc bi antuwul. Seetal génne gi."),true);
   }
 }
 
