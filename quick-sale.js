@@ -117,6 +117,7 @@
       el("Credit").textContent="📒 "+(lines.length?t("À crédit","On credit","Ci bor"):t("Crédits","Credit","Bor"));
       el("Credit").style.background="#ffe5a1";
     }
+    if(el("Scan"))el("Scan").disabled=busy;
     el("Pay").disabled=busy||!lines.length||!cash.valid||invalid;
     el("Pay").querySelector("b").textContent=busy?"…":t("Encaisser","Charge","Fey");
     el("Pay").querySelector("strong").textContent=money(sum);
@@ -221,6 +222,7 @@
         <button id="qsBack" type="button" aria-label="Menu">‹</button>
         <input type="search" id="qsQuery" autocomplete="off" enterkeyhint="search"
           aria-label="${t("Chercher un produit","Find product","Seet mbir")}" placeholder="🔍  ${t("Chercher","Search","Seet")}">
+        ${multi&&window.SamaScanPhone?'<button type="button" id="qsScan" aria-label="'+t("Scanner un code-barres","Scan a barcode","Jël kood bi")+'">📷</button>':""}
         <button type="button" id="qsCart" aria-label="${t("Panier ou produits","Cart or products","Panier walla mbir yi")}"></button>
       </div>
       <div id="qsGrid"></div>
@@ -276,6 +278,7 @@
       voice=!voice;el("Voice").setAttribute("aria-pressed",String(voice));
       if(voice)announce(label()+", "+(cart().map(r=>r.name+" × "+r.quantity).join(", ")||t("Choisir un produit","Choose a product","Tànnal benn mbir"))+", "+total()+" francs");else window.speechSynthesis?.cancel();
     };
+    if(el("Scan"))el("Scan").onclick=()=>{if(!busy&&same())window.SamaScanPhone()};
     el("Query").oninput=()=>{review=false;page=0;render()};
     el("Query").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}};
     el("Cart").onclick=()=>{review=!review;page=0;el("Query").value="";render()};
