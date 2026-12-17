@@ -76,3 +76,22 @@
 
 @media(max-width:360px){#quickSale #qsScan{flex-basis:68px;font-size:14px}#quickSale #qsCart{min-width:54px;padding:0 4px}#quickSale #qsQuery{padding:0 4px}}
 #quickSale.compact #qsScan{min-height:0}
+#quickSale header #qsFavorite,#quickSale header #qsVoice{flex:0 0 46px;font-size:21px;padding:0}
+#quickSale header #qsFavorite{background:#fff1c4;border-color:#dfb959}
+#quickSale header #qsExit,#quickSale header #qsCredit{padding:0 6px;white-space:nowrap}
+#quickSale header>b{font-size:16px;line-height:1.05}
+#quickSale:not(.compact) #qsGrid button>span{font-size:25px}
+#quickSale:not(.compact) #qsGrid b{padding-right:30px;font-size:17px}
+#quickSale #qsGrid small{min-width:31px;text-align:center;font-weight:800}
+@media(max-width:360px){
+ #quickSale header #qsFavorite,#quickSale header #qsVoice{flex-basis:44px}
+ #quickSale header #qsExit,#quickSale header #qsCredit{font-size:14px;padding:0 3px}
+ #quickSale header{gap:4px}
+}
+dialog.qs-options{box-sizing:border-box;width:min(94vw,450px);max-height:87dvh;border:0;border-radius:18px;padding:16px;background:#f4faf6;color:#10392f;font:16px/1.35 system-ui}
+.qs-options::backdrop{background:#06291fd9}
+.qs-options strong{font-size:20px}
+.qs-options button,.qs-options input,.qs-options audio{box-sizing:border-box;width:100%;min-height:48px;margin:5px 0;border:1px solid #b4d2c6;border-radius:12px;padding:9px;background:white;color:#10392f;font:600 16px system-ui;text-align:left;overflow-wrap:anywhere}
+.qs-options button[aria-pressed=true]{background:#fff0ba;border-color:#c8a044}
+.qs-options>button:first-of-type{position:sticky;top:0;background:#075642;color:white;text-align:center;z-index:1}
+.qs-options [hidden]{display:none!important}
