@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.9")};
-     reg.active.postMessage("check-113.9",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-114")};
+     reg.active.postMessage("check-114",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -9477,6 +9477,7 @@ for(const [source,[en,wo]] of Object.entries({
   "Bilan par profil":["Summary by profile","Tënk ci profil bu nekk"],
   "Forfaits": ["Plans","Abonmaa yi"],
   "PREMIUM · STOCK": ["PREMIUM · STOCK","PREMIUM · STOK"],
+  "▶ Démo guidée":["▶ Guided demo","▶ Jàngal ak misaal"],
   "Guide de démarrage": [
     "Getting started",
     "Njàng mu njëkk"
