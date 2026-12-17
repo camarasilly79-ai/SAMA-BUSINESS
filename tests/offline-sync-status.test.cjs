@@ -20,12 +20,13 @@ function loadHelper(startMarker, endMarker, exportName, helperName) {
 }
 
 const statusHelpersStart = source.indexOf("function getHttpStatus(error)");
-const statusHelpersEnd = source.indexOf("async function refreshConnectionStatus()", statusHelpersStart);
+// Only evaluate the status helpers. Browser initialization follows further down.
+const statusHelpersEnd = source.indexOf("\n}", source.indexOf("function isPermanentSyncFailure(", statusHelpersStart));
 assert.notEqual(statusHelpersStart, -1, "getHttpStatus must exist");
-assert.notEqual(statusHelpersEnd, -1, "syncPendingOperations must follow status helpers");
+assert.ok(statusHelpersEnd > statusHelpersStart, "status helpers must be complete");
 const statusContext = {};
 vm.runInNewContext(
-  source.slice(statusHelpersStart, statusHelpersEnd) +
+  source.slice(statusHelpersStart, statusHelpersEnd + 2) +
     "\nglobalThis.getHttpStatus = getHttpStatus; globalThis.isPermanentSyncFailure = isPermanentSyncFailure;",
   statusContext
 );
@@ -114,7 +115,7 @@ test("a sale reuses one generated ID for the local record and queued server payl
 function sandbox78(role="manager") {
   const data={products:{},sales:{},expenses:{},sync_queue:{},app_context:{}};
   const profile={role}, calls=[];
-  const context={window:null,navigator:{onLine:true},setInterval(){},addEventListener(){},
+  const context={window:null,CustomEvent,dispatchEvent(){},navigator:{onLine:true},setInterval(){},clearInterval(){},IDBKeyRange:{bound:(lower,upper)=>({lower,upper})},addEventListener(){},
     document:{getElementById:()=>null,addEventListener(){},querySelectorAll:()=>[]},
     console:{warn(){},error(){},log(){}},queueMicrotask,Date,Intl};
   context.window=context;
@@ -137,7 +138,7 @@ function sandbox78(role="manager") {
     const tx={abort(){aborted=true;queueMicrotask(()=>tx.onabort?.())},objectStore(name){
       assert.ok(names.includes(name));
       const rows=copy[name];
-      return {get:id=>schedule(rows[id]),getAll:()=>schedule(Object.values(rows)),
+      return {get:id=>schedule(rows[id]),getAll:range=>schedule(Object.values(rows).filter(row=>!range||(row.id>=range.lower&&row.id<=range.upper))),
         put:row=>{rows[row.id]=row;return schedule(row.id)},
         delete:id=>{delete rows[id];return schedule()}};
     }};
@@ -208,14 +209,14 @@ test("cart return belongs to the right sale and line",async()=>{
 test("late closure response stays with original shop",async()=>{
   const {context:c,data:d}=sandbox78();
   d.sync_queue.k={id:"k",business_id:"A",entity:"cash",action:"close_register_offline",payload:{register_id:"reg",occurred_at:"2026-12-13T19:00:00Z"}};
-  c.SamaGateway.call=async()=>{vm.runInContext('currentBusinessId="B"',c);return [{report_id:"rep"}]};
+  c.SamaGateway.call=async()=>{vm.runInContext('currentBusinessId="B"',c);return [{id:"rep",register_id:"reg",business_id:"A",business_date:"2026-12-13"}]};
   await c.syncPendingOperations();
   assert.equal(d.sync_queue["report-send:rep"].business_id,"A");
   assert.equal(d.sync_queue["weekly-generate:A:2026-12-13"].business_id,"A");
 });
 
 test("sync queue skips operations owned by another business before calling the Gateway", () => {
-  const syncStart = source.indexOf("async function syncPendingOperations()");
+  const syncStart = source.indexOf("async function drainPending(");
   const syncEnd = source.indexOf("SAMA BUSINESS — FRAGMENT 20", syncStart);
   const syncSource = source.slice(syncStart, syncEnd);
   const ownershipGuard = syncSource.indexOf("if (operation.business_id !== currentBusinessId) continue;");
@@ -376,7 +377,7 @@ test("legacy backup excludes records and queue items belonging to other business
 });
 
 test("blocked and unassigned queue records do not stall later valid operations", () => {
-  const syncStart = source.indexOf("async function syncPendingOperations()");
+  const syncStart = source.indexOf("async function drainPending(");
   const syncEnd = source.indexOf("SAMA BUSINESS — FRAGMENT 20", syncStart);
   const syncSource = source.slice(syncStart, syncEnd);
 
@@ -407,8 +408,8 @@ test("offline Sunday closure queues a weekly report",()=>{
   assert.equal(report.status,"pending");
   assert.equal(report.payload.business_id,"shop-A");
   assert.equal(report.payload.week_end,"2026-12-13");
-  const closure=source.slice(source.indexOf('if(operation.action==="close_register_offline")'),source.indexOf('await acknowledgeOperation(operation);',source.indexOf('if(operation.action==="close_register_offline")')));
-  assert.match(closure,/if\(new Date\(day\+"T12:00:00Z"\)\.getUTCDay\(\)===0\) await put\("sync_queue",deferredReport\(syncBusiness,syncProfile,"weekly_report",day\)\)/);
+  const closure=source.slice(source.indexOf("function cacheCashConfirmation("),source.indexOf("function acknowledgeOperation("));
+  assert.match(closure,/if\(new Date\(day\+"T12:00:00Z"\)\.getUTCDay\(\)===0\)queue\.put\(deferredReport\(business,profile,"weekly_report",day\)\)/);
 });
 test("deferred daily report is distinct from weekly generation",()=>{
   const report=deferredReport("shop-A",{id:"staff-A",role:"cashier"},"report_delivery","report-A");
@@ -453,7 +454,7 @@ test("unavailable return details do not interrupt sales sync or allow a second r
   await c.syncSalesFromCloud();
   assert.equal(d.sales.s.returnsIncomplete,true);
   assert.equal(d.sales.s.returnedAmount,800);
-  assert.match(source,/const canReturnLine = !sale.returnsIncomplete/);
+  assert.match(source,/const canReturnLine = sale.payment!=="credit" && !sale.returnsIncomplete/);
 });
 
 test("offline start reads local data without asking the gateway for products, sales or expenses",async()=>{
@@ -504,7 +505,7 @@ test("cold offline launch restores the last shop without an Auth request and kee
   c.navigator.onLine=false;
   const session={user:{id:"owner"},access_token:"x."+Buffer.from(JSON.stringify({sub:"owner",session_id:"sid",exp:1})).toString("base64url")+".x"};
   Object.assign(c,{URL,atob,localStorage:{getItem:()=>JSON.stringify(session)}});
-  d.app_context["account:owner"]={user_id:"owner",business_id:"B",business_name:"Test",subscription:{plan:"starter"}};
+  d.app_context["account:owner"]={user_id:"owner",business_id:"B",business_name:"Test",subscription:{plan:"starter",status:"active",current_period_end:new Date(Date.now()+86400000).toISOString()}};
   vm.runInContext('currentUser=null;currentBusinessId=null;supabaseClient=null',c);
   c.SamaStaffSession.getActiveProfile=()=>null;
   let chooser=0;
@@ -525,14 +526,15 @@ test("installed PWA opens from a cached shell without a network response",async(
  const scope="https://example.test/",listeners={},cache=new Map();
  const shell=fs.readFileSync("index.html","utf8");
  const env={self:{registration:{scope},location:{origin:"https://example.test"},addEventListener:(e,f)=>listeners[e]=f,skipWaiting(){}},
-  caches:{open:async()=>({add:async r=>cache.set(r.url,r.url),match:async k=>cache.get(k) }),match:async r=>cache.get(r.url||r.href||r)},
-  URL,Request,Response,console,fetch:async()=>{throw Error("offline")}};
+  caches:{open:async()=>({put:async (url,response)=>cache.set(url,response),match:async k=>cache.get(k) }),match:async r=>cache.get(r.url||r.href||r)},
+  URL,Request,Response,console,fetch:async r=>new Response(r.url===scope+"index.html"?shell:r.url)};
  vm.runInNewContext(fs.readFileSync("sw.js","utf8"),env);
  let promise;
  listeners.install({waitUntil:p=>promise=p});
  await promise;
- const read=async(url,mode)=>{listeners.fetch({request:{method:"GET",url,mode},respondWith:p=>promise=p});return await promise};
- assert.equal(await read(scope+"?source=home","navigate"),scope+"index.html");
+ env.fetch=async()=>{throw Error("offline")};
+ const read=async(url,mode)=>{listeners.fetch({request:{method:"GET",url,mode},respondWith:p=>promise=p});return (await promise).clone().text()};
+ assert.equal(await read(scope+"?source=home","navigate"),shell);
  for(const [,file] of shell.matchAll(/<script[^>]+src="([^"]+)"/g)){
    const url=new URL(file,scope).href;
    assert.equal(await read(url,"cors"),url);
@@ -587,7 +589,11 @@ test("offline purchase, refund and cash snapshots are committed once",async()=>{
  assert.equal(d.products.p.stock,7);
  const feature=fs.readFileSync("features.js","utf8");
  Object.assign(c,{number:Number,getBusinessId:()=>"A",PAYMENT_METHODS:["cash","wave","orange_money","other"],getPeriod:()=>({start:day+"T00:00:00Z",end:new Date().toISOString()})});
- vm.runInContext(feature.slice(feature.indexOf("async function getCashTotals"),feature.indexOf("async function getDailyCashRegister")),c);
+ const reportStart=feature.indexOf("function reportContext()");
+ const reportEnd=feature.indexOf("\n  }",reportStart);
+ assert.ok(reportStart>=0 && reportEnd>reportStart);
+ vm.runInContext("const reportEpoch=0;"+feature.slice(reportStart,reportEnd+4),c);
+ vm.runInContext(feature.slice(feature.indexOf("async function creditCashTotal"),feature.indexOf("async function getDailyCashRegister")),c);
  assert.equal((await c.getCashTotals(register)).expectedAmount,440);
 });
 
@@ -651,7 +657,7 @@ test("an interrupted cart sale and cash closing keep their original identifiers 
  c.SamaGateway.call=async(action,payload)=>{
    calls.push([action,payload.sale_id||payload.register_id,payload.occurred_at]);
    if([1,3].includes(calls.length))throw Error("timeout");
-   return {id:action==="create_cart_sale"?"cart":"report"};
+   return action==="create_cart_sale"?{sale_id:"cart"}:{id:"report",register_id:"reg",business_id:"A",business_date:timestamp.slice(0,10)};
  };
  await c.syncPendingOperations();assert.ok(d.sync_queue.s);assert.equal(calls.length,1);
  d.sync_queue.s.nextAttemptAt=null;await c.syncPendingOperations();
