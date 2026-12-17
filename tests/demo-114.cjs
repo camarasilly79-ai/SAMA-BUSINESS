@@ -46,3 +46,34 @@ u.get("demoLaunch").onclick();assert.ok(u.d.open);u.d.oncancel({preventDefault()
 u=setup("at",7*day-1);assert.ok(!u.get("sbPilot").hidden);u.buttons()[1].onclick();now++;u.load();assert.ok(u.get("sbPilot").hidden);
 assert.ok([...store.keys()].every(k=>k.startsWith("sb114:")));
 console.log("PASS 11 guided actions, wrong clicks, replay, refusal, exit, profile switch, 7 days, FR/WO/EN");
+for(const lang of ["fr","en","wo"]){
+ const session=setup("speech-"+lang,0,lang);
+ const spoken=[];let stops=0;
+ session.window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
+ session.window.speechSynthesis={getVoices:()=>[{lang:lang+"-SN",localService:true}],speak:u=>spoken.push(u),cancel:()=>stops++};
+ session.buttons()[0].onclick();
+ const sound=()=>session.d.children.find(n=>n.className==="practiceAudio").children;
+ const go=()=>session.buttons().find(n=>n.className==="go");
+ assert.equal(spoken.length,0);sound()[0].onclick();
+ assert.equal(spoken[0].lang,lang+"-SN");
+ sound()[1].onclick();assert.equal(spoken[1].text,spoken[0].text);
+ sound()[0].onclick();assert.equal(stops,2);
+ go().onclick();assert.equal(spoken.length,2);
+ sound()[0].onclick();
+ for(let i=1;i<11;i++){
+   assert.ok(go().children.some(n=>n.className==="practiceHand"));
+   go().onclick();
+ }
+ assert.equal(spoken.length,13);assert.equal(stops,12);
+ go().onclick();assert.equal(stops,13);assert.ok(!session.d.open);
+}
+const fallback=setup("fallback",0,"wo");
+let heard;
+fallback.window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
+fallback.window.speechSynthesis={getVoices:()=>[{lang:"wo",localService:false},{lang:"fr-FR",localService:true}],speak:u=>heard=u,cancel(){}};
+fallback.buttons()[0].onclick();
+const listen=fallback.d.children.find(n=>n.className==="practiceAudio").children[0];
+assert.match(listen.textContent,/Français/);assert.ok(!heard);listen.onclick();
+assert.match(heard.text,/produits/);heard.onerror();
+assert.match(fs.readFileSync("index.html","utf8"),/prefers-reduced-motion:no-preference/);
+console.log("PASS narration, animation, opt-in, replay, mute, exit, offline fallback and error");
