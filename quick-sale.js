@@ -144,6 +144,95 @@
       remove.onclick=()=>save(null);
     }catch{err()}
   }
+  // Read-only command preview. No sale, payment or product write here.
+  function micAllowed(){
+    return same()&&plan==="premium"&&["owner","manager","cashier"].includes(person?.role)&&!busy&&!registerBusy&&!posBusy;
+  }
+  function parseVoice(raw){
+    const s=norm(raw).replace(/[’']/g," ").replace(/[.!?]+$/,"").replace(/[,;:]+(?=\s|$)/g," ").replace(/\s+/g," ").trim();
+    const numbers={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,one:1,two:2,three:3,four:4,five:5,seven:7,eight:8,nine:9,ten:10,benn:1,naar:2,"ñaar":2,nett:3};
+    const sale=s.match(/^(?:vend|vends|vendre|vente|sell|jaay|jaayal) (\S+) (.+)$/);
+    if(sale){
+      const qty=/^[1-9]\d{0,5}$/.test(sale[1])?Number(sale[1]):Object.hasOwn(numbers,sale[1])?numbers[sale[1]]:0;
+      if(!qty||/\b(et|and|ak)\b/.test(sale[2]))return null;
+      return {kind:"sale",qty,name:sale[2]};
+    }
+    const product=s.match(/^(?:ajoute|ajouter|cree|creer|add|yokk|yokkal) (?:(?:un |a )?(?:nouveau |new )?(?:produit|product|mbir) )?(.+?) (?:prix d achat|achat|cost|njegug jend) (\d+(?: \d{3})*)(?: fcfa| francs)? (?:prix de vente|vente|price|njegug jaay) (\d+(?: \d{3})*)(?: fcfa| francs)?(?: stock (\d+))?$/);
+    if(!product)return null;
+    const [,name,a,b,c]=product,cost=Number(a.replaceAll(" ","")),price=Number(b.replaceAll(" ","")),stock=c===undefined?null:Number(c);
+    if(!price||price>1e9||cost>1e9||stock>1e6)return null;
+    return {kind:"product",name,cost,price,stock};
+  }
+  function voicePreview(raw){
+    if(!micAllowed())return "";
+    const cmd=parseVoice(raw);
+    if(!cmd)return t("Commande non reconnue. Essaie un seul produit.","Try a command for one item.","Jéemal ak benn mbir.");
+    if(cmd.kind==="product"){
+      if(person.role==="cashier")return t("Création réservée au propriétaire et au gestionnaire.","Owner or manager only.","Boroom bitig bi ak kiy saytu rekk.");
+      return [t("Nouveau produit","New product","Mbir mu bees")+" · "+cmd.name,t("Achat","Cost","Jënd")+" · "+money(cmd.cost),t("Vente","Price","Jaay")+" · "+money(cmd.price),t("Stock","Stock","Stok")+" · "+(cmd.stock??"—")].join("\n");
+    }
+    const exact=catalog().filter(p=>p.business_id===business&&p.is_active!==false&&[norm(p.name),norm(p.name)+"s"].includes(cmd.name));
+    if(exact.length!==1)return exact.length?t("Plusieurs résultats. Précise le nom.","Multiple matches. Specify the name.","Am na ay tur yu niroo."):t("Produit absent ou épuisé.","Missing or out of stock.","Amul ci stok bi.");
+    const p=exact[0],total=Number(p.price)*cmd.qty;
+    if(!Number.isSafeInteger(total)||total<=0||cmd.qty+Number(posCart.get(p.id)?.quantity||0)>Number(p.stock))return t("Vérifie le stock et le prix.","Check stock and price.","Seetal stok bi ak njëg bi.");
+    return cmd.qty+" × "+p.name+" · "+money(total);
+  }
+  function microphone(){
+    if(panel||!micAllowed())return;
+    const {d,add,live}=sheet("🎙️ SAMA · Premium");
+    const valid=()=>live()&&micAllowed()&&!document.hidden;
+    add("p",t("Aperçu uniquement. Rien ne sera enregistré.","Preview only. Nothing will be saved.","Seet rekk. Dunu denc dara."));
+    const example=t("Vends un croissant","Sell one croissant","Jaayal benn croissant");
+    const product=t("Ajoute un produit fromage, achat 100, vente 150, stock 10","Add product cheese cost 100 price 150 stock 10","Yokkal mbir fromage njëgug jënd 100 njëgug jaay 150 stock 10");
+    add("p","« "+example+" »"+(person.role==="cashier"?"":"\n« "+product+" »"));
+    const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
+    const fallback=t("Utilise le clavier ou sa dictée.","Use the keyboard or its dictation.","Jëfandikool klawiye bi.");
+    add("small",Engine?t("Le navigateur peut envoyer ta voix à son service de reconnaissance. Internet peut être nécessaire.","Your browser may send audio to its speech service and require internet.","Navigatër bi mën na yónnee sa baat. Internet mën na war."):fallback);
+    const start=add("button",""),field=add("textarea",""),read=add("button",t("Vérifier la commande","Check command","Seetal ndigal li")),result=add("output","");
+    start.hidden=!Engine;field.rows=2;field.maxLength=240;field.placeholder=example;field.setAttribute("aria-label",t("Commande","Command","Ndigal"));
+    result.setAttribute("role","status");d.classList.add("qs-mic");
+    let engine=null,timer;
+    function reset(){
+      const old=engine;engine=null;clearTimeout(timer);
+      try{old?.abort()}catch{}
+      field.disabled=read.disabled=false;
+      start.textContent=t("🎙️ Parler","🎙️ Speak","🎙️ Wax");
+    }
+    function exit(){reset();if(d.open)d.close()}
+    const hide=()=>{if(document.hidden)exit()};
+    document.addEventListener("visibilitychange",hide);
+    window.addEventListener("pagehide",exit);
+    d.addEventListener("close",()=>{reset();document.removeEventListener("visibilitychange",hide);window.removeEventListener("pagehide",exit)});
+    reset();
+    field.oninput=()=>{result.textContent=""};
+    read.onclick=()=>{if(!valid())return exit();result.textContent=voicePreview(field.value)};
+    start.onclick=()=>{
+      if(!valid())return exit();
+      if(engine){reset();result.textContent="";return}
+      const fail=()=>{reset();result.textContent=t("Micro ou langue indisponible. ","Microphone or language unavailable. ","Mikro walla làkk bi doxul. ")+fallback};
+      try{
+        window.speechSynthesis?.cancel();
+        const r=engine=new Engine();
+        r.lang=({fr:"fr-FR",en:"en-US",wo:"wo-SN"})[lang()]||"fr-FR";
+        r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+        field.disabled=read.disabled=true;
+        start.textContent=t("⏹ Arrêter","⏹ Stop","⏹ Taxawal");
+        result.textContent=t("Je t’écoute…","Listening…","Maa ngi lay déglu…");
+        r.onresult=e=>{
+          if(engine!==r)return;
+          if(!valid())return exit();
+          const line=e.results?.[e.resultIndex||0];
+          if(!line?.isFinal)return;
+          const text=line[0]?.transcript?.trim();
+          if(!text||text.length>240)return fail();
+          reset();field.value=text;read.onclick();
+        };
+        r.onerror=r.onend=()=>{if(engine===r)fail()};
+        timer=setTimeout(()=>{if(engine===r)fail()},15000);
+        r.start();
+      }catch{fail()}
+    };
+  }
   function announce(message){
     if(!voice)return;
     const speech=window.speechSynthesis;
@@ -221,6 +310,7 @@
       el("Credit").textContent="📒 "+(lines.length?t("À crédit","On credit","Ci bor"):t("Crédits","Credit","Bor"));
       el("Credit").style.background="#ffe5a1";
     }
+    if(el("Mic"))el("Mic").disabled=busy;
     el("Favorite").disabled=el("Voice").disabled=busy;
     if(el("Scan"))el("Scan").disabled=busy;
     el("Pay").disabled=busy||!lines.length||!cash.valid||invalid;
@@ -334,6 +424,7 @@
       <div id="qsGrid"></div>
       <div class="qs-row qs-pages">
         <button type="button" id="qsPrev" aria-label="${t("Précédent","Previous","Bi jiitu")}">‹</button>
+        ${plan==="premium"?'<button type="button" id="qsMic" aria-label="'+t("Commande vocale Premium","Premium voice command","Wax ndigal Premium")+'">🎙️</button>':""}
         <div><b id="qsPage"></b><button type="button" data-sb-pulse data-sama-user-text hidden></button></div>
         <button type="button" id="qsNext" aria-label="${t("Suivant","Next","Bi ci topp")}">›</button>
       </div>
@@ -377,6 +468,7 @@
     };
     el("Back").onclick=el("Exit").onclick=()=>{if(!busy)dlg.close()};
     el("Message").onclick=()=>{if(el("Message").textContent)alert(el("Message").textContent)};
+    if(el("Mic"))el("Mic").onclick=microphone;
     el("Favorite").onclick=chooseFavorites;
     const updateVoice=()=>{
       if(dlg.open&&!localVoice()){voice=false;el("Voice").setAttribute("aria-pressed","false")}
