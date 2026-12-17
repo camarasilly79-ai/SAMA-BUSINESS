@@ -15,15 +15,15 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=113.7" defer></script>
+   <script src="features.js?v=113.8" defer></script>
 <script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=113.7" defer></script>
-<script src="commerce.js?v=113.7" defer></script>
-<link rel="stylesheet" href="quick-sale.css?v=113.7">
-<script src="quick-sale.js?v=113.7" defer></script>
-<link rel="stylesheet" href="mobile-tools.css?v=113.7">
-<script src="sale-receipt.js?v=113.7" defer></script>
-<script src="mobile-tools.js?v=113.7" defer></script>
+<script src="app.js?v=113.8" defer></script>
+<script src="commerce.js?v=113.8" defer></script>
+<link rel="stylesheet" href="quick-sale.css?v=113.8">
+<script src="quick-sale.js?v=113.8" defer></script>
+<link rel="stylesheet" href="mobile-tools.css?v=113.8">
+<script src="sale-receipt.js?v=113.8" defer></script>
+<script src="mobile-tools.js?v=113.8" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
 .sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
@@ -156,9 +156,21 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=113.7">
-<script defer src="compact-nav.js?v=113.7"></script>
-</head>
+<link rel="stylesheet" href="compact-nav.css?v=113.8">
+<script defer src="compact-nav.js?v=113.8"></script>
+<style>
+#shopPulse,#mobileTools [data-sb-pulse],#quickSale [data-sb-pulse]{border:0;border-radius:0;background:#d8f3e5;color:#064633;font:700 13px/1.1 system-ui;padding:0 4px;height:28px;min-height:0;width:100%;white-space:nowrap;cursor:pointer}
+#shopPulse{position:sticky;top:0;z-index:95;display:block}
+#appShell:has(#shopPulse:not([hidden])) .main-navigation{top:28px}
+#mobileTools [data-sb-pulse]{flex:0 0 26px;border-radius:10px}
+#quickSale .qs-pages>div{flex:1;text-align:center;font-size:14px}
+#quickSale .qs-pages [data-sb-pulse]{display:block;width:100%;height:22px;font-size:12px;border-radius:7px}
+#quickSale.compact .qs-pages [data-sb-pulse]{height:16px;font-size:11px}
+#quickSale.compact #qsPage{font-size:11px;line-height:12px;display:block}
+body [data-sb-pulse][data-warn=true]{color:#673900!important;background:#ffe5a3!important}
+body [data-sb-pulse][hidden]{display:none!important}
+@media print{body [data-sb-pulse]{display:none!important}}
+</style></head>
 
 <body>
   <div id="authScreen" class="auth-screen">
@@ -331,6 +343,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   </div>
 
   <div id="appShell" class="app-shell hidden">
+    <button id="shopPulse" type="button" data-sb-pulse data-sama-user-text hidden></button>
     <header class="topbar">
       <div class="topbar-brand">
         <img class="brand-logo-image topbar-logo-image" src="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png" alt="SAMA BUSINESS — Votre commerce, mieux organisé.">
