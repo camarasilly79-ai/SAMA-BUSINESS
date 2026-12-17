@@ -144,7 +144,7 @@
       remove.onclick=()=>save(null);
     }catch{err()}
   }
-  // Read-only command preview. No sale, payment or product write here.
+  // Premium voice commands can prepare the cart but never submit a sale.
   function micAllowed(){
     return same()&&plan==="premium"&&["owner","manager","cashier"].includes(person?.role)&&!busy&&!registerBusy&&!posBusy;
   }
@@ -166,29 +166,60 @@
   function voicePreview(raw){
     if(!micAllowed())return "";
     const cmd=parseVoice(raw);
-    if(!cmd)return t("Commande non reconnue. Essaie un seul produit.","Try a command for one item.","Jéemal ak benn mbir.");
+    if(!cmd){const order=voiceBasket(raw);return order.error||order.message}
     if(cmd.kind==="product"){
       if(person.role==="cashier")return t("Création réservée au propriétaire et au gestionnaire.","Owner or manager only.","Boroom bitig bi ak kiy saytu rekk.");
       return [t("Nouveau produit","New product","Mbir mu bees")+" · "+cmd.name,t("Achat","Cost","Jënd")+" · "+money(cmd.cost),t("Vente","Price","Jaay")+" · "+money(cmd.price),t("Stock","Stock","Stok")+" · "+(cmd.stock??"—")].join("\n");
     }
-    const exact=catalog().filter(p=>p.business_id===business&&p.is_active!==false&&[norm(p.name),norm(p.name)+"s"].includes(cmd.name));
-    if(exact.length!==1)return exact.length?t("Plusieurs résultats. Précise le nom.","Multiple matches. Specify the name.","Am na ay tur yu niroo."):t("Produit absent ou épuisé.","Missing or out of stock.","Amul ci stok bi.");
-    const p=exact[0],total=Number(p.price)*cmd.qty;
-    if(!Number.isSafeInteger(total)||total<=0||cmd.qty+Number(posCart.get(p.id)?.quantity||0)>Number(p.stock))return t("Vérifie le stock et le prix.","Check stock and price.","Seetal stok bi ak njëg bi.");
-    return cmd.qty+" × "+p.name+" · "+money(total);
+    const draft=voiceBasket(raw);
+    return draft.error||draft.message;
+  }
+  // Build all lines before changing the live cart, including repeated items.
+  function voiceBasket(raw){
+    const error=t("Vérifie le stock et le prix.","Check stock and price.","Seetal stok bi ak njëg bi.");
+    const invalid=t("Précise chaque quantité et produit.","Specify each quantity and item.","Waxal lim bi ak turu mbir mi.");
+    if(!micAllowed()||!raw||raw.length>240)return {error:invalid};
+    const lines=raw.trim().split(/\s+(?:et|and|ak)\s+/i);
+    const draft=new Map(posCart),added=[],products=catalog().filter(p=>p.business_id===business&&p.is_active!==false);
+    for(const [i,line] of lines.entries()){
+      const cmd=parseVoice(i?'vends '+line:line);
+      if(cmd?.kind!=="sale")return {error:invalid};
+      const key=s=>norm(s).replace(/[’']/g," ").replace(/\s+/g," ").trim();
+      const matches=products.filter(p=>[key(p.name),key(p.name)+"s"].includes(cmd.name));
+      if(matches.length!==1)return {error:matches.length?t("Plusieurs résultats. Précise le nom.","Multiple matches. Specify the name.","Am na ay tur yu niroo."):t("Produit absent ou épuisé.","Missing or out of stock.","Amul ci stok bi.")};
+      const p=matches[0],prior=draft.get(p.id),price=Number(p.price),quantity=(prior?.quantity??0)+cmd.qty;
+      if(!p.id||!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(quantity)||quantity>1e6||
+         !Number.isFinite(Number(p.stock))||quantity>Number(p.stock)||(prior&&prior.price!==price))return {error};
+      draft.set(p.id,{id:p.id,name:p.name,quantity,price});
+      added.push({id:p.id,label:cmd.qty+" × "+p.name});
+    }
+    const sum=[...draft.values()].reduce((n,p)=>n+p.quantity*p.price,0);
+    if(draft.size>100||!Number.isSafeInteger(sum)||sum<=0||sum>999999999999)return {error};
+    return {draft,id:added.at(-1).id,message:added.map(a=>a.label).join(" + ")+" · "+t("Total","Total","Mboolem")+" "+money(sum)};
+  }
+  function applyVoice(raw){
+    const order=voiceBasket(raw);
+    if(order.error||!micAllowed())return order;
+    for(const [id,row] of order.draft)posCart.set(id,row);
+    selected=order.id;review=true;revealVoice=true;page=0;
+    el("Query").value="";
+    notice();setMessage("posStatus","");
+    drawPos();render();
+    if(!el("Message").textContent)notice("✓ "+order.message);
+    return order;
   }
   function microphone(){
     if(panel||!micAllowed())return;
     const {d,add,live}=sheet("🎙️ SAMA · Premium");
     const valid=()=>live()&&micAllowed()&&!document.hidden;
-    add("p",t("Aperçu uniquement. Rien ne sera enregistré.","Preview only. Nothing will be saved.","Seet rekk. Dunu denc dara."));
-    const example=t("Vends un croissant","Sell one croissant","Jaayal benn croissant");
+    add("p",t("Une vente dictée remplit le panier. Vérifie avant d’encaisser. Création de produit en aperçu uniquement.","Spoken sales fill the cart. Review before charging. Product creation is preview only.","Sa baat dina feesal pañe bi. Seetal bala ngay fey. Mbir mu bees, seet rekk."));
+    const example=t("Vends deux croissants et un lait","Sell two croissants and one milk","Jaayal ñaar croissant ak benn meew");
     const product=t("Ajoute un produit fromage, achat 100, vente 150, stock 10","Add product cheese cost 100 price 150 stock 10","Yokkal mbir fromage njëgug jënd 100 njëgug jaay 150 stock 10");
     add("p","« "+example+" »"+(person.role==="cashier"?"":"\n« "+product+" »"));
     const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
     const fallback=t("Utilise le clavier ou sa dictée.","Use the keyboard or its dictation.","Jëfandikool klawiye bi.");
     add("small",Engine?t("Le navigateur peut envoyer ta voix à son service de reconnaissance. Internet peut être nécessaire.","Your browser may send audio to its speech service and require internet.","Navigatër bi mën na yónnee sa baat. Internet mën na war."):fallback);
-    const start=add("button",""),field=add("textarea",""),read=add("button",t("Vérifier la commande","Check command","Seetal ndigal li")),result=add("output","");
+    const start=add("button",""),field=add("textarea",""),read=add("button",t("Ajouter au panier ou voir la fiche","Add to cart or preview product","Yokk ci pañe bi walla seet mbir mi")),result=add("output","");
     start.hidden=!Engine;field.rows=2;field.maxLength=240;field.placeholder=example;field.setAttribute("aria-label",t("Commande","Command","Ndigal"));
     result.setAttribute("role","status");d.classList.add("qs-mic");
     let engine=null,timer;
@@ -205,7 +236,16 @@
     d.addEventListener("close",()=>{reset();document.removeEventListener("visibilitychange",hide);window.removeEventListener("pagehide",exit)});
     reset();
     field.oninput=()=>{result.textContent=""};
-    read.onclick=()=>{if(!valid())return exit();result.textContent=voicePreview(field.value)};
+    read.onclick=()=>{
+      if(!valid())return exit();
+      if(engine||read.disabled)return;
+      const raw=field.value.trim();
+      if(parseVoice(raw)?.kind==="product"){result.textContent=voicePreview(raw);return}
+      const order=applyVoice(raw);
+      if(order.error){result.textContent=order.error;return}
+      read.disabled=true;
+      exit();
+    };
     start.onclick=()=>{
       if(!valid())return exit();
       if(engine){reset();result.textContent="";return}
@@ -257,6 +297,7 @@
     dlg.classList.toggle("tiny",h<346);
     grid();
   }
+  let revealVoice=false;
   function grid(){
     const box=el("Grid");
     const query=norm(el("Query").value);
@@ -264,6 +305,7 @@
     const cols=box.clientWidth>=530?3:box.clientWidth<260?1:2;
     const rows=Math.max(1,Math.floor((box.clientHeight+8)/(dlg.classList.contains("compact")?63:95)));
     const size=rows*cols;
+    if(revealVoice&&review){page=Math.floor(items.findIndex(p=>p.id===selected)/size);revealVoice=false}
     const pages=Math.max(1,Math.ceil(items.length/size));
     page=Math.max(0,Math.min(page,pages-1));
     box.style.gridTemplateColumns="repeat("+cols+",minmax(0,1fr))";
