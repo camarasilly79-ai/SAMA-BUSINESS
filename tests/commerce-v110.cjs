@@ -1,7 +1,13 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const src=fs.readFileSync('commerce.js','utf8'),html=fs.readFileSync('index.html','utf8');
-const nodes={},el=()=>({before(){},after(){},value:"fr"});
-const env={document:{createElement:el},$:id=>nodes[id]??=el(),translations:{en:{},wo:{}},applyLanguage(){},currentBusinessId:"one",currentBusinessName:"Shop",currentSubscription:{},role:"owner",plan:"starter",SamaStaffSession:{getActiveProfile:()=>({role:env.role})},getEffectiveSubscriptionPlan:()=>env.plan,subscriptionAllowsNewWrites:()=>true,posAllowed:()=>env.plan!=="starter"&&env.role!=="viewer",formatMoney:String,MutationObserver:class{observe(){}},posTicket:{id:'sale'},getLocalRecord:async()=>({sync_status:'pending',business_id:'one'})};
+let sharedUrl;
+const nodes={},el=()=>({
+ click(){sharedUrl=this.href},
+ style:{setProperty(){}},add(){},append(){},replaceChildren(){},close(){},remove(){},addEventListener(){},setAttribute(){},classList:{toggle(){},add(){},remove(){}},dataset:{},querySelector:()=>el(),querySelectorAll:()=>[],before(){},after(){},value:"fr"});
+const env={
+ all:async()=>[],Option:class {},setInterval(){},setTimeout(){},clearTimeout(){},navigator:{onLine:true},addEventListener(){},
+ document:{head:el(),body:el(),createElement:el,addEventListener(){},querySelector:()=>el(),querySelectorAll:()=>[]},
+ $:id=>nodes[id]??=el(),translations:{en:{},wo:{}},applyLanguage(){},currentBusinessId:"one",currentBusinessName:"Shop",currentSubscription:{},role:"owner",plan:"starter",SamaStaffSession:{getActiveProfile:()=>({role:env.role})},getEffectiveSubscriptionPlan:()=>env.plan,subscriptionAllowsNewWrites:()=>true,posAllowed:()=>env.plan!=="starter"&&env.role!=="viewer",formatMoney:String,MutationObserver:class{observe(){}},posTicket:{id:'sale'},getLocalRecord:async()=>({id:'sale',items:[],total:500,sync_status:'pending',business_id:'one'})};
 env.window=env;
 vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'Object.assign(window,{refresh,panel,docs,bar,balance,late,receipt,action});})();'),env);
 assert.equal(env.balance({amount:500,payments:[{amount:200},{amount:50}]}),250);
@@ -18,7 +24,10 @@ for(const plan of ['starter','business','premium'])for(const role of ['owner','m
 }
 env.plan='business';env.role='owner';env.refresh();
 (async()=>{
- await assert.rejects(env.action("share"),e=>!!e.userMessage);
+ await assert.rejects(env.action("bill"),e=>/Vente hors ligne/.test(e.userMessage));
+ await env.action("share");
+ assert.equal(new URL(sharedUrl).origin,"https://wa.me");
+ assert.match(new URL(sharedUrl).searchParams.get("text"),/Ticket provisoire · en attente/);
  assert.match(env.receipt({items:[{productName:"Riz",quantity:2,lineTotal:500}],total:500}),/Riz × 2 · 500/);
  console.log('OK: plans, i18n, roles, balance, due dates, ticket and pending status');
 })();

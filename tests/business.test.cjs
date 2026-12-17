@@ -5,7 +5,7 @@ function make(role="manager",plan="business"){
  const elements={},events={},prints=[];
  function node(id){return elements[id]??={id,hidden:false,disabled:false,value:"",textContent:"",dataset:{},style:{},elements:[],
    classList:{contains:()=>false,toggle(){}},replaceChildren(){this.innerHTML=""},reset(){this.value=""},closest:()=>null,
-   querySelector:()=>null,querySelectorAll:()=>[],addEventListener(k,fn){this[k]=fn}}}
+   querySelector:key=>id==="cashAudit"&&key==="div"?node("auditBody"):null,querySelectorAll:()=>[],addEventListener(k,fn){this[k]=fn}}}
  const ctx={Date,Intl,crypto,console,Event,HTMLInputElement:class {},dispatchEvent(){},confirm:()=>true,navigator:{onLine:true},setInterval(){},
   document:{readyState:"loading",getElementById:node,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(k,fn){events[k]=fn}},
   addEventListener(k,fn){events[k]=fn},open:()=>({document:{open(){},write(html){prints.push(html)},close(){}},print(){}})};
@@ -14,7 +14,16 @@ function make(role="manager",plan="business"){
  run(read("app.js").split("/* DÉMARRAGE APRÈS CHARGEMENT DU HTML")[0]);run(read("features.js"));
  run('currentBusinessId="A";currentBusinessName="Boutique & Fils";currentSubscription={plan:"'+plan+'",status:"active",current_period_end:"2099-12-31"};db={}');
  const profile={role,id:'u'};ctx.SamaStaffSession={getActiveProfile:()=>profile,hasRole:r=>r===role,getSessionToken:()=> 'fixture'};
- ctx.getLocalRecord=async()=>null;ctx.put=async()=>{};ctx.all=async()=>[];events.DOMContentLoaded();
+ ctx.getLocalRecord=async()=>null;
+ ctx.recoveryTransaction=async(_,work)=>{
+   const req={result:undefined};
+   work(null,{get:()=>req,put(){}});
+   req.onsuccess();
+ };
+ ctx.IDBKeyRange={bound:(lower,upper)=>({lower,upper})};
+ ctx.emptyStore={getAll(){const req={result:[]};queueMicrotask(()=>req.onsuccess());return req}};
+ run("db.transaction=()=>({objectStore:()=>emptyStore})");
+ ctx.put=async()=>{};ctx.all=async()=>[];events.DOMContentLoaded();
  return {ctx,node,run,events,profile,prints};
 }
 test("Business and Premium POS access, purchases restricted to management",()=>{
@@ -64,7 +73,8 @@ test("purchase retries keep the same reference and separate success from refresh
  const ids=[];let durable=false;
  ctx.saveTrade=async(entity,payload)=>{assert.equal(entity,"purchase");ids.push(payload.id);if(ids.length===1)throw Error("local write failed");durable=true;return {id:payload.id};};
  ctx.refreshConnectionStatus=async()=>{};ctx.syncPendingOperations=async()=>{};
- ctx.getLocalRecord=async()=>null;ctx.syncProductsFromCloud=async()=>{throw Error("offline")};
+ ctx.getLocalRecord=async()=>null;
+ ctx.syncProductsFromCloud=async()=>{throw Error("offline")};
  const e={preventDefault(){}};await ctx.submitPurchase(e);assert.equal(durable,false);await ctx.submitPurchase(e);
  assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.equal(durable,true);assert.equal(run("purchaseRows.length"),0);
  assert.match(node("purchaseStatus").textContent,/Achat enregistré/);

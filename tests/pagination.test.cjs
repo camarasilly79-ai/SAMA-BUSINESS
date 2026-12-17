@@ -41,12 +41,15 @@ function setup(role="manager",fault=""){
   vm.runInContext(read("features.js"),ctx);
   vm.runInContext(read("app.js").split("/* DÉMARRAGE APRÈS CHARGEMENT DU HTML")[0],ctx);
   vm.runInContext('currentBusinessId="A";put=async()=>{};all=async()=>[];',ctx);
-  ctx.SamaStaffSession={getSessionToken:()=>"x".repeat(48),getActiveProfile:()=>({role,id:"staff"})};
+  const profile={role,id:"staff"};
+  ctx.getLocalRecord=async()=>null;
+  vm.runInContext('supabaseClient={rpc:async()=>({data:{}})}',ctx);
+  ctx.SamaStaffSession={getSessionToken:()=>"x".repeat(48),getActiveProfile:()=>profile};
   return {ctx,history,dispatch};
 }
 test("cash totals across capped pages and equal timestamps",async()=>{
   const {ctx,history}=setup();
-  const totals=await ctx.SamaFeatures.getCashTotals({opened_at:period.from,closed_at:"2026-12-12T11:59:59.999Z",business_date:"2026-12-12",opening_amount:500});
+  const totals=await ctx.SamaFeatures.getCashTotals({opened_at:period.from,closed_at:period.to,business_date:"2026-12-12",opening_amount:500});
   assert.equal(totals.salesCount,751);
   assert.equal(totals.expensesTotal,3020);
   assert.equal(totals.returnsCount,501);

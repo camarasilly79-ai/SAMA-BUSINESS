@@ -9,14 +9,22 @@ function app(role="manager",plan="starter") {
      insertAdjacentHTML(_,html){this.innerHTML+=html}};
  }
  const doc={readyState:"loading",getElementById:id=>nodes[id],querySelectorAll:()=>[],addEventListener(k,fn){events[k]=fn}};
- const ctx={Date,Intl,console,document:doc,navigator:{onLine:true},setInterval(){},addEventListener(k,fn){events[k]=fn},
+ const ctx={Date,Intl,console,document:doc,navigator:{onLine:true},setInterval(){},addEventListener(k,fn){const prev=events[k];events[k]=prev?(...args)=>{prev(...args);return fn(...args)}:fn},
    open:()=>({document:{open(){},write(html){prints.push(html)},close(){}}})};
  ctx.window=ctx;vm.createContext(ctx);
  vm.runInContext(read("app.js").split("/* DÉMARRAGE APRÈS CHARGEMENT DU HTML")[0],ctx);
+ // Dispatch profile changes only to the report module in this minimal DOM.
+ delete events["sama:profile-changed"];
  vm.runInContext(read("features.js"),ctx);
  vm.runInContext('currentBusinessId="A";currentBusinessName="Chez A & B";currentSubscription={plan:"'+plan+'",status:"active",current_period_end:"2099-01-01"};',ctx);
  const profile={role,id:"u"};
  ctx.SamaStaffSession={getActiveProfile:()=>profile,hasRole:r=>r===role};
+ ctx.getLocalRecord=async()=>null;
+ ctx.recoveryTransaction=async(_,work)=>{
+   const req={result:undefined};
+   work(null,{get:()=>req,put(){}});
+   req.onsuccess();
+ };
  ctx.all=async()=>[];ctx.put=async()=>{};
  const rows={
  get_daily_reports:[{id:"d",business_id:"A",register_id:"k",business_date:"2026-12-10",sales_total:200,net_sales_total:0,email_status:"sent"},{id:"e",business_id:"A",business_date:"2026-12-11",email_status:"failed"}],
