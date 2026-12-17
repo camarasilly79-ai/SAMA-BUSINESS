@@ -222,7 +222,7 @@
         <button id="qsBack" type="button" aria-label="Menu">‹</button>
         <input type="search" id="qsQuery" autocomplete="off" enterkeyhint="search"
           aria-label="${t("Chercher un produit","Find product","Seet mbir")}" placeholder="🔍  ${t("Chercher","Search","Seet")}">
-        ${multi&&window.SamaScanPhone?'<button type="button" id="qsScan" aria-label="'+t("Scanner un code-barres","Scan a barcode","Jël kood bi")+'">📷</button>':""}
+        <button type="button" id="qsScan" aria-label="${t("Scanner un code-barres","Scan a barcode","Jël kood bi")}"><span aria-hidden="true">📷</span> ${t("Scan","Scan","Skan")}</button>
         <button type="button" id="qsCart" aria-label="${t("Panier ou produits","Cart or products","Panier walla mbir yi")}"></button>
       </div>
       <div id="qsGrid"></div>
@@ -278,7 +278,12 @@
       voice=!voice;el("Voice").setAttribute("aria-pressed",String(voice));
       if(voice)announce(label()+", "+(cart().map(r=>r.name+" × "+r.quantity).join(", ")||t("Choisir un produit","Choose a product","Tànnal benn mbir"))+", "+total()+" francs");else window.speechSynthesis?.cancel();
     };
-    if(el("Scan"))el("Scan").onclick=()=>{if(!busy&&same())window.SamaScanPhone()};
+    el("Scan").onclick=()=>{
+      if(busy||!same()||posBusy||registerBusy)return;
+      if(!multi)return notice(t("Scan inclus avec Business et Premium","Scan with Business or Premium","Skan ci Business ak Premium"),true);
+      if(typeof window.SamaScanPhone!=="function")return notice(t("Scanner indisponible. Rouvrez l’appli.","Scanner unavailable. Reopen the app.","Tëjal te ubbiwaat aplikasiyoŋ bi."),true);
+      window.SamaScanPhone().catch(()=>{if(same())notice(t("Caméra indisponible","Camera unavailable","Kamera bi doxul"),true)});
+    };
     el("Query").oninput=()=>{review=false;page=0;render()};
     el("Query").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}};
     el("Cart").onclick=()=>{review=!review;page=0;el("Query").value="";render()};
