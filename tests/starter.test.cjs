@@ -99,3 +99,24 @@ test("Starter promotion grants and then removes periodic reports",async()=>{
  vm.runInContext('currentSubscription.promo_ends_at="2021-01-01"',b.ctx);
  await b.load();assert.ok(!b.calls.includes("get_periodic_reports"));assert.equal(b.nodes.periodicReportsList.innerHTML,"");
 });
+test("V116.4 only the owner can confirm a weekly retry and only for a failed report",async()=>{
+ for(const role of ["owner","manager"]){
+  const b=app(role);
+  b.ctx.SamaStaffSession.getSessionToken=()=>"test";
+  let calls=0;
+  b.ctx.stub={functions:{invoke:async(endpoint,options)=>{
+    assert.equal(endpoint,"generate-weekly-report");
+    assert.equal(options.body.week_end,"2026-12-13");
+    calls++;return {data:{success:true,email_status:"sent"}};
+  }}};
+  vm.runInContext("supabaseClient=stub",b.ctx);
+  const row=b.rows.get_weekly_reports[0];
+  row.email_status="failed";
+  await b.load();
+  const retry={dataset:{retryWeekly:row.id}};
+  const click=()=>b.events.click({target:{closest:key=>key==="[data-retry-weekly]"?retry:null}});
+  b.ctx.confirm=()=>false;await click();assert.equal(calls,0);
+  b.ctx.confirm=()=>true;await click();assert.equal(calls,role==="owner"?1:0);
+  row.email_status="sent";await click();assert.equal(calls,role==="owner"?1:0);
+ }
+});

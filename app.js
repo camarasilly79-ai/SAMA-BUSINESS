@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.2")};
-     reg.active.postMessage("check-116.2",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.4")};
+     reg.active.postMessage("check-116.4",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -617,6 +617,42 @@ function isPermanentSyncFailure(error) {
     (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status));
 }
 
+// Share an in-flight request only within the same shop and active profile.
+const reportFlights=new Map();
+function invokeReportOnce(client,endpoint,options){
+  const shop=currentBusinessId,profile=window.SamaStaffSession?.getActiveProfile?.();
+  const token=options.headers?.["x-sama-session"],body=options.body;
+  const weekly=endpoint==="generate-weekly-report";
+  const ref=weekly?body?.week_end:body?.report_id;
+  if(!shop||!profile||!token||!ref||(weekly&&body.business_id!==shop)||(!weekly&&endpoint!=="send-cash-report"))
+    throw Error("Session ou rapport invalide.");
+  const key=JSON.stringify([shop,profile.id,profile.role,endpoint,ref]);
+  const prior=reportFlights.get(key);
+  if(prior&&prior.profile===profile&&prior.token===token)return prior.promise;
+  const current=()=>currentBusinessId===shop&&window.SamaStaffSession?.getActiveProfile?.()===profile&&window.SamaStaffSession?.getSessionToken?.()===token;
+  const promise=Promise.resolve().then(async()=>{
+    if(!current())throw Error("Session modifiée.");
+    const response=await client.functions.invoke(endpoint,options);
+    if(!current())throw Error("Session modifiée.");
+    return response;
+  }).finally(()=>{if(reportFlights.get(key)?.promise===promise)reportFlights.delete(key)});
+  reportFlights.set(key,{profile,token,promise});
+  return promise;
+}
+function reportDeliveryState(data,weekly=false){
+  if(data?.email_status==="failed"||data?.success===false)return "failed";
+  if(!weekly&&data?.skipped===true)return "skipped";
+  if(data?.success!==true)return "unknown";
+  if(data.already_sent===true||weekly&&data.already_exists===true)return "already";
+  if(data.email_status!=null&&data.email_status!=="sent")return "unknown";
+  return (weekly?data.email_status==="sent":typeof data.email_id==="string"&&data.email_id.trim())?"sent":"unknown";
+}
+function reportDeliveryMessage(state){
+  if(state==="skipped")return offlineCopy("Envoi par e-mail désactivé.","Email delivery is disabled.","Yónnee ci imeel bi taxaw na.");
+  if(state==="already")return offlineCopy("E-mail déjà envoyé.","Email already sent.","Yónnee nañu imeel bi ba noppi.");
+  if(state==="sent")return offlineCopy("E-mail envoyé.","Email sent.","Yónnee nañu imeel bi.");
+  return offlineCopy("Envoi non confirmé. Vérifiez l’historique.","Delivery not confirmed. Check history.","Yónnee bi wóorul. Seetal jaar-jaar bi.");
+}
 function deferredReport(business,profile,kind,key) {
   const weekly=kind==="weekly_report";
   return {
@@ -966,10 +1002,10 @@ async function drainPending(manual=false){
         if (Date.parse(operation.nextAttemptAt)>Date.now()) continue;
         const weekly=operation.entity==="weekly_report";
         try {
-          const {data,error}=await supabaseClient.functions.invoke(weekly?"generate-weekly-report":"send-cash-report",{
+          const {data,error}=await invokeReportOnce(supabaseClient,weekly?"generate-weekly-report":"send-cash-report",{
             headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload
           });
-          if(error || (weekly&&data?.email_status==="failed") || !(data?.success===true || (!weekly && data?.skipped===true)))
+          if(error || !["already","sent","skipped"].includes(reportDeliveryState(data,weekly)))
             throw error||new Error(data?.error||"Envoi non confirmé");
           await deleteLocal("sync_queue",operation.id);
         } catch(error) {
@@ -3019,7 +3055,7 @@ function setupTeamSettings() {
 }
 
 // Keep the dormant controls available for a future rollout. Manual sharing is independent.
-const rdWhatsAppEnabled=false;
+const rdWhatsAppEnabled=true;
 function setupReportSettings() {
   $("rdRefresh").onclick=()=> $("rdFields").disabled?loadReportSettings():rdRun(async()=>"Historique actualisé.",true);
   if(rdWhatsAppEnabled){
@@ -3089,6 +3125,7 @@ function rdClear(){
   $("rdHistory").replaceChildren();
   $("reportSettingsMessage").textContent="";
   if(!rdWhatsAppEnabled)return;
+  if(!$("rdChallenge"))return;
   $("rdChallenge").hidden=true;
   $("rdCode").value="";
   $("reportSettingsMessage").textContent="";
@@ -3102,15 +3139,20 @@ function updateReportChannelFields() {
     const group=$("report"+key+"Group");
     group.hidden=!show;group.classList.toggle("hidden",!show);
     $("report"+key).required=show;
+    $("report"+key).disabled=!show;
   }
   const verified=!!rdPhone()&&rdData.verified_phone===rdPhone();
   $("rdProof").textContent=verified?"Numéro vérifié":"Numéro à vérifier";
   $("rdProof").dataset.tone=verified?"ok":"wait";
   $("rdRequest").hidden=verified;
+  $("rdRequest").disabled=!rdPhone();
+  $("rdCode").disabled=ch==="email";
+  if(ch==="email"||verified)$("rdCode").value="";
+  $("rdAvailability").setAttribute("role","status");
   if(verified||ch==="email")$("rdChallenge").hidden=true;
   const notes=[];
-  if(!verified)notes.push(rdData.otpReady?"Un code sera envoyé sur WhatsApp.":"Seul un numéro déjà confirmé sur votre compte peut être vérifié. Les codes WhatsApp sont indisponibles.");
-  if(!rdData.reportsReady)notes.push("Envoi WhatsApp en attente d’activation. L’e-mail reste disponible.");
+  if(ch!=="email"&&!verified)notes.push(rdData.otpReady?"Un code sera envoyé sur WhatsApp.":"Seul un numéro déjà confirmé sur votre compte peut être vérifié. Les codes WhatsApp sont indisponibles.");
+  if(ch!=="email"&&!rdData.reportsReady)notes.push("Envoi WhatsApp en attente d’activation. L’e-mail reste disponible.");
   $("rdAvailability").hidden=!notes.length;
   $("rdAvailability").replaceChildren(...notes.map(text=>{
     const span=document.createElement("span");span.textContent=text+" ";return span;
@@ -3138,10 +3180,15 @@ function rdRenderHistory(){
       b.onclick=()=>{if(!rdValid()||!confirm("Relancer ce rapport vers "+(mail?rdData.recipient_email:rdData.recipient_phone)+" ?"))return;
         rdRun(async()=>{
           if(mail){
-            const {data,error}=await supabaseClient.functions.invoke("send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:{report_id:item.id}});
-            if(error||data?.success!==true)throw new Error("Envoi non confirmé. Actualisez l’historique.");
-          }else await window.SamaGateway.call("save_report_settings",{operation:"retry_wa",source:item.source,report_id:item.id});
-          return mail?"E-mail envoyé.":"Relance WhatsApp mise en attente.";
+            const {data,error}=await invokeReportOnce(supabaseClient,"send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:{report_id:item.id}});
+            if(error)throw error;
+            const state=reportDeliveryState(data);
+            if(state==="unknown"||state==="failed")throw Error(reportDeliveryMessage(state));
+            return reportDeliveryMessage(state);
+          }
+          const reply=await window.SamaGateway.call("save_report_settings",{operation:"retry_wa",source:item.source,report_id:item.id});
+          if(!reply?.queued)throw Error(reportDeliveryMessage("unknown"));
+          return "Relance WhatsApp mise en attente.";
         },true);
       };
     }
@@ -3174,7 +3221,7 @@ async function rdVerify(start){
     if(!phone)throw new Error("Indiquez le numéro avec son indicatif, par exemple +221.");
     if(!start&&!/^\d{6}$/.test(code))throw new Error("Saisissez les six chiffres.");
     const data=await window.SamaGateway.call("save_report_settings",{operation:start?"request_code":"confirm_code",recipient_phone:phone,...(start?{}:{code})});
-    if(!alive())return;
+    if(!alive()||rdPhone()!==phone)return;
     $("rdCode").value="";
     if(data?.verified){rdData.verified_phone=phone;updateReportChannelFields();return "Numéro vérifié. Enregistrez vos paramètres."}
     if(!data?.requested)throw new Error("Vérification indisponible.");
@@ -3211,10 +3258,11 @@ async function saveReportSettings(event){
   await rdRun(async()=>{
     const channel=rdWhatsAppEnabled?$("reportChannel").value:"email",enabled=$("reportAutoEnabled").checked;
     const phone=rdWhatsAppEnabled?rdPhone():"",email=$("reportEmail").value.trim();
+    if(!["email","whatsapp","both"].includes(channel))throw Error("Canal invalide.");
     if(channel!=="email"&&(!phone||(enabled&&phone!==rdData.verified_phone)))throw new Error("Vérifiez le numéro avant d’activer WhatsApp.");
-    if(channel==="whatsapp"&&enabled&&!rdData.reportsReady)throw new Error("WhatsApp est en attente d’activation. Conservez l’e-mail.");
+    if(channel!=="email"&&enabled&&!rdData.reportsReady)throw new Error("WhatsApp est en attente d’activation. Conservez l’e-mail.");
     await window.SamaGateway.call("save_report_settings",{channel,recipient_email:channel==="whatsapp"?"":email,recipient_phone:channel==="email"?"":phone,enabled});
-    return enabled&&channel==="both"&&!rdData.reportsReady?"Paramètres enregistrés. Seul l’e-mail est actif pour le moment.":"Paramètres enregistrés.";
+    return "Paramètres enregistrés.";
   },true);
 }
 
@@ -10279,7 +10327,7 @@ function setupCashAndReports() {
 
       try {
         const { data, error } =
-          await supabaseClient.functions.invoke(
+          await invokeReportOnce(supabaseClient,
             "send-cash-report",
             {
               headers: {
@@ -10294,25 +10342,10 @@ function setupCashAndReports() {
 
         if (error) throw error;
 
-        if (data?.skipped) {
-          if (message) {
-            message.textContent =
-              "Caisse clôturée et rapport enregistré. Envoi email ignoré : vérifie les paramètres de transmission.";
-          }
-
-        } else if (data?.success === true) {
-          if (message) {
-            message.textContent =
-              "Caisse clôturée. Rapport enregistré et email envoyé.";
-          }
-
-        } else {
-          throw new Error(
-            data?.error ||
-            "L'envoi de l'email n'a pas été confirmé."
-          );
-        }
-
+        if(closingBusiness!==currentBusinessId||closer!==window.SamaStaffSession.getActiveProfile())return;
+        const state=reportDeliveryState(data);
+        if(state==="failed"||state==="unknown")throw Error(reportDeliveryMessage(state));
+        if(message)message.textContent=offlineCopy("Caisse clôturée. Rapport enregistré. ","Register closed. Report saved. ","Tëj nañu kees bi. Denc nañu rapoor bi. ")+reportDeliveryMessage(state);
       } catch (emailError) {
         console.error(
           "Erreur d'envoi automatique du rapport :",
@@ -10324,12 +10357,13 @@ function setupCashAndReports() {
           try {queued=await postponeReport(deferredReport(closingBusiness,closer,"report_delivery",reportId),emailError,true);}
           catch(queueError){console.warn("Envoi différé indisponible",queueError);}
         }
+        if(closingBusiness!==currentBusinessId||closer!==window.SamaStaffSession.getActiveProfile())return;
         if(message) message.textContent=queued ?
           "Caisse clôturée. Rapport enregistré, nouvel essai automatique en attente." :
           "Caisse clôturée. Rapport enregistré, envoi non confirmé. Vérifie les rapports.";
 
       } finally {
-        if (features.loadReports && canCurrentProfileViewReports()) {
+        if (closingBusiness===currentBusinessId && closer===window.SamaStaffSession.getActiveProfile() && features.loadReports && canCurrentProfileViewReports()) {
           try {
             await features.loadReports();
           } catch (refreshError) {
@@ -10874,6 +10908,7 @@ async function init() {
     });
     window.addEventListener("sama:profile-changed", () => {
       $("syncRecovery")?.close();
+      if(rdOwner&&!rdValid())rdClear();
       if(currentBusinessId&&window.SamaStaffSession?.getActiveProfile?.())restorePending(currentBusinessId,true).then(refreshConnectionStatus).catch(()=>{});
       renderActiveProfile();
       updateProfileAccessUI();

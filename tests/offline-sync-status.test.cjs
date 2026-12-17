@@ -704,3 +704,69 @@ test("V116.2 distinguish rejected expense and pending sync; cancel after shop sw
  other.c.SamaFeatures.getTodayRegister=async()=>{vm.runInContext('currentBusinessId="B"',other.c);return null};
  await other.save();assert.equal(Object.keys(other.data.expenses).length,0);
 });
+
+test("V116.4 report outcomes distinguish skipped, unconfirmed and already sent",()=>{
+ const {context:c}=sandbox78();
+ assert.equal(c.reportDeliveryState({skipped:true}),"skipped");
+ assert.equal(c.reportDeliveryState({success:true}),"unknown");
+ assert.equal(c.reportDeliveryState({success:true,email_id:"receipt"}),"sent");
+ assert.equal(c.reportDeliveryState({success:true,already_sent:true}),"already");
+ assert.equal(c.reportDeliveryState({success:true,email_status:"failed"},true),"failed");
+ assert.equal(c.reportDeliveryState({success:true,already_exists:true},true),"already");
+ assert.equal(c.reportDeliveryState({success:true,email_status:"sent"},true),"sent");
+ assert.equal(c.reportDeliveryState({success:true,email_status:"pending"},true),"unknown");
+});
+test("V116.4 one request per report in flight, no stale response after shop switch",async()=>{
+ const {context:c}=sandbox78("owner");
+ let calls=0,complete;
+ const client={functions:{invoke:()=>{calls++;return new Promise(resolve=>complete=resolve)}}};
+ const invoke=()=>c.invokeReportOnce(client,"send-cash-report",{headers:{"x-sama-session":"test"},body:{report_id:"id"}});
+ const first=invoke(),second=invoke();
+ assert.equal(first,second);
+ await Promise.resolve();assert.equal(calls,1);
+ complete({data:{success:true,email_id:"provider"}});
+ assert.equal((await first).data.email_id,"provider");
+ const next=invoke();await Promise.resolve();assert.equal(calls,2);
+ vm.runInContext('currentBusinessId="B"',c);
+ complete({data:{success:true,already_sent:true}});
+ await assert.rejects(next,/Session modifiée/);
+ assert.throws(()=>c.invokeReportOnce(client,"generate-weekly-report",{headers:{"x-sama-session":"test"},body:{business_id:"A",week_end:"2026-12-13"}}));
+});
+test("V116.4 failed weekly email stays queued; skipped daily email is not retried",async()=>{
+ const {context:c,data,profile}=sandbox78("owner");profile.id="o";
+ const daily=c.deferredReport("A",profile,"report_delivery","r");
+ const weekly=c.deferredReport("A",profile,"weekly_report","2026-12-13");
+ data.sync_queue[daily.id]=daily;data.sync_queue[weekly.id]=weekly;
+ const sent=[];
+ c.fakeClient={functions:{invoke:async endpoint=>{
+   sent.push(endpoint);return {data:endpoint==="send-cash-report"?{skipped:true}:{success:true,email_status:"failed"}};
+ }}};
+ vm.runInContext("supabaseClient=fakeClient",c);
+ await c.syncPendingOperations();
+ assert.equal(data.sync_queue[daily.id],undefined);
+ assert.equal(data.sync_queue[weekly.id].attempts,1);
+ await c.syncPendingOperations();assert.equal(sent.length,2);
+ data.sync_queue[weekly.id].nextAttemptAt=null;
+ c.fakeClient.functions.invoke=async()=>({data:{success:true,already_exists:true}});
+ await c.syncPendingOperations();assert.equal(data.sync_queue[weekly.id],undefined);
+});
+test("V116.4 unverified WhatsApp and unavailable delivery never replace active email",async()=>{
+ const {context:c,profile}=sandbox78("owner");
+ const nodes={},get=id=>nodes[id]??={value:"",dataset:{},setAttribute(){},replaceChildren(){},classList:{toggle(){}}};
+ c.document.getElementById=get;c.document.createElement=()=>({});
+ c.profile=profile;c.setMessage=()=>{};
+ vm.runInContext('rdBusiness="A";rdOwner=profile;rdData={enabled:true,channel:"email",reportsReady:true}',c);
+ get("reportChannel").value="both";get("reportPhone").value="77 000 00 00";
+ get("reportAutoEnabled").checked=true;get("reportEmail").value="owner@example.invalid";
+ const saved=[];c.SamaGateway.call=async(action,body)=>{if(action==="save_report_settings")saved.push(body);return {}};
+ const save=()=>c.saveReportSettings({preventDefault(){}});
+ assert.equal(c.rdPhone(),"+221770000000");
+ await save();assert.equal(saved.length,0);
+ vm.runInContext('rdData.verified_phone=rdPhone();rdData.reportsReady=false',c);
+ await save();assert.equal(saved.length,0);
+ vm.runInContext('rdData.reportsReady=true',c);await save();
+ assert.equal(saved.length,1);assert.equal(saved[0].channel,"both");
+ get("reportChannel").value="email";c.updateReportChannelFields();
+ assert.equal(get("reportPhone").disabled,true);
+ assert.equal(get("reportEmail").required,true);
+});

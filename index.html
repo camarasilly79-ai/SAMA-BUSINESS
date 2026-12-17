@@ -15,15 +15,15 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=116.2" defer></script>
-<script src="pilot.js?v=116.2" defer></script>
-<script src="app.js?v=116.2" defer></script>
-<script src="commerce.js?v=116.2" defer></script>
-<link rel="stylesheet" href="quick-sale.css?v=116.2">
-<script src="quick-sale.js?v=116.2" defer></script>
-<link rel="stylesheet" href="mobile-tools.css?v=116.2">
-<script src="sale-receipt.js?v=116.2" defer></script>
-<script src="mobile-tools.js?v=116.2" defer></script>
+   <script src="features.js?v=116.4" defer></script>
+<script src="pilot.js?v=116.4" defer></script>
+<script src="app.js?v=116.4" defer></script>
+<script src="commerce.js?v=116.4" defer></script>
+<link rel="stylesheet" href="quick-sale.css?v=116.4">
+<script src="quick-sale.js?v=116.4" defer></script>
+<link rel="stylesheet" href="mobile-tools.css?v=116.4">
+<script src="sale-receipt.js?v=116.4" defer></script>
+<script src="mobile-tools.js?v=116.4" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
 .sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=116.2">
-<script defer src="compact-nav.js?v=116.2"></script>
+<link rel="stylesheet" href="compact-nav.css?v=116.4">
+<script defer src="compact-nav.js?v=116.4"></script>
 <style>
 #shopPulse,#mobileTools [data-sb-pulse],#quickSale [data-sb-pulse]{border:0;border-radius:0;background:#d8f3e5;color:#064633;font:700 13px/1.1 system-ui;padding:0 4px;height:28px;min-height:0;width:100%;white-space:nowrap;cursor:pointer}
 #shopPulse{position:sticky;top:0;z-index:95;display:block}
@@ -1055,7 +1055,7 @@ body [data-sb-pulse][hidden]{display:none!important}
             <section class="settings-panel" data-settings-content="reports" hidden>
               <div class="rd-box">
                 <h2>Envoi des rapports</h2>
-                <p class="muted">Recevez votre bilan par e-mail après la clôture de caisse.</p>
+                <p class="muted">Choisissez où recevoir votre bilan après la clôture de caisse.</p>
                 <form id="reportSettingsForm">
                   <fieldset id="rdFields" disabled>
                     <template data-rd-whatsapp>
@@ -1094,7 +1094,7 @@ body [data-sb-pulse][hidden]{display:none!important}
               </div>
               <div class="rd-box">
                 <h2>Historique des envois</h2>
-                <p class="muted">Consultez les envois par e-mail.</p>
+                <p class="muted">E-mails journaliers et rapports WhatsApp. Un message accepté par Meta peut encore être en attente de livraison.</p>
                 <button class="rd-minor" type="button" id="rdRefresh">Actualiser l’historique</button>
                 <div id="rdHistory" aria-live="polite"></div>
               </div>

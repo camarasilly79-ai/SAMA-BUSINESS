@@ -1005,7 +1005,7 @@ async function getDailyReports() {
     weeklyBusy = true;
 
     try {
-      const { data, error } = await client.functions.invoke(
+      const { data, error } = await invokeReportOnce(client,
         "generate-weekly-report",
         {
           headers: {
@@ -1044,6 +1044,8 @@ async function getDailyReports() {
       return null;
     }
 
+    const stillHere=reportContext();
+    const original=window.SamaStaffSession?.getActiveProfile?.();
     try {
       setMessage(
         "Clôture enregistrée. Génération du rapport hebdomadaire..."
@@ -1051,22 +1053,15 @@ async function getDailyReports() {
 
       const result = await generateWeeklyReport(register.business_date);
 
-      if(result.email_status==="failed")throw Error("Envoi hebdomadaire non confirmé.");
-      if (result.email_status === "sent" || result.already_exists) {
-        setMessage(
-          "Clôture enregistrée. Rapport hebdomadaire généré et envoyé."
-        );
-      } else {
-        setMessage(
-          "Clôture enregistrée. Rapport hebdomadaire archivé. Vérifiez le statut de l'email."
-        );
-      }
-
+      if(!stillHere())return null;
+      if(!["sent","already"].includes(reportDeliveryState(result,true)))throw Error("Envoi hebdomadaire non confirmé.");
+      setMessage(offlineCopy("Rapport hebdomadaire enregistré. ","Weekly report saved. ","Denc nañu rapooru ayu-bés bi. ")+reportDeliveryMessage(reportDeliveryState(result,true)));
       return result;
 
     } catch (error) {
       console.error("Génération hebdomadaire :", error);
-      const profile=window.SamaStaffSession?.getActiveProfile?.();
+      const profile=original;
+      if(!stillHere())return null;
       if(profile && register.business_id===getBusinessId() && !isPermanentSyncFailure(error)) {
         try {
           await postponeReport(deferredReport(register.business_id,profile,"weekly_report",register.business_date),error,true);
@@ -1306,6 +1301,8 @@ async function getDailyReports() {
           </div>
           <div class="report-record-actions">
             <button type="button" class="button secondary" data-toggle-weekly-report="${escapeHTML(report.id)}">${open ? "Masquer les détails" : "Voir le rapport"}</button>
+            ${report.email_status==="failed"&&window.SamaStaffSession?.getActiveProfile?.()?.role==="owner"?
+              '<button type="button" class="button secondary" data-retry-weekly="'+escapeHTML(report.id)+'">'+escapeHTML(offlineCopy("Relancer l’e-mail","Retry email","Yónneewaat imeel bi"))+'</button>':""}
             <button type="button" class="button secondary" data-export-weekly="${escapeHTML(report.id)}">Exporter PDF</button>
           </div>
           ${open ? renderWeeklyDetails(report) : ""}
@@ -1656,7 +1653,7 @@ async function closeRegister(registerId, countedAmount) {
     // ce qui permet au profil ayant clôturé la caisse de déclencher l'envoi
     // sans exposer les paramètres de transmission au caissier/gestionnaire.
 
-    const { data, error } = await client.functions.invoke(
+    const { data, error } = await invokeReportOnce(client,
       "send-cash-report",
       {
         headers: {
@@ -1671,7 +1668,7 @@ async function closeRegister(registerId, countedAmount) {
 
     if (error) throw error;
 
-    if (data?.success !== true && !data?.skipped) {
+    if (["unknown","failed"].includes(reportDeliveryState(data))) {
       throw new Error(
         data?.error || "L'envoi de l'email n'a pas été confirmé."
       );
@@ -2185,17 +2182,18 @@ ${cashierReadOnly || report.local_pending ? "" : `
       return;
     }
 
+    const same=reportContext();
     reportBusy = true;
 
     setMessage("Nouvelle tentative d'envoi du rapport...");
 
     try {
-      await sendReportEmail(reportId);
-
-      setMessage("Demande de renvoi effectuée.");
+      const response=await sendReportEmail(reportId);
+      const state=reportDeliveryState(response);
+      if(same())setMessage(reportDeliveryMessage(state),!["sent","already"].includes(state));
 
     } catch (error) {
-      console.error("Renvoi du rapport impossible :", error);
+      if(!same())return;
 
       setMessage(
         "Échec du renvoi : " + getErrorMessage(error),
@@ -2206,7 +2204,7 @@ ${cashierReadOnly || report.local_pending ? "" : `
       reportBusy = false;
 
       try {
-        await loadReports();
+        if(same())await loadReports();
       } catch (error) {
         console.error(error);
       }
@@ -2232,6 +2230,20 @@ ${cashierReadOnly || report.local_pending ? "" : `
       const toggle = event.target.closest("[data-toggle-report]");
       const share = event.target.closest("[data-share-report]");
       const retry = event.target.closest("[data-retry-report]");
+      const weeklyRetry=event.target.closest("[data-retry-weekly]");
+      if(weeklyRetry){
+        const row=currentWeeklyReports.find(x=>x.id===weeklyRetry.dataset.retryWeekly);
+        const valid=reportContext();
+        if(weeklyBusy||!row||row.business_id!==getBusinessId()||row.email_status!=="failed"||window.SamaStaffSession?.getActiveProfile?.()?.role!=="owner")return;
+        if(!confirm(offlineCopy("Régénérer ce rapport et relancer l’e-mail aux destinataires hebdomadaires ?","Regenerate and resend to weekly recipients?","Sosaat rapoor bi te yónneewaat ko ci imeel ?")+" "+row.week_end))return;
+        weeklyRetry.disabled=true;
+        try{
+          const state=reportDeliveryState(await generateWeeklyReport(row.week_end),true);
+          if(valid())setMessage(reportDeliveryMessage(state),!["already","sent"].includes(state));
+        }catch{if(valid())setMessage(reportDeliveryMessage("unknown"),true)}
+        finally{weeklyRetry.disabled=false}
+        return;
+      }
       const exportWeekly = event.target.closest("[data-export-weekly]");
       const exportPeriodic = event.target.closest("[data-export-periodic]");
       const exportDaily = event.target.closest("[data-export-daily]");
