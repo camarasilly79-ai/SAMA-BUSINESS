@@ -9,6 +9,7 @@ const ctx={plan:"premium",person:profile,same:()=>true,busy:false,posBusy:false,
  lang:()=>"fr",t:x=>x,norm:s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),catalog:()=>products,
  business:"A",money:String,posCart:new Map(),panel:null,sheet:()=>({live:()=>d.open,d,add:(tag,textContent)=>{let n={tag,textContent,setAttribute(){}};nodes.push(n);return n}})};
 vm.runInNewContext(src.slice(src.indexOf('  function micAllowed'),src.indexOf('  function announce(')),ctx);
+Object.assign(ctx,{currentBusinessId:"A",active:()=>profile,getEffectiveSubscriptionPlan:()=>ctx.plan,purchaseAllowed:()=>true,purchaseCatalog:products,editingProductId:null,productSaving:false,purchaseBusy:false,$:()=>({value:"",hidden:true})});
 const check=ctx.voicePreview;
 assert.match(check("Vend 1 croissant"),/2000/);
 assert.match(check("Vends deux croissants."),/4000/);
@@ -26,12 +27,12 @@ profile.role="cashier";assert.doesNotMatch(check(phrase),/100/);
 for(const plan of ["starter","business"]){ctx.plan=plan;ctx.microphone();assert.equal(check(phrase),"")}
 ctx.plan="premium";profile.role="viewer";ctx.microphone();assert.equal(nodes.length,0);
 profile.role="manager";ctx.microphone();
-const start=nodes.find(n=>n.tag==="button"),out=nodes.at(-1);
+const start=nodes.find(n=>n.tag==="button"),out=nodes.find(n=>n.tag==="output");
 assert.equal(starts,0);start.onclick();assert.equal(engine.lang,"fr-FR");
 const result=text=>({results:[Object.assign([{transcript:text}],{isFinal:true})]});
 const fields={Query:{},Received:{value:"5000"},Message:{},Method:{value:"cash"},Pay:{disabled:false}};
 const posReceived={value:"5000"};
-Object.assign(ctx,{el:k=>fields[k],$:k=>k==="posReceived"?posReceived:{style:{},addEventListener(){},removeEventListener(){}},
+Object.assign(ctx,{el:k=>fields[k],$:k=>k==="posReceived"?posReceived:{value:"",style:{},addEventListener(){},removeEventListener(){}},
  notice:(v="")=>fields.Message.textContent=v,drawPos(){},render(){},setMessage(){},multi:true,session:1});
 engine.onresult(result(phrase));assert.match(out.textContent,/150/);assert.equal(ctx.posCart.size,0);
 start.onclick();engine.onerror();assert.match(out.textContent,/clavier/);
