@@ -72,7 +72,64 @@
     return !!state&&state.business===currentBusinessId&&state.profile===active()&&
       !el("appShell").hidden&&!el("appShell").classList.contains("hidden");
   }
+  let narration="",utterance=null,refreshVoice=null;
+  function silence(){
+    if(!utterance)return;
+    utterance=null;
+    try{window.speechSynthesis?.cancel()}catch{}
+  }
+  function voiceControls(add,script){
+    const lang=el("language")?.value||"fr";
+    const controls=add("div","");controls.className="practiceAudio";
+    const listen=add("button","",controls),again=add("button","",controls);
+    listen.type=again.type="button";
+    again.textContent=t("↻ Réécouter","↻ Replay","↻ Dégluwaat");
+    const feedback=add("span","",controls);feedback.setAttribute("role","status");
+    const speech=window.speechSynthesis;
+    const live=()=>refreshVoice===update&&scope===state&&eligible()&&modal.open;
+    function voices(){
+      try{return window.SpeechSynthesisUtterance?speech?.getVoices().filter(v=>v.localService)||[]:[]}catch{return []}
+    }
+    const find=code=>voices().find(v=>v.lang.toLowerCase().split(/[-_]/)[0]===code);
+    const name=code=>({fr:"Français",wo:"Wolof",en:"English"})[code];
+    const missing=()=>t("Voix locale indisponible. Suis le doigt.","Local voice unavailable. Follow the hand.","Baat bi amul. Toppal baaraam bi.");
+    function update(){
+      const choice=[lang,"fr","en","wo"].find(find);
+      if(narration&&!find(narration)){silence();narration=""}
+      listen.textContent=narration?t("🔇 Couper","🔇 Mute","🔇 Fajal"):!choice||choice===lang?t("🔊 Écouter","🔊 Listen","🔊 Déglu"):"🔊 "+name(choice);
+      listen.setAttribute("aria-pressed",String(!!narration));
+      again.hidden=!narration;
+      feedback.textContent=!choice?missing():narration&&narration!==lang?name(narration):"";
+      return choice;
+    }
+    function play(){
+      if(!live()||!narration||document.hidden)return;
+      silence();
+      const voice=find(narration);
+      if(!voice){update();return}
+      const failed=()=>{utterance=null;narration="";update();feedback.textContent=missing()};
+      try{
+        const u=new window.SpeechSynthesisUtterance(script(narration));
+        utterance=u;u.lang=voice.lang;u.voice=voice;u.rate=.9;
+        u.onend=()=>{if(utterance===u)utterance=null};
+        u.onerror=()=>{if(utterance===u&&live())failed()};
+        speech.speak(u);
+      }catch{failed()}
+    }
+    listen.onclick=()=>{
+      if(!live())return;
+      if(narration){silence();narration="";update();return}
+      narration=update()||"";update();play();
+    };
+    again.onclick=play;
+    refreshVoice=update;update();
+    if(narration)play();
+  }
+  window.speechSynthesis?.addEventListener?.("voiceschanged",()=>refreshVoice?.());
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)silence()});
+  window.addEventListener("pagehide",silence);
   function stop(){
+    silence();refreshVoice=null;narration="";
     scope=null;stage=-1;lesson=null;
     if(modal.open)modal.close();
     modal.replaceChildren();
@@ -100,7 +157,8 @@
   function paintDemo(){
     if(!eligible()||scope!==state)return stop();
     const book=lesson.book;
-    const steps=[
+    silence();refreshVoice=null;
+    const stepsFor=t=>[
       ["products",t("Ouvre les produits pour préparer le stock.","Open Products to prepare stock.","Ubbil Mbir yi ngir waajal stok bi."),["📦 "+t("Produits","Products","Mbir yi"),"💰 "+t("Caisse","Register","Kees")]],
       ["save",t("Ajoute 10 bouteilles de lait à 500 F l’unité.","Add 10 bottles of milk at 500 F each.","Dugalal 10 butéeli meew, 500 F bu nekk."),["＋ 🥛 "+t("Ajouter le lait","Add milk","Yokk meew mi")+" × 10"]],
       ["open",t("Ouvre la caisse avec 5 000 F de départ.","Open the register with 5,000 F.","Ubbil kees bi ak 5 000 F."),["💰 "+t("Ouvrir","Open","Ubbi")+" · 5 000 F"]],
@@ -113,6 +171,7 @@
       ["close",t("Tu comptes 5 300 F. Clôture la caisse fictive.","You count 5,300 F. Close the practice register.","Limbal nga 5 300 F. Tëjal keesu misaal bi."),["🔒 "+t("Clôturer","Close register","Tëj kees bi")+" · 5 300 F"]],
       ["report",t("Vérifie le résultat de ta journée.","Check your daily results.","Seetal njureefu bés bi."),["📊 "+t("Rapport de caisse","Register report","Rapooru kees bi")]]
     ];
+    const steps=stepsFor(t);
     modal.replaceChildren();
     const point=stage;
     const add=(tag,value,parent=modal)=>{
@@ -134,6 +193,13 @@
       button(t("Oui, commencer","Yes, start","Waaw, tàmbali"),()=>{pref("choice","accepted");stage=0;paintDemo()},true);
       button(t("Non merci","No thanks","Déedéet, jërëjëf"),()=>{pref("choice","declined");stop()});
     }else{
+      voiceControls(add,code=>{
+        const say=(fr,en,wo)=>({en,wo}[code]||fr);
+        if(stage===steps.length)return say("Bravo ! La caisse contient cinq mille trois cents francs. Aucun écart.","Well done! The register holds five thousand three hundred francs. No difference.","Jërëjëf! Juróomi junni ak ñetti téeméer faraŋ la kees bi am. Dara wuute wul.");
+        const [,hint,labels]=stepsFor(say)[stage];
+        const target=labels[0].replace(/[^\p{L}\p{M}\d ]/gu," ").replace(/\bF\b/g,say("francs","francs","faraŋ")).trim();
+        return (hint+" "+say("Appuie sur ","Tap ","Bësal ")+target).replace(/(\d)[ ,\u202f](?=\d{3}\b)/g,"$1").replace(/\bF\b/g,say("francs","francs","faraŋ"));
+      });
       const meter=add("progress","");meter.max=steps.length;meter.value=stage;
       meter.setAttribute("aria-label",title.textContent);
       const summary=add("section","");
@@ -152,15 +218,22 @@
         const choices=labels.map((label,i)=>({label,i}));
         if(stage%2===0)choices.reverse();
         for(const {label,i} of choices){
-          const b=button((i?"":"👆 ")+label,()=>{
+          const b=button(label,()=>{
             if(i||!lesson.advance(action))return;
             stage++;if(stage===steps.length)pref("choice","done");paintDemo();
           },!i);b.disabled=i!==0;
+          if(!i){
+            const hand=add("span","👆",b);
+            hand.className="practiceHand";hand.setAttribute("aria-hidden","true");
+          }
         }
         button(t("Quitter la démo","Exit demo","Génn ci misaal bi"),stop);
       }
     }
     modal.scrollTop=0;title.focus({preventScroll:true});
+    if(stage>=0)window.requestAnimationFrame?.(()=>{
+      if(modal.open&&stage===point&&title.isConnected)modal.querySelector(".go")?.scrollIntoView({block:"nearest"});
+    });
   }
   modal.oncancel=e=>{e.preventDefault();stop()};
   const launch=el("demoLaunch");
