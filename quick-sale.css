@@ -102,3 +102,11 @@ dialog.qs-options{box-sizing:border-box;width:min(94vw,450px);max-height:87dvh;b
 .qs-mic output:empty,.qs-mic button[hidden]{display:none}
 .qs-mic button:not(:first-of-type){background:#075642;color:white;text-align:center}
 .qs-mic p{white-space:pre-line}
+
+#phoneScan{max-height:94dvh;overflow:auto;padding:14px}
+#phoneScan video{max-height:36dvh}
+#phoneScan p{margin:8px 0;padding:9px;border-radius:10px;overflow-wrap:anywhere}
+#phoneScan p[data-state=ok]{background:#dcfce7;color:#14532d;font-weight:700}
+#phoneScan p[data-state=error]{background:#fff1ee;color:#9d2719;font-weight:700}
+#phoneScan button:disabled{opacity:.55}
+@media(max-height:600px){#phoneScan video{max-height:23dvh}}

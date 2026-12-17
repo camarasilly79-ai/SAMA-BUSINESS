@@ -978,27 +978,54 @@ window.SamaProductCodes={bindCode,async edit(id){
 }};
 let stopQuickCamera=null;
 window.SamaScanPhone=async function(){
- if(stopQuickCamera||saleScreen()!=="quick")return;
+ stopQuickCamera?.();
+ if(scope!==identity())refresh();
+ if(saleScreen()!=="quick")return scanFailure({userMessage:tr("Caisse occupée. Réessayez dans un instant.","Register busy. Try again shortly.","Xaaral tuuti te jéemaat.")});
  const trigger=$("qsScan"),version=generation;
  const same=()=>version===generation&&scope===identity()&&trigger===$("qsScan")&&$("quickSale")?.open&&posAllowed();
  const dialog=document.createElement("dialog");
  dialog.id="phoneScan";
  const add=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;dialog.append(el);return el};
- const title=tr("Scanner un produit","Scan a product","Sànni nataalu produi bi");
+ const title=tr("Scan en continu","Continuous scan","Skanal benn-benn");
  dialog.setAttribute("aria-label",title);
  add("strong",title);
  const video=add("video");video.muted=true;video.playsInline=true;video.autoplay=true;
  const info=add("p",tr("Cadrez un seul code-barres, bien droit.","Hold one barcode straight in the frame.","Teggal benn kood bu jub ci biir nataal bi."));
  info.setAttribute("role","status");
  const photo=add("button",tr("📷 Prendre une photo","📷 Take a photo","📷 Jël nataal"));
+ const basket=add("button","");
  const cancel=add("button",tr("Fermer","Close","Tëj"));
+ basket.type="button";
+ dialog.insertBefore(basket,photo);
+ function summary(){
+  const count=[...posCart.values()].reduce((n,row)=>n+row.quantity,0);
+  basket.textContent="🛒 "+count+" · "+formatMoney(posTotal())+" · "+tr("Voir le panier","Review cart","Seet pañe bi");
+  basket.disabled=!count;
+ }
+ summary();
+ basket.onclick=()=>{close();if(same()&&posCart.size&&$("qsCart")?.getAttribute("aria-pressed")!=="true")$("qsCart")?.click()};
+ let held="",empty=0,audio;
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(Audio){audio=new Audio();audio.resume().catch(()=>{})}
+ }catch{}
+ function tone(ok){
+  if(audio?.state!=="running")return;
+  try{
+   const oscillator=audio.createOscillator(),gain=audio.createGain(),start=audio.currentTime;
+   oscillator.frequency.value=ok?920:230;
+   gain.gain.setValueAtTime(.065,start);
+   gain.gain.exponentialRampToValueAtTime(.001,start+(ok ? .12 : .29));
+   oscillator.connect(gain);gain.connect(audio.destination);oscillator.start();oscillator.stop(start+.3);
+  }catch{}
+ }
  photo.type=cancel.type="button";
  let stream,timer,done=false,frames=0;
  const stop=s=>s?.getTracks().forEach(track=>track.stop());
  const hide=()=>{if(document.hidden)close()};
  function close(){
   if(done)return;
-  done=true;clearTimeout(timer);stop(stream);video.srcObject=null;
+  done=true;clearTimeout(timer);audio?.close().catch(()=>{});stop(stream);video.srcObject=null;
   document.removeEventListener("visibilitychange",hide);
   window.removeEventListener("pagehide",close);
   $("quickSale")?.removeEventListener("close",close);
@@ -1020,12 +1047,23 @@ window.SamaScanPhone=async function(){
   let code;
   try{if(video.readyState>=2)code=await frameCode(video,video.videoWidth,video.videoHeight)}catch{}
   if(done||!same()||!dialog.open)return close();
-  if(code&&validCode(code)){
-   close();
-   try{await addByCode(code,trigger)}catch(e){if(same())scanFailure(e)}
-   return;
-  }
-  if(++frames===16)info.textContent=tr("Rapprochez le code, évitez les reflets ou prenez une photo.","Move closer, avoid glare or take a photo.","Jegeñal kood bi, moytu leer gu ëpp walla jël nataal.");
+  if(code){
+   empty=0;frames=0;
+   if(code!==held){
+    held=code;
+    try{
+     const message=await addByCode(code,trigger,dialog);
+     if(done||!same())return close();
+     if(message){info.textContent=message;info.dataset.state="ok";tone(true);summary()}
+    }catch(e){
+     if(done||!same())return close();
+     info.textContent="⚠ "+(e.userMessage||unavailable());info.dataset.state="error";tone(false);
+     scanFailure(e);
+    }
+   }
+  }else if(++empty>=4)held="";
+
+  if(!code&&++frames===16){info.dataset.state="";info.textContent=tr("Rapprochez le code, évitez les reflets ou prenez une photo.","Move closer, avoid glare or take a photo.","Jegeñal kood bi, moytu leer gu ëpp walla jël nataal.");}
   timer=setTimeout(read,240);
  }
  try{
@@ -1067,33 +1105,38 @@ function lookupCode(rows,code){
  if(matches.length!==1||matches[0]._conflict)fail(tr("Code inconnu ou en conflit.","Unknown or conflicting code.","Kood bi kenn xamu ko walla mu jaxasoo."));
  return matches[0].id;
 }
-function saleScreen(){
+function saleScreen(camera=null){
  const quick=$("quickSale")?.open;
  return posAllowed()&&!posBusy&&!registerBusy&&$("view-sales").classList.contains("active")&&
- !$("appShell").hidden&&!$("appShell").classList.contains("hidden")&&!document.querySelector('dialog[open]:not(#quickSale)')&&
+ !$("appShell").hidden&&!$("appShell").classList.contains("hidden")&&![...document.querySelectorAll('dialog[open]:not(#quickSale)')].some(d=>d!==camera)&&
  (quick?"quick":"normal");
 }
 let lastScan=null;
-async function addByCode(code,trigger=null){
- const v=generation,screen=saleScreen();
+window.addEventListener("sama:sale-recorded",()=>{lastScan=null;stopQuickCamera?.()});
+async function addByCode(code,trigger=null,camera=null){
+ const v=generation,screen=saleScreen(camera);
  const activeButton=screen==="quick"?$("qsScan"):null;
- if(!screen||(trigger&&(screen!=="quick"||trigger!==$("qsScan"))))return;
+ if(camera&&!camera.open)return;
+ if(!screen||(trigger&&(screen!=="quick"||trigger!==$("qsScan"))))fail(unavailable());
  if(!validCode(code))fail(tr("Code invalide.","Invalid code.","Kood bi baaxul."));
  const rows=await local("codes");
- if(v!==generation||scope!==identity()||screen!==saleScreen()||(screen==="quick"&&activeButton!==$("qsScan")))return;
+ if(v!==generation||scope!==identity()||(camera&&!camera.open)||(screen==="quick"&&activeButton!==$("qsScan")))return;
+ if(screen!==saleScreen(camera))fail(unavailable());
  const id=lookupCode(rows,code);
  const p=posCatalog.find(p=>p.id===id&&p.business_id===currentBusinessId&&p.is_active!==false);
  if(!p||Number(p.stock)<=0)fail(tr("Produit indisponible.","Product unavailable.","Produi bi amul."));
  const before=posCart.get(id)?.quantity||0;
  const now=performance.now();
- if(lastScan?.v===v&&lastScan.screen===screen&&lastScan.id===id&&lastScan.quantity===before&&now-lastScan.at<450)return;
+ if(!camera&&lastScan?.v===v&&lastScan.screen===screen&&lastScan.id===id&&lastScan.quantity===before&&now-lastScan.at<450)return;
  if(screen==="quick")window.SamaQuickScan?.(id);
  else changePos(id,before+1);
- if(posCart.get(id)?.quantity!==before+1)return;
+ if(posCart.get(id)?.quantity!==before+1)fail(tr("Ajout impossible. Vérifiez le panier et le stock.","Cannot add. Check cart and stock.","Seetal pañe bi ak stok bi."));
  lastScan={id,v,screen,quantity:before+1,at:now};
  try{navigator.vibrate?.(45)}catch{}
+ return "✓ "+p.name+" × "+(before+1)+" · "+tr("Ajouté au panier","Added to cart","Yokk na ci pañe bi");
 }
 function scanFailure(err){
+ try{navigator.vibrate?.([60,60,60])}catch{}
  if($("quickSale")?.open)window.SamaQuickScan?.(null,err.userMessage||unavailable());else report(err);
 }
 bar.onsubmit=e=>{e.preventDefault();const input=$("scanForm").elements.code;const code=input.value.trim();input.value="";addByCode(code).catch(scanFailure)};

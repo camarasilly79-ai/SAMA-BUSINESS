@@ -284,6 +284,46 @@
       openPurchase(order.id,false,{quantity:order.cmd.qty,cost:order.cost});
     }
   }
+  // Read only existing reports. Never send a report request to the cart parser.
+  function reportKind(raw){
+    const q=norm(raw);
+    if(!/\b(rapport[s]?|reports?|rapooru?|bilan)\b/.test(q))return null;
+    for(const [kind,re] of [
+      ["semiannual",/semestr|semi.?annual|half.year|jur[oó]om.benn weer/],
+      ["quarterly",/trimestr|quarter|netti weer/],["annual",/annuel|annual|year|at mi/],
+      ["monthly",/mensuel|mois|month|weer/],["weekly",/hebdo|semaine|week|ayu.?bes/],
+      ["yesterday",/hier|yesterday|demb/],["today",/aujourd|today|tey/],
+      ["daily",/journalier|jour|daily|bes/]
+    ])if(re.test(q))return kind;
+    return "ask";
+  }
+  async function reportSummary(kind,operator,shop){
+    const daily=["today","yesterday","daily"].includes(kind);
+    if(kind==="ask")return t("Précise la période, par exemple « dernier rapport mensuel ».","Specify a period, e.g. latest monthly report.","Waxal weer wi walla bés bi.");
+    if(operator.role==="cashier"&&!daily)return t("Seuls les rapports journaliers sont accessibles.","Daily reports only.","Rapooru bés bi rekk.");
+    const api=window.SamaFeatures;
+    const rows=await (daily?api.getDailyReports():kind==="weekly"?api.getWeeklyReports():api.getPeriodicReports());
+    const end=r=>daily?r.business_date:kind==="weekly"?r.week_end:r.period_end;
+    const target=["today","yesterday"].includes(kind)?new Date(Date.now()-(kind==="today"?0:86400000)).toISOString().slice(0,10):null;
+    const r=rows.filter(x=>x.business_id===shop&&end(x)&&(!target||end(x)===target)&&
+      (daily||kind==="weekly"||x.report_type===kind)).sort((a,b)=>String(end(b)).localeCompare(String(end(a))))[0];
+    if(!r)return t("Aucun rapport disponible pour cette période.","No report available for this period.","Amul rapoor ci diir bi.");
+    const snap=r.snapshot?.snapshot||r.snapshot||{};
+    const data={...snap,...r,...(r.snapshot?.totals||snap.totals||{})};
+    const start=r.period_start||r.week_start||end(r);
+    const lines=[start===end(r)?start:start+" → "+end(r)];
+    if(r.local_pending)lines.push(t("Provisoire","Provisional","Bii du bu mujj bi"));
+    if(r.status==="incomplete")lines.push(t("Incomplet","Incomplete","Matul"));
+    const line=(label,v)=>{if(v!=null&&v!==""&&Number.isFinite(Number(v)))lines.push(label+" · "+money(v))};
+    line(t("Ventes","Sales","Jaay"),data.sales_total??data.total_sales);
+    line(t("Ventes nettes","Net sales","Jaay yi des"),data.net_sales_total);
+    if(operator.role!=="cashier"){
+      line(t("Dépenses","Expenses","Génne"),data.expenses_total);
+      line(t("Bénéfice net","Net profit","Ndam li des"),data.net_profit);
+    }
+    if(!lines.some(x=>x.includes(" · ")))lines.push(t("Montants indisponibles","Amounts unavailable","Xaalis bi feeñul"));
+    return lines.join("\n");
+  }
   function microphone(fromProducts=false){
     const operator=active(),shop=currentBusinessId;
     const check=()=>fromProducts?operator===active()&&shop===currentBusinessId&&["owner","manager"].includes(operator?.role)&&getEffectiveSubscriptionPlan()==="premium"&&purchaseAllowed()&&$("view-products").classList.contains("active")&&!$("appShell").classList.contains("hidden"):micAllowed();
@@ -296,6 +336,7 @@
     const restock=t("Ajoute 20 croissants au stock","Add 20 croissants to stock","Yokkal 20 croissant ci stok bi");
     add("p",[...(!fromProducts?[example]:[]),...(operator.role==="cashier"?[]:[product,restock])].map(x=>"« "+x+" »").join("\n"));
     if(!fromProducts&&operator.role!=="cashier")add("small",t("Dépense de 2 000 pour le transport · Donne trois croissants à crédit à Moussa · Moussa a remboursé 5 000","Expense of 2000 for transport · Give three croissants on credit to Moussa · Moussa repaid 5000","Génne 2000 ci transport · Jaayal nett croissant ci bor ngir Moussa · Moussa fey na 5000"));
+    if(!fromProducts)add("small",t("📊 Rapport du jour · Dernier rapport mensuel","📊 Today’s report · Latest monthly report","📊 Rapooru bés bi · Rapooru weer wi"));
     const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
     const fallback=t("Utilise le clavier ou sa dictée.","Use the keyboard or its dictation.","Jëfandikool klawiye bi.");
     add("small",Engine?t("Le navigateur peut envoyer ta voix à son service de reconnaissance. Internet peut être nécessaire.","Your browser may send audio to its speech service and require internet.","Navigatër bi mën na yónnee sa baat. Internet mën na war."):fallback);
@@ -305,6 +346,21 @@
     prepare.hidden=true;
     start.hidden=!Engine;field.rows=2;field.maxLength=240;field.placeholder=fromProducts?restock:example;field.setAttribute("aria-label",t("Commande","Command","Ndigal"));
     result.setAttribute("role","status");d.classList.add("qs-mic");
+    const listen=add("button",t("🔊 Écouter le rapport","🔊 Listen to report","🔊 Déglu rapoor bi"));
+    listen.hidden=true;
+    let revision=0;
+    function clearReport(){
+      revision++;
+      if(!listen.hidden)window.speechSynthesis?.cancel();
+      listen.hidden=true;
+    }
+    listen.onclick=()=>{
+      if(!valid()||listen.hidden)return;
+      const u=new SpeechSynthesisUtterance(result.textContent);
+      u.voice=localVoice();if(!u.voice)return;
+      u.lang=u.voice.lang;window.speechSynthesis.cancel();window.speechSynthesis.speak(u);
+    };
+    d.addEventListener("close",clearReport);
     let engine=null,timer;
     function reset(){
       const old=engine;engine=null;clearTimeout(timer);
@@ -318,11 +374,25 @@
     window.addEventListener("pagehide",exit);
     d.addEventListener("close",()=>{reset();document.removeEventListener("visibilitychange",hide);window.removeEventListener("pagehide",exit)});
     reset();
-    field.oninput=()=>{prepare.hidden=true;result.textContent=""};
+    field.oninput=()=>{clearReport();prepare.hidden=true;result.textContent=""};
     read.onclick=()=>{
       if(!valid())return exit();
       if(engine||read.disabled)return;
+      clearReport();
       const raw=field.value.trim();
+      const kind=!fromProducts&&reportKind(raw);
+      if(kind){
+        prepare.hidden=true;
+        const request=revision;
+        result.textContent=t("Recherche…","Loading…","Xaaral…");
+        reportSummary(kind,operator,shop).then(text=>{
+          if(request!==revision||!valid()||operator!==active()||shop!==currentBusinessId)return;
+          result.textContent=text;
+          listen.hidden=!localVoice();
+          result.scrollIntoView?.({block:"nearest"});
+        }).catch(()=>{if(request===revision&&valid())result.textContent=t("Rapport indisponible.","Report unavailable.","Rapoor bi feeñul.")});
+        return;
+      }
       prepare.hidden=true;
       const cmd=parseVoice(raw);
       if(["product","restock"].includes(cmd?.kind)){
@@ -380,6 +450,7 @@
     start.onclick=()=>{
       if(!valid())return exit();
       prepare.hidden=true;
+      clearReport();
       if(engine){reset();result.textContent="";return}
       const fail=()=>{reset();result.textContent=t("Micro ou langue indisponible. ","Microphone or language unavailable. ","Mikro walla làkk bi doxul. ")+fallback};
       try{
@@ -529,7 +600,7 @@
     if(!p)return notice(t("Produit indisponible.","Product unavailable.","Produi bi amul."),true);
     review=false;page=0;el("Query").value="";
     change(id,(posCart.get(id)?.quantity||0)+1);
-    if(!el("Message").textContent)notice(p.name+" × "+posCart.get(id)?.quantity);
+    if(!el("Message").textContent)notice("✓ "+p.name+" × "+posCart.get(id)?.quantity+" · "+t("Ajouté au panier","Added to cart","Yokk na ci pañe bi"));
   };
   async function charge(event){
     if(!same()||busy||registerBusy||posBusy)return;
@@ -655,7 +726,7 @@
       else window.speechSynthesis?.cancel();
     };
     el("Scan").onclick=()=>{
-      if(busy||!same()||posBusy||registerBusy)return;
+      if(busy||!same()||posBusy||registerBusy)return notice(t("Caisse occupée. Réessayez.","Register busy. Try again.","Xaaral tuuti te jéemaat."),true);
       if(!multi)return notice(t("Scan inclus avec Business et Premium","Scan with Business or Premium","Skan ci Business ak Premium"),true);
       if(typeof window.SamaScanPhone!=="function")return notice(t("Scanner indisponible. Rouvrez l’appli.","Scanner unavailable. Reopen the app.","Tëjal te ubbiwaat aplikasiyoŋ bi."),true);
       window.SamaScanPhone().catch(()=>{if(same())notice(t("Caméra indisponible","Camera unavailable","Kamera bi doxul"),true)});
