@@ -40,10 +40,114 @@
   const total=()=>multi?posTotal():(originalProduct?.quantity||0)*(initialPrice||0);
   const payment=()=>$(multi?"posPayment":"salePayment");
   const status=()=>multi?"posStatus":"saleMessage";
+  let favorites=new Set(),panel=null;
+  const favoriteKey=()=> "qs-favorites:"+JSON.stringify([business,person?.id]);
+  function readFavorites(){
+    try{
+      const ids=JSON.parse(localStorage.getItem(favoriteKey())||"[]");
+      return new Set(Array.isArray(ids)?ids.filter(id=>typeof id==="string"):[]);
+    }catch{return new Set()}
+  }
+  function ranked(list,ids){
+    return [...list.filter(p=>ids.has(p.id)),...list.filter(p=>!ids.has(p.id))];
+  }
+  function sheet(title){
+    const d=document.createElement("dialog");
+    panel=d;d.className="qs-options";d.setAttribute("data-sama-user-text","");d.setAttribute("aria-label",title);
+    const add=(tag,text,parent=d)=>{
+      const node=document.createElement(tag);node.textContent=text;parent.append(node);
+      if(tag==="button")node.type="button";
+      return node;
+    };
+    add("strong",title);
+    const close=add("button",t("✓ Terminé","✓ Done","✓ Jeex na"));
+    close.onclick=()=>d.close();
+    const version=session;
+    const live=()=>version===session&&panel===d&&d.open&&same();
+    d.onclose=()=>{if(panel===d)panel=null;d.remove()};
+    document.body.append(d);d.showModal();
+    return {d,add,live};
+  }
+  function chooseFavorites(){
+    if(!same()||busy||panel)return;
+    const {add,live}=sheet(t("⭐ Favoris","⭐ Favorites","⭐ Yi ma gën a bëgg"));
+    add("p",t("Touche une étoile pour afficher le produit en premier sur cet appareil.","Star a product to show it first on this device.","Bësal biddiiw bi ngir mbir mi jiitu ci telefon bii."));
+    const input=add("input","");input.type="search";input.placeholder=t("Chercher","Search","Seet");
+    input.setAttribute("aria-label",input.placeholder);
+    const list=add("div","");
+    const products=ranked(catalog(),favorites);
+    const draw=()=>{
+      list.replaceChildren();
+      for(const p of products.filter(p=>norm(p.name).includes(norm(input.value)))){
+        const b=add("button","",list);
+        const mark=()=>{
+          b.textContent=(favorites.has(p.id)?"★ ":"☆ ")+p.name+" · "+money(p.price);
+          b.setAttribute("aria-pressed",String(favorites.has(p.id)));
+        };
+        mark();
+        b.onclick=()=>{
+          if(!live())return;
+          const next=new Set(favorites);
+          if(next.has(p.id))next.delete(p.id);else next.add(p.id);
+          try{localStorage.setItem(favoriteKey(),JSON.stringify([...next]))}
+          catch{alert(t("Enregistrement impossible","Cannot save","Denc gi antuwul"));return}
+          favorites=next;mark();page=0;grid();
+        };
+      }
+      if(!list.childElementCount)add("p",t("Aucun produit","No products","Amul mbir"),list);
+    };
+    input.oninput=draw;draw();
+  }
+  function localVoice(){
+    return window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.toLowerCase().split(/[-_]/)[0]===lang());
+  }
+  function guide(){
+    return t("Choisis un produit. Vérifie le panier et le mode de paiement, puis appuie sur Encaisser.",
+      "Choose an item. Check the cart and payment method, then tap Charge.",
+      "Tànnal li ngay jaay. Seetal li nekk ci pañe bi ak ni ñuy feye. Su baaxee, bësal Fey.");
+  }
+  async function voiceHelp(){
+    if(panel||busy||!same())return;
+    const {d,add,live}=sheet(t("🔊 Aide vocale","🔊 Voice help","🔊 Ndimbal ci baat"));
+    add("p",guide());
+    add("p",t("Aucune voix locale. Le propriétaire peut importer un guide audio sur cet appareil.","No local voice. The owner can import an audio guide on this device.","Amul baat ci làkk wii. Boroom bitig bi mën na yokk baatu ndimbal ci telefon bii."));
+    const key="qs-guide:"+JSON.stringify([business,lang()]);
+    const player=add("audio","");player.controls=true;player.hidden=true;
+    let url;
+    const show=blob=>{
+      player.pause();if(url)URL.revokeObjectURL(url);
+      player.hidden=!blob;
+      if(blob){url=URL.createObjectURL(blob);player.src=url}else player.removeAttribute("src");
+    };
+    d.addEventListener("close",()=>show(null));
+    const err=()=>{if(live())add("p",t("Audio indisponible","Audio unavailable","Baat bi doxul"))};
+    player.onerror=err;
+    try{
+      const saved=await getLocalRecord("app_context",key);
+      if(!live())return;
+      if(saved?.audio)show(saved.audio);
+      if(person.role!=="owner")return;
+      const label=add("label",t("Guide audio · 2 Mo max","Audio guide · 2 MB max","Baatu ndimbal · 2 Mo"));
+      const file=add("input","",label);file.type="file";file.accept="audio/*";
+      const remove=add("button",t("Retirer le guide","Remove guide","Dindi baat bi"));
+      remove.hidden=player.hidden;
+      const save=async blob=>{
+        if(!live()||person.role!=="owner"||file.disabled)return;
+        if(blob&&(!blob.type.startsWith("audio/")||blob.size>2097152||!blob.size))return err();
+        file.disabled=remove.disabled=true;
+        try{
+          await put("app_context",{id:key,audio:blob});
+          if(live()){show(blob);remove.hidden=!blob}
+        }catch{err()}finally{file.disabled=remove.disabled=false;file.value=""}
+      };
+      file.onchange=()=>{if(file.files[0])save(file.files[0])};
+      remove.onclick=()=>save(null);
+    }catch{err()}
+  }
   function announce(message){
     if(!voice)return;
     const speech=window.speechSynthesis;
-    const local=speech?.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith(lang()));
+    const local=localVoice();
     if(!local)return;
     speech.cancel();
     const u=new SpeechSynthesisUtterance(message);
@@ -67,7 +171,7 @@
   function grid(){
     const box=el("Grid");
     const query=norm(el("Query").value);
-    const items=review?cart():catalog().filter(p=>norm(p.name).includes(query));
+    const items=review?cart():ranked(catalog(),favorites).filter(p=>norm(p.name).includes(query));
     const cols=box.clientWidth>=530?3:box.clientWidth<260?1:2;
     const rows=Math.max(1,Math.floor((box.clientHeight+8)/(dlg.classList.contains("compact")?63:95)));
     const size=rows*cols;
@@ -84,10 +188,10 @@
       b.setAttribute("aria-pressed",String(selected===item.id));
       b.disabled=busy;
       b.innerHTML=icon(picture(item.name))+"<b></b><strong></strong><small></small>";
-      b.querySelector("b").textContent=item.name;
+      b.querySelector("b").textContent=(!review&&favorites.has(item.id)?"⭐ ":"")+item.name;
       b.querySelector("strong").textContent=money(item.price*(review?qty:1));
       b.querySelector("small").textContent=qty?"×"+qty: "＋";
-      b.setAttribute("aria-label",item.name+", "+money(item.price)+", ×"+qty);
+      b.setAttribute("aria-label",(favorites.has(item.id)?t("Favori, ","Favorite, ","Li ma gën a bëgg, "):"")+item.name+", "+money(item.price)+", ×"+qty);
       box.append(b);
     }
     if(!items.length)box.textContent=review?t("Panier vide","Empty cart","Panier bi dafa féex"):
@@ -117,6 +221,7 @@
       el("Credit").textContent="📒 "+(lines.length?t("À crédit","On credit","Ci bor"):t("Crédits","Credit","Bor"));
       el("Credit").style.background="#ffe5a1";
     }
+    el("Favorite").disabled=el("Voice").disabled=busy;
     if(el("Scan"))el("Scan").disabled=busy;
     el("Pay").disabled=busy||!lines.length||!cash.valid||invalid;
     el("Pay").querySelector("b").textContent=busy?"…":t("Encaisser","Charge","Fey");
@@ -150,7 +255,7 @@
     selected=id;
     if(!cart().length)review=false;
     render();
-    if(!el("Message").textContent)announce((p?.name||"")+", "+n+", "+total()+" francs");
+    if(!el("Message").textContent)announce((p?.name||"")+", "+n+t(", total ",", total ",", mboolem ")+total()+t(" francs"," francs"," faraŋ"));
   }
   // Reuse the existing cart controls and status area without changing layout.
   window.SamaQuickScan=(id,error)=>{
@@ -205,7 +310,7 @@
   function open(){
     if(dlg.open||busy||!permitted())return;
     session++;person=active();business=currentBusinessId;plan=getEffectiveSubscriptionPlan();
-    multi=posAllowed();page=0;review=false;voice=false;selected=initialPrice=originalProduct=null;
+    favorites=readFavorites();multi=posAllowed();page=0;review=false;voice=false;selected=initialPrice=originalProduct=null;
     const previous=find($("saleProduct").value);
     if(!multi&&previous&&$("saleProductSearch").value===previous.name){
       initialPrice=Number(previous.price);
@@ -216,7 +321,8 @@
       <header>
         <button type="button" id="qsExit" autofocus>‹ ${t("Menu","Menu","Menu")}</button>
         ${window.SamaOpenCredits&&["owner","manager"].includes(person?.role)?'<button type="button" id="qsCredit">📒 '+t("Crédits","Credit","Bor")+'</button>':'<b>'+label()+'</b>'}
-        <button type="button" id="qsVoice" hidden aria-pressed="false" aria-label="${t("Écouter","Listen","Déglu")}">🔊</button>
+        <button type="button" id="qsFavorite" aria-label="${t("Favoris","Favorites","Yi ma gën a bëgg")}">⭐</button>
+        <button type="button" id="qsVoice" aria-pressed="false" aria-label="${t("Écouter","Listen","Déglu")}">🔊</button>
       </header>
       <div class="qs-row">
         <button id="qsBack" type="button" aria-label="Menu">‹</button>
@@ -271,12 +377,16 @@
     };
     el("Back").onclick=el("Exit").onclick=()=>{if(!busy)dlg.close()};
     el("Message").onclick=()=>{if(el("Message").textContent)alert(el("Message").textContent)};
+    el("Favorite").onclick=chooseFavorites;
     const updateVoice=()=>{
-      if(dlg.open)el("Voice").hidden=!window.speechSynthesis?.getVoices().some(v=>v.localService&&v.lang.toLowerCase().startsWith(lang()));
+      if(dlg.open&&!localVoice()){voice=false;el("Voice").setAttribute("aria-pressed","false")}
     };
     el("Voice").onclick=()=>{
+      if(!same()||busy)return;
+      if(!localVoice())return voiceHelp();
       voice=!voice;el("Voice").setAttribute("aria-pressed",String(voice));
-      if(voice)announce(label()+", "+(cart().map(r=>r.name+" × "+r.quantity).join(", ")||t("Choisir un produit","Choose a product","Tànnal benn mbir"))+", "+total()+" francs");else window.speechSynthesis?.cancel();
+      if(voice)announce(guide()+" "+cart().map(r=>r.name+" × "+r.quantity).join(", ")+" "+t("Total","Total","Mboolem")+" "+total()+t(" francs"," francs"," faraŋ"));
+      else window.speechSynthesis?.cancel();
     };
     el("Scan").onclick=()=>{
       if(busy||!same()||posBusy||registerBusy)return;
@@ -314,6 +424,7 @@
     dlg.oncancel=e=>{if(busy)e.preventDefault()};
     dlg.onclose=()=>{
       if(dlg.open)return;
+      panel?.close();panel=null;
       if(voice)window.speechSynthesis?.cancel();
       window.speechSynthesis?.removeEventListener("voiceschanged",updateVoice);
       document.documentElement.classList.remove("qs-open");
