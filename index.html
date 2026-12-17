@@ -15,15 +15,15 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=113.9" defer></script>
-<script src="pilot.js?v=release88" defer></script>
-<script src="app.js?v=113.9" defer></script>
-<script src="commerce.js?v=113.9" defer></script>
-<link rel="stylesheet" href="quick-sale.css?v=113.9">
-<script src="quick-sale.js?v=113.9" defer></script>
-<link rel="stylesheet" href="mobile-tools.css?v=113.9">
-<script src="sale-receipt.js?v=113.9" defer></script>
-<script src="mobile-tools.js?v=113.9" defer></script>
+   <script src="features.js?v=114" defer></script>
+<script src="pilot.js?v=114" defer></script>
+<script src="app.js?v=114" defer></script>
+<script src="commerce.js?v=114" defer></script>
+<link rel="stylesheet" href="quick-sale.css?v=114">
+<script src="quick-sale.js?v=114" defer></script>
+<link rel="stylesheet" href="mobile-tools.css?v=114">
+<script src="sale-receipt.js?v=114" defer></script>
+<script src="mobile-tools.js?v=114" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
 .sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
@@ -156,8 +156,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=113.9">
-<script defer src="compact-nav.js?v=113.9"></script>
+<link rel="stylesheet" href="compact-nav.css?v=114">
+<script defer src="compact-nav.js?v=114"></script>
 <style>
 #shopPulse,#mobileTools [data-sb-pulse],#quickSale [data-sb-pulse]{border:0;border-radius:0;background:#d8f3e5;color:#064633;font:700 13px/1.1 system-ui;padding:0 4px;height:28px;min-height:0;width:100%;white-space:nowrap;cursor:pointer}
 #shopPulse{position:sticky;top:0;z-index:95;display:block}
@@ -170,6 +170,23 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 body [data-sb-pulse][data-warn=true]{color:#673900!important;background:#ffe5a3!important}
 body [data-sb-pulse][hidden]{display:none!important}
 @media print{body [data-sb-pulse]{display:none!important}}
+</style><style>
+#practiceHelp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+#practiceHelp>*{display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px;border:1px solid #95b9ac;background:white;border-radius:14px;font:700 15px system-ui;text-align:center;color:#084c39}
+#practiceHelp #demoLaunch{background:#07583f;color:white}
+#practice114{box-sizing:border-box;width:min(94vw,425px);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:23px;background:#f6faf7;color:#113b30;padding:clamp(14px,4vw,22px);font:500 16px/1.38 system-ui}
+#practice114::backdrop{background:#07271ee6}
+#practice114 h2{margin:6px 0;color:#093d2e;font-size:25px}
+#practice114 small{font-weight:800;color:#735311;letter-spacing:.04em}
+#practice114 p{margin:10px 0}
+#practice114 .safe{font-size:14px;color:#405c50}
+#practice114 progress{width:100%;accent-color:#086445;height:10px}
+#practice114 section{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;background:#e3f2e9;border-radius:13px;padding:12px;margin:10px 0}
+#practice114 .hint{font-size:19px;font-weight:750}
+#practice114 button{display:block;width:100%;min-height:48px;padding:10px;margin-top:10px;border:1px solid #bfd5cb;border-radius:14px;background:white;color:#104739;font:bold 16px system-ui;white-space:normal}
+#practice114 button.go{background:#07533f;border:3px solid #e6b849;color:white;font-size:18px;min-height:58px}
+#practice114 button:disabled{background:#e7ebe9;color:#56635e;opacity:1}
+#practice114 button:focus-visible{outline:3px solid #926400;outline-offset:2px}
 </style></head>
 
 <body>
@@ -876,6 +893,10 @@ body [data-sb-pulse][hidden]{display:none!important}
         </div>
 
         <div class="sb-links"><a href="help.html">Aide</a><a href="terms.html">Conditions d’utilisation</a><a href="privacy.html">Confidentialité</a></div>
+        <div id="practiceHelp" data-sama-user-text>
+          <a href="guide.html" class="sb-start-link">Guide de démarrage</a>
+          <button type="button" id="demoLaunch">▶ Démo guidée</button>
+        </div>
         <div class="settings-layout">
           <nav class="settings-menu" aria-label="Rubriques des paramètres">
             <button type="button" class="settings-menu-item active" data-settings-panel="business">
