@@ -13,7 +13,7 @@ const msg=vm.runInNewContext(app.slice(start,end)+';samaMessageLabel');
 test('service messages translate without changing the original payload',()=>{assert.equal(msg('Invalid login credentials','fr'),'Identifiants de connexion invalides.');assert.equal(msg('Code incorrect ou expiré.','en'),'Incorrect or expired code.');assert.equal(msg("Impossible d'enregistrer la vente localement : Quantité invalide.",'en'),'Unable to save sale locally: Invalid quantity.');assert.equal(msg('REF-123','wo'),'REF-123');assert.equal(msg('Opération impossible : REF-123','en'),'Operation failed: REF-123');});
 
 const featureSource=fs.readFileSync('features.js','utf8');
-const exportSource=featureSource.slice(featureSource.indexOf('function exportReportPdf'),featureSource.indexOf('function renderPeriodicReports'));
+const exportSource=featureSource.slice(featureSource.indexOf('function normalizeLegacyDaily'),featureSource.indexOf('function renderPeriodicReports'));
 const exportLabels=vm.runInNewContext(app.slice(start,end)+';translations');
 test('PDF reports: six periods, three languages, preserved amounts and names',()=>{
  for(const lang of ['fr','en','wo']) for(const [kind,type,title] of [['daily',null,'Rapport journalier'],['weekly',null,'Rapport hebdomadaire'],['periodic','monthly','Rapport mensuel'],['periodic','quarterly','Rapport trimestriel'],['periodic','semiannual','Rapport semestriel'],['periodic','annual','Rapport annuel']]){
@@ -40,8 +40,9 @@ test('translation observer batches updates, preserves user text and restores Fre
  const select={value:'en',addEventListener:(k,fn)=>listeners[k]=fn};
  const label={nodeValue:'Ventes',parentElement:{closest:()=>null}};
  const user={nodeValue:'Ventes',parentElement:{closest:s=>s.includes('data-sama-user-text')?{}:null}};
- const input={value:'Ventes',closest:()=>null,hasAttribute:k=>k==='placeholder',getAttribute:()=> 'Ventes',setAttribute(){}};
+ class HTMLInputElement {}
+ const input=Object.assign(new HTMLInputElement(),{type:"text",value:'Ventes',closest:()=>null,hasAttribute:k=>k==='placeholder',getAttribute:()=> 'Ventes',setAttribute(){}});
  const document={body:{},documentElement:{lang:'fr'},createTreeWalker:()=>{let i=0;return {nextNode:()=>[label,user][i++]||null}},querySelectorAll:s=>s.startsWith('[data-sama-i18n]')?[]:[input]};
- const ctx={document,NodeFilter:{SHOW_TEXT:4},$:()=>select,localStorage:{getItem:()=> 'en',setItem(){}},translations:{fr:{},en:{Ventes:'Sales'},wo:{Ventes:'Njaay'}},samaMessageLabel:s=>s,requestAnimationFrame:fn=>callbacks.push(fn),MutationObserver:class{constructor(fn){this.fn=fn;observer=this}observe(...args){observations.push(args)}disconnect(){observations.push('disconnect')}},console};
+ const ctx={document,HTMLInputElement,NodeFilter:{SHOW_TEXT:4},$:()=>select,localStorage:{getItem:()=> 'en',setItem(){}},translations:{fr:{},en:{Ventes:'Sales'},wo:{Ventes:'Njaay'}},samaMessageLabel:s=>s,requestAnimationFrame:fn=>callbacks.push(fn),MutationObserver:class{constructor(fn){this.fn=fn;observer=this}observe(...args){observations.push(args)}disconnect(){observations.push('disconnect')}},console};
  const run=vm.runInNewContext(app.slice(engineStart,engineEnd)+';({setupLanguage,applyLanguage})',ctx);run.setupLanguage();assert.equal(label.nodeValue,'Sales');assert.equal(user.nodeValue,'Ventes');assert.equal(input.value,'Ventes');observer.fn();observer.fn();observer.fn();assert.equal(callbacks.length,1);callbacks.shift()();assert.ok(observations.includes('disconnect'));select.value='wo';listeners.change();assert.equal(label.nodeValue,'Njaay');select.value='fr';listeners.change();assert.equal(label.nodeValue,'Ventes');assert.equal(document.documentElement.lang,'fr');
 });
