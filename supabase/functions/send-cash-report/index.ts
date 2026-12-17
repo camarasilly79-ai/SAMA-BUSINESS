@@ -43,6 +43,15 @@ async function markFailed(admin: any, reportId: string, message: string) {
   if (!data) throw new Error("Rapport introuvable lors de l'enregistrement de l'échec.");
 }
 
+// V113.5 — keep in sync with features.js. Never rewrite archived rows.
+function normalizeLegacyDaily(r: Record<string, any>){
+    if(r.local_pending||r.snapshot?.net_sales_total!=null||r.net_sales_total!==0||
+      !Number.isSafeInteger(r.sales_total)||r.sales_total<=0||r.returns_total!==0||
+      !Number.isSafeInteger(r.cost_of_goods)||!Number.isSafeInteger(r.expenses_total)||
+      r.gross_profit!==r.sales_total-r.cost_of_goods||r.net_profit!==r.gross_profit-r.expenses_total)return r;
+    return {...r,net_sales_total:r.sales_total,net_recalculated:true};
+  }
+
 Deno.serve(async (req: Request) => {
   let reportIdForStatus: string | null = null;
   let adminForStatus: any = null;
@@ -196,6 +205,7 @@ Deno.serve(async (req: Request) => {
     const businessName = String(business?.name || "Votre commerce");
     const safeBusinessName = escapeHtml(businessName);
     const subject = "Rapport de caisse - " + date + " - " + businessName;
+    const daily = normalizeLegacyDaily(report);
     const payments = (report.payment_totals && typeof report.payment_totals === "object") ? report.payment_totals : {};
     const expensePayments = (report.expense_payment_totals && typeof report.expense_payment_totals === "object") ? report.expense_payment_totals : {};
     const labels: Record<string, string> = {
@@ -219,7 +229,8 @@ Deno.serve(async (req: Request) => {
           <h3 style="color:#123c32">Résumé financier</h3>
           <p>Chiffre d'affaires brut : <strong>${money(report.sales_total)}</strong></p>
           <p>Retours et remboursements : <strong>${money(report.returns_total)} · ${Number(report.returns_count || 0)} retour(s)</strong></p>
-          <p>Chiffre d'affaires net : <strong>${money(report.net_sales_total ?? (Number(report.sales_total || 0) - Number(report.returns_total || 0)))}</strong></p>
+          <p>Chiffre d'affaires net : <strong>${money(daily.net_sales_total ?? (Number(report.sales_total || 0) - Number(report.returns_total || 0)))}</strong></p>
+          ${daily.net_recalculated ? "<p>Archive · ventes nettes recalculées à partir des ventes et retours.</p>" : ""}
           <p>Remboursements en espèces : <strong>${money(report.cash_refunds_total)}</strong></p>
           <p>Dépenses totales : <strong>${money(report.expenses_total)}</strong></p>
           <p style="background:#123c32;color:#fff;padding:14px;border-radius:8px">Bénéfice net : <strong>${money(report.net_profit)}</strong></p>
