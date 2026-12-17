@@ -966,7 +966,7 @@ window.SamaScanPhone=async function(){
  const photo=add("button",tr("📷 Prendre une photo","📷 Take a photo","📷 Jël nataal"));
  const cancel=add("button",tr("Fermer","Close","Tëj"));
  photo.type=cancel.type="button";
- let stream,timer,done=false;
+ let stream,timer,done=false,frames=0;
  const stop=s=>s?.getTracks().forEach(track=>track.stop());
  const hide=()=>{if(document.hidden)close()};
  function close(){
@@ -998,12 +998,16 @@ window.SamaScanPhone=async function(){
    try{await addByCode(code,trigger)}catch(e){if(same())scanFailure(e)}
    return;
   }
+  if(++frames===16)info.textContent=tr("Rapprochez le code, évitez les reflets ou prenez une photo.","Move closer, avoid glare or take a photo.","Jegeñal kood bi, moytu leer gu ëpp walla jël nataal.");
   timer=setTimeout(read,240);
  }
  try{
   const result=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280}}});
   if(done||!same()){stop(result);return close()}
-  stream=result;video.srcObject=stream;await video.play();void read();
+  stream=result;video.srcObject=stream;await video.play();
+  const track=stream.getVideoTracks?.()[0];
+  try{if(track?.getCapabilities?.().focusMode?.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{});}catch{}
+  void read();
  }catch{if(!done)fallback()}
 };
 function scan(product=false,trigger=null){
@@ -1042,24 +1046,32 @@ function saleScreen(){
  !$("appShell").hidden&&!$("appShell").classList.contains("hidden")&&!document.querySelector('dialog[open]:not(#quickSale)')&&
  (quick?"quick":"normal");
 }
+let lastScan=null;
 async function addByCode(code,trigger=null){
  const v=generation,screen=saleScreen();
+ const activeButton=screen==="quick"?$("qsScan"):null;
  if(!screen||(trigger&&(screen!=="quick"||trigger!==$("qsScan"))))return;
  if(!validCode(code))fail(tr("Code invalide.","Invalid code.","Kood bi baaxul."));
  const rows=await local("codes");
- if(v!==generation||scope!==identity()||screen!==saleScreen()||(trigger&&trigger!==$("qsScan")))return;
+ if(v!==generation||scope!==identity()||screen!==saleScreen()||(screen==="quick"&&activeButton!==$("qsScan")))return;
  const id=lookupCode(rows,code);
  const p=posCatalog.find(p=>p.id===id&&p.business_id===currentBusinessId&&p.is_active!==false);
  if(!p||Number(p.stock)<=0)fail(tr("Produit indisponible.","Product unavailable.","Produi bi amul."));
+ const before=posCart.get(id)?.quantity||0;
+ const now=performance.now();
+ if(lastScan?.v===v&&lastScan.screen===screen&&lastScan.id===id&&lastScan.quantity===before&&now-lastScan.at<450)return;
  if(screen==="quick")window.SamaQuickScan?.(id);
- else changePos(id,(posCart.get(id)?.quantity||0)+1);
+ else changePos(id,before+1);
+ if(posCart.get(id)?.quantity!==before+1)return;
+ lastScan={id,v,screen,quantity:before+1,at:now};
+ try{navigator.vibrate?.(45)}catch{}
 }
 function scanFailure(err){
  if($("quickSale")?.open)window.SamaQuickScan?.(null,err.userMessage||unavailable());else report(err);
 }
 bar.onsubmit=e=>{e.preventDefault();const input=$("scanForm").elements.code;const code=input.value.trim();input.value="";addByCode(code).catch(scanFailure)};
 bar.onclick=e=>{if(e.target.dataset.action==="scan")scan()};
-let readerText="",lastKey=0,readerTarget,readerScope,printer=null;
+let readerText="",priorValue="",lastKey=0,readerTarget,readerScope,printer=null;
 const readerKey=()=>"sama:reader:"+currentBusinessId;
 function readerMode(){try{return localStorage.getItem(readerKey())||"enter"}catch{return "enter"}}
 function setupDevices(){
@@ -1107,15 +1119,24 @@ function setupDevices(){
 document.addEventListener("keydown",e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.repeat||!saleScreen()||readerMode()==="off"){readerText="";return;}
  const target=e.target,field=["qsQuery","posSearch"].includes(target.id)||target.form?.id==="scanForm";
- if(!field&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))){readerText="";return;}
+ const numeric=["qsReceived","posReceived","qsQty"].includes(target.id);
+ if(!numeric&&!field&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))){readerText="";return;}
  const now=performance.now();
- if(now-lastKey>95||target!==readerTarget||readerScope!==scope)readerText="";
+ if(now-lastKey>(numeric?35:95)||target!==readerTarget||readerScope!==scope)readerText="";
+ if(!readerText)priorValue=target.value;
  readerScope=scope;readerTarget=target;lastKey=now;
  if(e.key==="Shift")return;
  if(/^[A-Za-z0-9._-]$/.test(e.key)){readerText+=e.key;return;}
  const code=readerText;readerText="";
- if(e.key!==(readerMode()==="tab"?"Tab":"Enter")||code.length<3||!validCode(code))return;
+ if(e.key!==(readerMode()==="tab"?"Tab":"Enter")||!validCode(code))return;
+ if(numeric&&code.length<3)return;
  e.preventDefault();e.stopImmediatePropagation();
+ if(numeric){
+   target.value=priorValue;
+   target.dispatchEvent(new Event("input",{bubbles:true}));
+   scanFailure({userMessage:tr("Quittez le champ puis rescannez.","Leave the field and scan again.","Génnal ci tool bi te skanaat.")});
+   return;
+ }
  if(field&&target.value.endsWith(code)){target.value=target.value.slice(0,-code.length);target.dispatchEvent(new Event("input",{bubbles:true}));}
  addByCode(code).catch(scanFailure);
 },true);
