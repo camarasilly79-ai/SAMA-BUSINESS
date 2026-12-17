@@ -112,7 +112,7 @@
     context={kind,view,person,business:currentBusinessId,slots};
     modal.dataset.kind=kind;
     modal.setAttribute("aria-label",labels[kind]());
-    modal.innerHTML='<header><button type="button" autofocus>‹ Menu</button><strong></strong></header><nav></nav><main></main>';
+    modal.innerHTML='<header><button type="button" autofocus>‹ Menu</button><strong></strong></header><button type="button" data-sb-pulse data-sama-user-text hidden></button><nav></nav><main></main>';
     modal.querySelector("header strong").textContent=({products:"📦 ",cash:"💰 ",expenses:"💸 "})[kind]+labels[kind]();
     modal.querySelector("header button").onclick=exit;
     modal.oncancel=exit;
@@ -153,6 +153,7 @@
     if(!context)return;
     updateCash();size();
     modal.showModal();
+    window.SamaPulse?.refresh();
     document.documentElement.classList.add("tools-open");
   }
   for(const kind of Object.keys(controls)){
