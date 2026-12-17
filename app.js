@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-115.5")};
-     reg.active.postMessage("check-115.5",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116")};
+     reg.active.postMessage("check-116",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -10086,6 +10086,18 @@ async function refreshCashInterface() {
   }
 }
 
+function cashClosingPrompt(register,counted,money){
+  const gap=counted-register.expected_amount;
+  if(gap===0&&register.business_date===getDakarDateKey())return "";
+  return [
+    offlineCopy("Caisse du ","Register for ","Kees bu ")+cashDayLabel(register.business_date),
+    offlineCopy("Espèces attendues","Expected cash","Xaalis bi ñu séentu")+" · "+money(register.expected_amount),
+    offlineCopy("Espèces comptées","Counted cash","Xaalis bi ñu lim")+" · "+money(counted),
+    offlineCopy("Écart","Difference","Wuute gi")+" · "+(gap>0?"+":"")+money(gap),
+    offlineCopy("Confirmer la clôture ?","Confirm closing?","Danga bëgg tëj kees bi ?")
+  ].join("\n");
+}
+
 function setupCashAndReports() {
   const features = window.SamaFeatures;
 
@@ -10172,14 +10184,15 @@ function setupCashAndReports() {
         );
       }
 
-      if(register.business_date<getDakarDateKey()){
-        const day=cashDayLabel(register.business_date);
-        if(!confirm(offlineCopy("Clôturer la caisse du ","Close register for ","Tëj kees bi ci ")+day+" · "+features.money($("countedAmount").value)+" ?"))return;
-      }
-      const reportResult = await features.closeRegister(
-        register.id,
-        $("countedAmount")?.value
-      );
+      const counted=$("countedAmount")?.value?.trim();
+      if(!counted||!Number.isSafeInteger(Number(counted))||Number(counted)<0)
+        throw Error(offlineCopy("Vérifiez les espèces comptées.","Check the cash count.","Seetal xaalis bi nga lim."));
+      if(!Number.isSafeInteger(register.expected_amount))
+        throw Error(offlineCopy("Actualisez la caisse avant de clôturer.","Refresh before closing.","Yeesalal kees bi bala ngay tëj."));
+      const promptText=cashClosingPrompt(register,Number(counted),features.money);
+      if(promptText&&!confirm(promptText))return;
+      const reportResult=await features.closeRegister(register.id,Number(counted));
+      if(closingBusiness!==currentBusinessId||closer!==window.SamaStaffSession.getActiveProfile())return;
 
       if ($("countedAmount")) {
         $("countedAmount").value = "";
@@ -11911,8 +11924,10 @@ window.SamaGateway = (function () {
       return call("get_cash_registers");
     },
 
-    getDailyReports: function () {
-      return call("get_daily_reports");
+    getDailyReports: async function () {
+      const rows=await call("get_daily_reports");
+      const normalize=window.SamaFeatures?.normalizeLegacyDaily;
+      return normalize && Array.isArray(rows) ? rows.map(normalize) : rows;
     }
   };
 })();

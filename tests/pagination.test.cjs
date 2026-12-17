@@ -81,3 +81,47 @@ for(const fault of ["lost","duplicate","changed","interrupted","shop"]){
     await assert.rejects(setup("manager",fault).ctx.SamaGateway.call("get_sales",period));
   });
 }
+
+test("V116 preserves genuine zero net sales and repairs only proven legacy rows in memory",async()=>{
+ const {ctx}=setup();
+ const legacy={business_id:"A",sales_total:6600,net_sales_total:0,returns_total:0,cost_of_goods:3800,gross_profit:2800,expenses_total:2500,net_profit:300};
+ const rows=[legacy,{...legacy,returns_total:6600},{...legacy,snapshot:{net_sales_total:0}},{...legacy,net_profit:12}];
+ const part=read("app.js").split("getDailyReports: async function () {")[1].split("\n    }")[0];
+ const fetchReports=vm.runInNewContext("(async function(){"+part+"})",{window:ctx,call:async()=>rows});
+ const result=await fetchReports();
+ assert.equal(result[0].net_sales_total,6600);assert.equal(result[0].net_recalculated,true);
+ assert.equal(legacy.net_sales_total,0);
+ assert.deepEqual(result.slice(1).map(r=>r.net_sales_total),[0,0,0]);
+});
+test("V116 prompts on cash differences and old registers",()=>{
+ const {ctx}=setup();
+ const prompt=(day,gap)=>ctx.cashClosingPrompt({business_date:day,expected_amount:30400},30400+gap,String);
+ const today=ctx.getDakarDateKey();
+ assert.equal(prompt(today,0),"");
+ assert.match(prompt(today,-400),/30400.*30000.*-400/s);
+ assert.match(prompt(today,100),/\+100/);
+ assert.match(prompt("2026-01-01",0),/01\/01\/2026/);
+});
+const register116={id:"reg",business_id:"A",business_date:"2026-12-12",opened_at:period.from,closed_at:period.to,opening_amount:5000};
+test("V116 discards a late register response before writing snapshots under a different shop",async()=>{
+ const {ctx}=setup();const writes=[];
+ ctx.put=async(_,record)=>writes.push(record);
+ ctx.SamaGateway.call=async action=>{if(action==="get_sales")vm.runInContext('currentBusinessId="B"',ctx);return []};
+ await assert.rejects(ctx.SamaFeatures.getCashTotals(register116),/Espace modifié/);
+ assert.deepEqual(writes,[]);
+});
+test("V116 offline cash excludes void, rejected and foreign rows and requires snapshots",async()=>{
+ const {ctx}=setup();
+ ctx.navigator.onLine=false;
+ const sale={business_id:"A",date,total:23900,payment:"cash",status:"completed"};
+ ctx.all=async store=>store==="sales"?[sale,{...sale,status:"cancelled"},{...sale,business_id:"B"},{...sale,sync_status:"rejected"}]:[];
+ const saved={"cash-returns:A:2026-12-12":{data:[]}};
+ ctx.getLocalRecord=async(_,id)=>saved[id];
+ const calculate=()=>ctx.SamaFeatures.getCashTotals(register116);
+ await assert.rejects(calculate(),/achats/);
+ saved["cash-purchases:A:2026-12-12"]={total:0};
+ await assert.rejects(calculate(),/crédits/);
+ saved["cash-credit:A:reg"]={amounts:{payment:1500}};
+ const result=await calculate();
+ assert.equal(result.salesCount,1);assert.equal(result.expectedAmount,30400);
+});

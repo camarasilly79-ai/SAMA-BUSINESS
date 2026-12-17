@@ -335,6 +335,7 @@
     const data={...snap,...r,...(r.snapshot?.totals||snap.totals||{})};
     const start=r.period_start||r.week_start||end(r);
     const lines=[start===end(r)?start:start+" → "+end(r)];
+    if(r.net_recalculated)lines.push(t("Archive · ventes nettes recalculées","Archive · recalculated net sales","Dencukaay · waññaat nañu njaay yi"));
     if(r.local_pending)lines.push(t("Provisoire","Provisional","Bii du bu mujj bi"));
     if(r.status==="incomplete")lines.push(t("Incomplet","Incomplete","Matul"));
     const line=(label,v)=>{if(v!=null&&v!==""&&Number.isFinite(Number(v)))lines.push(label+" · "+money(v))};

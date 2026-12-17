@@ -343,12 +343,16 @@ async function getTodayRegister(){
 async function creditCashTotal(register){
  const business=getBusinessId(),key="cash-credit:"+business+":"+register.id;
  const same=reportContext();
- let amounts=(await getLocalRecord("app_context",key))?.amounts||{};
+ const saved=await getLocalRecord("app_context",key);
+ if(!same())throw Error("Espace modifié.");
+ let amounts={...saved?.amounts};
  if((window.samaOnline?.()??navigator.onLine)&&!register.local_new){
   const {data,error}=await supabaseClient.rpc("cash_credit_receipts",{p_business:business,p_register:register.id,p_token:window.SamaStaffSession.getSessionToken()});
   if(error||!same()||!data||typeof data!=="object")throw Error("Impossible de vérifier les remboursements de crédits.");
   amounts=data;
   await put("app_context",{id:key,amounts});
+ }else if(!register.local_new&&!saved?.amounts){
+  throw Error(offlineCopy("Reconnectez-vous pour vérifier les crédits encaissés.","Reconnect to verify cash repayments.","Jokkal ci internet ngir seet bor yi ñu fey."));
  }
  const ledger=await getLocalRecord("app_context","ledger-v118:"+business);
  if(!same())throw Error("Espace modifié.");
@@ -375,6 +379,11 @@ async function getCashTotals(register) {
     throw new Error("Gateway sécurisé indisponible.");
   }
 
+  const business=getBusinessId(),same=reportContext();
+  function ensureSession(){
+    if(!same()||(register.business_id&&register.business_id!==business))throw Error("Espace modifié.");
+  }
+  ensureSession();
   const period = getPeriod(register);
 
   const endDate = new Date(period.end);
@@ -392,34 +401,37 @@ async function getCashTotals(register) {
     from=to;
   }
   let sales, expenses, returns;
-  const pendingTrade=(await all("sync_queue")).some(op=>op.business_id===getBusinessId() &&
+  const pendingTrade=(await all("sync_queue")).some(op=>op.business_id===business &&
     ["return","purchase","credit"].includes(op.entity) && op.payload?.register_id===register.id);
   const useLocal=!(window.samaOnline?.()??navigator.onLine) || register.local_pending || pendingTrade;
+  ensureSession();
   if(useLocal) {
     const start = Date.parse(period.start);
     if (!Number.isFinite(start) || start >= endDate.getTime()) throw new Error("Période de caisse invalide.");
     const inPeriod = r => {
       const time = Date.parse(r.date || r.occurred_at);
-      return r.sync_status !== "rejected" && time >= start && time < endDate.getTime();
+      return r.business_id===business && !["rejected","blocked"].includes(r.sync_status) && time >= start && time < endDate.getTime();
     };
-    sales=(await all("sales")).filter(inPeriod).map(r=>({total_amount:r.total,payment_method:r.payment,status:"completed"}));
+    sales=(await all("sales")).filter(r=>inPeriod(r)&&(!r.status||r.status==="completed")).map(r=>({total_amount:r.total,payment_method:r.payment,status:"completed"}));
     if(window.SamaStaffSession?.getActiveProfile?.()?.role==="cashier"){
-      const snapshot=await getLocalRecord("app_context","cash-expenses:"+getBusinessId()+":"+register.id);
+      const snapshot=await getLocalRecord("app_context","cash-expenses:"+business+":"+register.id);
       if(!snapshot && !register.local_new) throw new Error("Totaux de caisse indisponibles. Actualise la caisse avec Internet.");
       expenses=snapshot?.totals || [];
     } else expenses=(await all("expenses")).filter(inPeriod).map(r=>({amount:r.amount,payment_method:r.payment}));
-    const cached=await getLocalRecord("app_context","cash-returns:"+getBusinessId()+":"+register.business_date);
+    const cached=await getLocalRecord("app_context","cash-returns:"+business+":"+register.business_date);
     returns=cached?.data||[];
     if(!cached && !register.local_new) throw new Error("Retours de vente non téléchargés : reconnecte-toi avant de clôturer.");
   } else {
     sales=[]; expenses=[]; returns=[];
     for(const filters of ranges){
       const [a,b,c]=await Promise.all(["get_sales","get_expenses","get_sale_returns"].map(action=>window.SamaGateway.call(action,filters)));
+      ensureSession();
       sales.push(...(a||[]));expenses.push(...(b||[]));returns.push(...(c||[]));
     }
     const totals=PAYMENT_METHODS.map(payment_method=>({payment_method,amount:(expenses||[]).filter(e=>(PAYMENT_METHODS.includes(e.payment_method)?e.payment_method:"other")===payment_method).reduce((sum,e)=>sum+number(e.amount),0)}));
-    await put("app_context",{id:"cash-expenses:"+getBusinessId()+":"+register.id,totals});
-    await put("app_context",{id:"cash-returns:"+getBusinessId()+":"+register.business_date,data:returns||[]});
+    await put("app_context",{id:"cash-expenses:"+business+":"+register.id,totals});
+    ensureSession();
+    await put("app_context",{id:"cash-returns:"+business+":"+register.business_date,data:returns||[]});
   }
 
   const paymentTotals = {};
@@ -477,9 +489,27 @@ async function getCashTotals(register) {
   const cashExpenses = number(expensePaymentTotals.cash);
   const openingAmount = number(register.opening_amount);
 
+  ensureSession();
   let cashPurchases=0;
-  if(!useLocal){for(const filters of ranges){const result=await window.SamaGateway.call("get_cash_purchase_total",filters);cashPurchases+=number(result?.total);}await put("app_context",{id:"cash-purchases:"+getBusinessId()+":"+register.business_date,total:cashPurchases});}else{const cached=await getLocalRecord("app_context","cash-purchases:"+getBusinessId()+":"+register.business_date);cashPurchases=number(cached?.total);}
+  const purchaseKey="cash-purchases:"+business+":"+register.business_date;
+  if(!useLocal){
+    for(const filters of ranges){
+      const result=await window.SamaGateway.call("get_cash_purchase_total",filters);
+      ensureSession();
+      if(result?.total==null||!Number.isSafeInteger(Number(result.total))||Number(result.total)<0)
+        throw Error(offlineCopy("Total des achats indisponible.","Purchase total unavailable.","Njëgu njënd yi feeñul."));
+      cashPurchases+=Number(result.total);
+    }
+    await put("app_context",{id:purchaseKey,total:cashPurchases});
+  }else{
+    const cached=await getLocalRecord("app_context",purchaseKey);
+    if(!register.local_new&&cached?.total==null)
+      throw Error(offlineCopy("Reconnectez-vous pour vérifier les achats de caisse.","Reconnect to verify cash purchases.","Jokkal ci internet ngir seet njënd yi."));
+    cashPurchases=number(cached?.total);
+  }
+  ensureSession();
   const creditCollected=await creditCashTotal(register);
+  ensureSession();
   const expectedAmount =
     openingAmount + creditCollected + cashSales - cashExpenses - cashRefunds - cashPurchases;
 
@@ -1452,7 +1482,9 @@ async function openRegister(openingAmount) {
 /* ACTUALISATION DE CAISSE */
 
 async function refreshRegister() {
+  const same=reportContext();
   const register = await getTodayRegister();
+  if(!same())throw Error("Espace modifié.");
 
   currentRegister = register;
 
@@ -1465,6 +1497,7 @@ async function refreshRegister() {
     return currentRegister;
   }
   const totals = await getCashTotals(register);
+  if(!same())throw Error("Espace modifié.");
 
   if (register.status === "open") {
     currentRegister = {
@@ -1502,7 +1535,9 @@ async function closeRegister(registerId, countedAmount) {
     throw new Error("Le service sécurisé est indisponible.");
   }
 
+  const stillCurrent=reportContext();
   const register = await getTodayRegister();
+  if(!stillCurrent())throw Error("Espace modifié.");
 
   if (!register || register.id !== registerId) {
     throw new Error("La caisse demandée est introuvable.");
@@ -1515,15 +1550,17 @@ async function closeRegister(registerId, countedAmount) {
   if(!(window.samaOnline?.()??navigator.onLine) || register.local_pending) {
     if ((await all("sync_queue")).some(op => blocksClosing(op,getBusinessId(),register.business_date,true)))
       throw new Error("Clôture bloquée : vérifiez les opérations en conflit.");
+    if(!stillCurrent())throw Error("Espace modifié.");
     cashOperator();
     const now=new Date().toISOString(), totals=await getCashTotals({...register,closed_at:now});
+    if(!stillCurrent())throw Error("Espace modifié.");
     const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
     const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,cash_purchases:totals.cashPurchases,credit_collected:totals.creditCollected,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
     await saveCashOperation(closed,"close_register_offline",{register_id:registerId,counted_amount:amount,occurred_at:now},provisional);
-    currentRegister=closed;
+    if(stillCurrent())currentRegister=closed;
     return {local_pending:true,cash_expected:closed.expected_amount,cash_difference:closed.difference,cash_counted:amount};
   }
-  const stillCurrent = reportContext();
+
   const result = await window.SamaGateway.closeRegister(
     registerId,
     amount,
@@ -2289,6 +2326,7 @@ ${cashierReadOnly || report.local_pending ? "" : `
 
   app.getTodayRegister = getTodayRegister;
   app.getDailyReports = getDailyReports;
+  app.normalizeLegacyDaily = normalizeLegacyDaily;
 
   app.getCashTotals = getCashTotals;
   app.getDailyPaymentTotals = getDailyPaymentTotals;
