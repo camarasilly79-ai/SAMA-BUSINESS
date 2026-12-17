@@ -110,3 +110,8 @@ dialog.qs-options{box-sizing:border-box;width:min(94vw,450px);max-height:87dvh;b
 #phoneScan p[data-state=error]{background:#fff1ee;color:#9d2719;font-weight:700}
 #phoneScan button:disabled{opacity:.55}
 @media(max-height:600px){#phoneScan video{max-height:23dvh}}
+.qs-mic summary{cursor:pointer;padding:10px 0;font-weight:600}
+.qs-mic .qs-network{display:block;padding:8px 10px;border-radius:10px;background:#e5f3ee}
+.qs-mic .qs-network[data-offline=true]{background:#fff0c8;color:#513b06}
+.qs-mic .qs-shortcuts{display:flex;gap:6px;margin:6px 0}
+.qs-mic .qs-shortcuts button{flex:1;min-height:44px;padding:5px;text-align:center;background:white;color:#075642;font-size:14px}

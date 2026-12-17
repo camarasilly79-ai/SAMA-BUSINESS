@@ -38,7 +38,7 @@ function recordReachability(available){
   const wasOffline=serviceUnavailable;
   serviceUnavailable=!available;
   if(wasOffline&&available)window.dispatchEvent(new Event("sama:reconnected"));
-  else if(!wasOffline&&!available)void refreshConnectionStatus();
+  else if(!wasOffline&&!available){window.dispatchEvent(new Event("sama:disconnected"));void refreshConnectionStatus()}
 }
 function samaOnline(){return navigator.onLine && !serviceUnavailable}
 window.samaOnline=samaOnline;
@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-115.4")};
-     reg.active.postMessage("check-115.4",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-115.5")};
+     reg.active.postMessage("check-115.5",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;

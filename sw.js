@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-mobile-v115.4";
+const CACHE = "sama-business-shell-mobile-v115.5";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -8,21 +8,21 @@ const CORE_FILES = [
   "./index.html",
   "./help.html",
   "./guide.html",
-  "./pilot.js?v=115.4",
+  "./pilot.js?v=115.5",
   "./terms.html",
   "./privacy.html",
   "./install.js?v=75",
   "./styles.css?v=release88",
-  "./features.js?v=115.4",
-  "./app.js?v=115.4",
-  "./commerce.js?v=115.4",
-  "./compact-nav.js?v=115.4",
-  "./compact-nav.css?v=115.4",
-  "./quick-sale.js?v=115.4",
-  "./quick-sale.css?v=115.4",
-  "./mobile-tools.css?v=115.4",
-  "./mobile-tools.js?v=115.4",
-  "./sale-receipt.js?v=115.4",
+  "./features.js?v=115.5",
+  "./app.js?v=115.5",
+  "./commerce.js?v=115.5",
+  "./compact-nav.js?v=115.5",
+  "./compact-nav.css?v=115.5",
+  "./quick-sale.js?v=115.5",
+  "./quick-sale.css?v=115.5",
+  "./mobile-tools.css?v=115.5",
+  "./mobile-tools.js?v=115.5",
+  "./sale-receipt.js?v=115.5",
   "./performance.js?v=109.7-i18n",
   "./performance.css?v=97",
   "./network-team.js?v=95",
@@ -83,8 +83,8 @@ self.addEventListener("activate",event=>event.waitUntil((async()=>{
  await Promise.all((await caches.keys()).filter(k=>k.startsWith("sama-business-shell-")&&k!==CACHE).map(k=>caches.delete(k)));
 })()));
 self.addEventListener("message",event=>{
- if(event.data!=="check-115.4"||!event.ports[0])return;
- event.waitUntil(caches.open(CACHE).then(available).then(ok=>event.ports[0].postMessage(ok?"ready-115.4":"missing")));
+ if(event.data!=="check-115.5"||!event.ports[0])return;
+ event.waitUntil(caches.open(CACHE).then(available).then(ok=>event.ports[0].postMessage(ok?"ready-115.5":"missing")));
 });
 self.addEventListener("fetch",event=>{
  const request=event.request;
