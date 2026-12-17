@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.4.1")};
-     reg.active.postMessage("check-113.4.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.6")};
+     reg.active.postMessage("check-113.6",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -4699,7 +4699,7 @@ async function saveTrade(entity,payload,profile,business,order=null){
       const sales=tx.objectStore("sales");
       read(sales,payload.sale_id,sale=>{
         const item=sale?.items?.find(x=>x.id===payload.sale_item_id),qty=payload.quantity;
-        if(!item || sale.business_id!==business || sale.status!=="completed" || sale.returnsIncomplete ||
+        if(!item || sale.payment==="credit" || sale.business_id!==business || sale.status!=="completed" || sale.returnsIncomplete ||
           !Number.isSafeInteger(qty) || qty<1 || qty+Number(item.returnedQuantity||0)>Number(item.quantity) ||
           (sale.returns||[]).some(x=>x.id===id))return stop("Quantité déjà retournée ou détail indisponible.");
         const amount=Number(item.unitPrice)*qty;
@@ -5333,6 +5333,9 @@ function renderSales(sales) {
         </div>
         <div>${escapeHTML(sale.quantity)} unité(s) · ${escapeHTML(paymentLabels[sale.payment] || sale.payment || "Paiement")}</div>
         <small class="muted">${new Date(sale.date).toLocaleString("fr-FR")}</small>
+        ${posAllowed() && sale.payment!=="credit" ? `<button type="button" data-sale-doc="print" data-id="${escapeHTML(sale.id)}">${offlineCopy("Ticket","Receipt","Tike")}</button>
+        ${canViewBusinessAnalytics() && sale.sync_status!=="pending" ? `<button type="button" data-sale-doc="bill" data-id="${escapeHTML(sale.id)}">${offlineCopy("Facture","Invoice","Faktuur")}</button>`:""}`:""}
+        ${sale===sorted[0] && canProcessReturns && sale.status==="completed" && sale.payment!=="credit" && !sale.returnsIncomplete && sale.items?.some(i=>Number(i.quantity)>Number(i.returnedQuantity||0)) && items.every(i=>i.id) ? `<button type="button" data-undo-sale>${offlineCopy("Corriger la dernière vente","Correct last sale","Jubbal njaay mi mujj")}</button>`:""}
         ${canProcessReturns && sale.payment!=="credit" && !items.some(i=>i.id) ? '<p class="muted">Le retour sera disponible après synchronisation du détail des articles.</p>' : ""}
         ${saleReturnedQty > 0 ? `
           <div class="sale-return-summary">
@@ -5345,6 +5348,22 @@ function renderSales(sales) {
     `;
   }).join("");
 
+  target.querySelectorAll("[data-sale-doc]").forEach(b=>b.onclick=()=>{
+    if(profile===window.SamaStaffSession.getActiveProfile())window.SamaSaleDocument?.(b.dataset.saleDoc,b.dataset.id);
+  });
+  const undo=target.querySelector("[data-undo-sale]");
+  if(undo)undo.onclick=()=>{
+    if(profile!==window.SamaStaffSession.getActiveProfile())return;
+    const sale=sorted[0], forms=undo.closest("article").querySelectorAll("form[data-sale-return]");
+    if(!confirm(offlineCopy("Préparer l’annulation ? Confirmez ensuite chaque ligne séparément. Aucun transfert mobile automatique.","Prepare cancellation? Confirm each line separately. No automatic mobile transfers.","Waajal neenal njaay mi? Dëggalal rëdd bu nekk. Xaalis du dellu ci telefon bi boppam.")+"\n"+sale.items.filter(i=>i.quantity>Number(i.returnedQuantity||0)).map(i=>(i.quantity-Number(i.returnedQuantity||0))+" × "+i.productName).join("\n")+"\n"+formatMoney(sale.total-Number(sale.returnedAmount||0))))return;
+    for(const f of forms){
+      f.closest("details").open=true;
+      f.elements.quantity.value=f.elements.quantity.max;
+      f.elements.refund_method.value=sale.payment;
+      f.elements.reason.value=offlineCopy("Erreur de vente","Sale error","Njuumte ci njaay");
+    }
+    forms[0]?.scrollIntoView({block:"center"});
+  };
   target.querySelectorAll("form[data-sale-return]").forEach((form) => {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -5364,7 +5383,9 @@ function renderSales(sales) {
         return;
       }
       if(button?.disabled || profile!==window.SamaStaffSession.getActiveProfile())return;
-      if (!window.confirm("Confirmer ce retour et le remboursement correspondant ? Cette opération sera inscrite dans l'historique comptable.")) {
+      const sourceSale=sorted.find(s=>s.id===data.get("sale_id"));
+      const line=sourceSale?.items?.find(i=>i.id===data.get("sale_item_id")) || (sourceSale?.itemId===data.get("sale_item_id")?sourceSale:null);
+      if (!line||!window.confirm(offlineCopy("Enregistrer ce retour dans l’historique ?","Record this return?","Denc ndelloo li?")+"\n"+quantity+" × "+line.productName+" · "+formatMoney(quantity*line.unitPrice)+" · "+refundMethod+"\n"+reason)) {
         return;
       }
 

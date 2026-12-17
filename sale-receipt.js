@@ -6,6 +6,34 @@
   const tr=(fr,en,wo)=>({en,wo}[$("language")?.value]||fr);
   const cash=n=>Number(n).toLocaleString("fr-FR")+" FCFA";
   const profile=()=>window.SamaStaffSession?.getActiveProfile?.();
+  let audio, enabled=true;
+  try{enabled=localStorage.getItem("sama.saleSound")!=="off"}catch{}
+  function unlock(){
+    if(!enabled)return;
+    try{
+      audio??=new (window.AudioContext||window.webkitAudioContext)();
+      if(audio.state!=="running")audio.resume().catch(()=>{});
+    }catch{}
+  }
+  document.addEventListener("click",e=>{
+    if(e.target.closest?.("#qsPay,#posForm button[type=submit],#saleForm button[type=submit]"))unlock();
+  },true);
+  document.addEventListener("submit",e=>{
+    if(["saleForm","posForm"].includes(e.target.id))unlock();
+  },true);
+  const played=new Set();
+  function chime(id){
+    if(!id||played.has(id))return;
+    played.add(id);
+    if(played.size>500)played.delete(played.values().next().value);
+    if(!enabled||audio?.state!=="running")return;
+    try{
+      const tone=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime;
+      tone.frequency.value=660;tone.frequency.setValueAtTime(880,t+.08);
+      gain.gain.value=.065;gain.gain.exponentialRampToValueAtTime(.001,t+.22);
+      tone.connect(gain);gain.connect(audio.destination);tone.start(t);tone.stop(t+.23);
+    }catch{}
+  }
   let current=null;
   function valid(){
     return current && current.owner===profile() && current.sale.business_id===currentBusinessId &&
@@ -71,11 +99,21 @@
       });
       action("WhatsApp",()=>window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener,noreferrer"));
     }
+    if(!blocked&&state==="synced"&&["owner","manager"].includes(current.owner.role)&&typeof posAllowed==="function"&&posAllowed()&&window.SamaSaleDocument){
+      action(tr("Facture","Invoice","Faktuur"),()=>{dismiss();window.SamaSaleDocument("bill",s.id)});
+    }
+    action((enabled?"🔊 ":"🔇 ")+tr("Son","Sound","Baati njaay"),()=>{
+      enabled=!enabled;
+      try{localStorage.setItem("sama.saleSound",enabled?"on":"off")}catch{}
+      if(enabled)unlock();
+      paint();
+    });
     action(blocked?tr("Fermer","Close","Tëj"):tr("Nouvelle vente","New sale","Njaay bu bees"),dismiss);
     if(!receipt.open){receipt.showModal();document.documentElement.classList.add("receipt-open")}
   }
   window.addEventListener("sama:sale-recorded",({detail})=>{
     if(!detail?.sale || detail.profile!==profile() || detail.sale.business_id!==currentBusinessId)return;
+    if(!["blocked","rejected"].includes(detail.sale.sync_status))chime(detail.sale.id);
     current={sale:detail.sale,owner:detail.profile,shop:currentBusinessName||"SAMA BUSINESS",state:"pending"};
     paint();
   });
