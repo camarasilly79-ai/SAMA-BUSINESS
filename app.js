@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.7")};
-     reg.active.postMessage("check-113.7",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-113.8")};
+     reg.active.postMessage("check-113.8",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -638,12 +638,67 @@ async function postponeReport(operation,error,first=false) {
   else await reschedulePending(operation,changes);
   return !blocked;
 }
+// V113.8 — read-only summary of the shop outbox and cash session.
+function pulseText(row,online,running,now,t){
+ const age=Math.floor((now-Date.parse(row.opened))/3600000);
+ const hours=age>=24?age:0;
+ const count=row.pending+row.blocked;
+ const flag=row.known===false?"?":row.blocked?"⚠":!online?"◌":running&&count?"↻":count?"◷":"✓";
+ const label=!row.known?t("État inconnu","Unknown","Xamunu"):!online?t("Hors ligne","Offline","Amul réseau"):row.blocked?t("Erreur","Error","Njuumte"):running&&count?t("Envoi","Sending","Yónnee"):count?t("En attente","Pending","Ci xaar"):t("À jour","Up to date","Yees na");
+ const warning=hours?" ⚠ "+t("Caisse","Register","Kees")+" "+hours+" h":"";
+ const time=row.last?new Date(row.last).toLocaleString("fr-FR",{timeZone:"Africa/Dakar",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+ const status=flag+" "+label+(count?" · "+count:"");
+ const detail=[status,t("En attente","Pending","Ci xaar")+" · "+(row.known?row.pending:"—"),t("Bloquées","Blocked","Yu tëj")+" · "+(row.known?row.blocked:"—"),t("Dernier envoi confirmé","Last confirmed upload","Yónnee bi mujj")+" · "+time];
+ if(hours)detail.push(warning,t("La caisse reste ouverte jusqu’à votre clôture manuelle.","The register stays open until you close it.","Kees bi dina ubbeeku ba nga koy tëj."));
+ return {short:hours?flag+" "+(count||"")+" ⚠ "+hours+"h":status,full:status+warning,detail:detail.join("\n"),warn:!!(hours||row.blocked||!online||!row.known)};
+}
+window.SamaPulse=(()=>{
+ let row={},sequence=0;
+ const profile=()=>window.SamaStaffSession?.getActiveProfile?.();
+ function current(){
+  const person=profile();
+  if(!person||!currentBusinessId)return null;
+  if(row.shop!==currentBusinessId||row.person!==person)row={shop:currentBusinessId,person,known:false,pending:0,blocked:0};
+  return row;
+ }
+ function paint(){
+  const state=current(),text=state&&pulseText(state,samaOnline(),window.__samaSyncRunning,Date.now(),offlineCopy);
+  for(const node of document.querySelectorAll("[data-sb-pulse]")){
+   node.hidden=!text;
+   if(!text){node.textContent="";node.removeAttribute("aria-label");continue}
+   const value=node.id==="shopPulse"?text.full:text.short;
+   if(node.textContent!==value)node.textContent=value;
+   node.dataset.warn=String(text.warn);
+   node.setAttribute("aria-label",text.detail);
+   node.onclick=()=>{if(current()===state)alert(text.detail)};
+  }
+ }
+ async function refresh(shared){
+  const state=current(),n=++sequence;
+  if(!state||!db)return paint();
+  try{
+   const [ops,ack]=await Promise.all([shared instanceof Promise?shared:all("sync_queue"),getLocalRecord("app_context","last-upload:"+state.shop)]);
+   if(n!==sequence||current()!==state)return;
+   const queue=ops.filter(o=>o.business_id===state.shop);
+   state.blocked=queue.filter(o=>o.status==="blocked").length;
+   state.pending=queue.length-state.blocked;state.known=true;state.last=ack?.at;
+  }catch{if(n!==sequence)return;state.known=false;state.pending=state.blocked=0}
+  paint();
+ }
+ window.addEventListener("sama:profile-changed",()=>{row={};paint();void refresh()});
+ window.addEventListener("sama:sale-recorded",refresh);
+ window.addEventListener("pageshow",refresh);
+ $("language")?.addEventListener("change",paint);
+ return {refresh,paint,cash(r){const state=current();if(state)state.opened=r?.business_id===state.shop&&r.status==="open"?r.opened_at:null;paint()}};
+})();
 async function refreshConnectionStatus() {
+  const queueRead=db&&currentBusinessId?all("sync_queue"):null;
+  window.SamaPulse?.refresh(queueRead);
   refreshTradeStatus().catch(()=>{});
-  const el=$("samaConnectionStatus"); if(!el) return;
+  const el=$("samaConnectionStatus"); if(!el){queueRead?.catch(()=>{});return;}
   let pending=0, blocked=0, needsManager=false, sellerNeeded="";
   if(db && currentBusinessId) {
-    try { const queue=(await all("sync_queue")).filter(o=>o.business_id===currentBusinessId);
+    try { const queue=(await queueRead).filter(o=>o.business_id===currentBusinessId);
       const role=window.SamaStaffSession?.getActiveProfile?.()?.role;
       const activeId=window.SamaStaffSession?.getActiveProfile?.()?.id;
       const firstSale=queue.filter(o=>["sale","return","purchase","credit","product","expense","cash"].includes(o.entity) && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
@@ -816,6 +871,7 @@ function acknowledgeOperation(operation,result,profile){
      if(row)store.put({...row,sync_status:"synced"});
     };
    }
+   ctx.put({id:"last-upload:"+operation.business_id,at:Date.now()});
    queue.delete(operation.id);
    ctx.delete("outbox:"+operation.business_id+":"+operation.id);
    ctx.put({id:"write:"+operation.business_id,version:"ack:"+operation.id});
@@ -875,6 +931,7 @@ async function drainPending(manual=false){
 
   window.__samaSyncRunning = true;
   try {
+    window.SamaPulse?.refresh();
     const syncBusiness = currentBusinessId, syncProfile = window.SamaStaffSession.getActiveProfile();
     if (!["owner","manager","cashier"].includes(syncProfile?.role)) return;
     const operations = await all("sync_queue");
@@ -9945,6 +10002,7 @@ async function refreshCashInterface() {
     if(request!==cashRefreshSequence||profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
 
     const previous=register?.status==="open"&&register.business_date<getDakarDateKey();
+    window.SamaPulse?.cash(register);
     showPendingCash(register);
     if(closeForm){
       const key=register?.status==="open"?register.id:"";
@@ -10012,6 +10070,7 @@ async function refreshCashInterface() {
 
   } catch (error) {
     if(request!==cashRefreshSequence||profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
+    window.SamaPulse?.cash(null);
     window.SamaPilot?.cash(business,profile,"unknown");
     if(expected)expected.textContent="—";
     if(difference)difference.textContent="—";
