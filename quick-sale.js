@@ -231,6 +231,41 @@
     const draft=voiceBasket(raw);
     return draft.error||draft.message;
   }
+  // A leading number can belong to the SKU, as in "3x GM".
+  function spokenName(value){
+    return norm(value).replace(/[.!?,;:]+$/g,"").replace(/[’']/g," ")
+      .replace(/\bgrand(?:e)?s? (?:modeles?|models?)\b|\bg[ .-]*m\b|\bg[eé] emme?\b/g,"gm")
+      .replace(/\b(trois|[0-9]+)\s*(?:fois|x|×|iks|ix)(?=\s|gm\b|$)/g,
+        (_,n)=>(n==="trois"?"3":n)+"x ")
+      .replace(/\s+/g," ").trim();
+  }
+  function saleSuggestion(raw){
+    if(!micAllowed()||raw.length>240)return null;
+    const match=norm(raw).match(/^(vends?|vendre|vente|vingt|20|vent|van)[,.:]?\s+(.+)$/);
+    if(!match||/\b(?:et|and|ak|credit)\b/.test(match[2]))return null;
+    const body=match[2],cmd=parseVoice("vends "+body);
+    const products=(typeof posCatalog==="undefined"?catalog():posCatalog)
+      .filter(p=>p.business_id===business&&p.is_active!==false);
+    const full=spokenName(body),item=cmd?.kind==="sale"?spokenName(cmd.name):null;
+    const choices=[];
+    for(const p of products){
+      const name=spokenName(p.name);
+      if(!name)continue;
+      if(name===full)choices.push({p,qty:1});
+      if(name===item)choices.push({p,qty:cmd.qty});
+    }
+    if(!choices.length)return null;
+    const exact=choices.filter(({p,qty})=>norm(p.name)===body||
+      (cmd?.qty===qty&&norm(p.name)===cmd.name));
+    const hits=exact.length?exact:choices;
+    if(hits.length!==1)return {error:t("Plusieurs produits possibles. Précise le nom et la quantité.","Several matches. Specify the name and quantity.","Am na ay mbir yu niroo. Waxal tur bi ak lim bi.")};
+    const {p,qty}=hits[0];
+    if(/^(vend|vends|vendre|vente)$/.test(match[1])&&cmd?.kind==="sale"&&norm(p.name)===cmd.name)return null;
+    const text="Vends "+qty+" "+p.name;
+    const order=voiceBasket(text);
+    if(order.error||order.id!==p.id)return {error:order.error||t("Vérifie le produit.","Check product.","Seetal mbir mi.")};
+    return {text,id:p.id,qty,message:order.message};
+  }
   // Build all lines before changing the live cart, including repeated items.
   function voiceBasket(raw){
     const error=t("Vérifie le stock et le prix.","Check stock and price.","Seetal stok bi ak njëg bi.");
@@ -436,7 +471,19 @@
     window.addEventListener("pagehide",exit);
     d.addEventListener("close",()=>{reset();document.removeEventListener("visibilitychange",hide);window.removeEventListener("pagehide",exit)});
     reset();
-    field.oninput=()=>{clearReport();prepare.hidden=true;result.textContent=""};
+    const normalLabel=read.textContent;
+    let proposed=null;
+    function clearSuggestion(){proposed=null;read.textContent=normalLabel}
+    function suggest(choice){
+      prepare.hidden=true;
+      if(choice.error){result.textContent=choice.error;return}
+      proposed=choice;
+      field.value=choice.text;
+      read.textContent=t("Confirmer l’ajout","Confirm addition","Dëggal yokk bi");
+      result.textContent=t("Vérifie avant d’ajouter","Check before adding","Seetal bala ngay yokk")+" · "+choice.message;
+      result.scrollIntoView?.({block:"nearest"});
+    }
+    field.oninput=()=>{clearSuggestion();clearReport();prepare.hidden=true;result.textContent=""};
     read.onclick=()=>{
       if(!valid())return exit();
       if(engine||read.disabled)return;
@@ -504,6 +551,17 @@
         prepare.scrollIntoView?.({block:"nearest"});
         return;
       }
+      if(proposed&&proposed.text===raw){
+        const current=voiceBasket(raw);
+        if(current.error||current.id!==proposed.id||current.message!==proposed.message){
+          clearSuggestion();
+          result.textContent=current.error||t("Le panier a changé. Vérifie la commande.","Cart changed. Check the command.","Seetal pañe bi.");
+          return;
+        }
+      }else{
+        const choice=saleSuggestion(raw);
+        if(choice)return suggest(choice);
+      }
       const order=applyVoice(raw);
       if(order.error){result.textContent=order.error;return}
       read.disabled=true;
@@ -513,6 +571,7 @@
       if(!valid())return exit();
       prepare.hidden=true;
       clearReport();
+      clearSuggestion();
       if(engine){reset();result.textContent="";return}
       const fail=()=>{reset();result.textContent=t("Micro ou langue indisponible. ","Microphone or language unavailable. ","Mikro walla làkk bi doxul. ")+fallback};
       try{
@@ -526,7 +585,7 @@
           if(r.processLocally!==true)return fail();
         }
         r.lang=({fr:"fr-FR",en:"en-US",wo:"wo-SN"})[lang()]||"fr-FR";
-        r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+        r.continuous=false;r.interimResults=false;r.maxAlternatives=4;
         field.disabled=read.disabled=true;
         start.textContent=t("⏹ Arrêter","⏹ Stop","⏹ Taxawal");
         result.textContent=t("Je t’écoute…","Listening…","Maa ngi lay déglu…");
@@ -538,7 +597,20 @@
           if(!line?.isFinal)return;
           const text=line[0]?.transcript?.trim();
           if(!text||text.length>240)return fail();
-          reset();field.value=text;read.onclick();
+          reset();field.value=text;
+          if(!fromProducts&&!financeVoice(text)&&!reportKind(text)){
+            const primary=saleSuggestion(text);
+            if(primary)return suggest(primary);
+            if(/^(?:20|vingt|vent|van|vends?|vendre|vente)\b/i.test(text)&&voiceBasket(text).error){
+              for(let i=1;i<Math.min(4,line.length);i++){
+                const alternative=line[i]?.transcript?.trim();
+                if(!alternative||alternative.length>240)continue;
+                const choice=saleSuggestion(alternative);
+                if(choice?.text)return suggest(choice);
+              }
+            }
+          }
+          read.onclick();
         };
         r.onerror=r.onend=()=>{if(engine===r)fail()};
         timer=setTimeout(()=>{if(engine===r)fail()},15000);

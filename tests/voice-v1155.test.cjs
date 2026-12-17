@@ -69,4 +69,35 @@ test("Mic aborts on disconnection, ignores late results and can restart locally"
  mic.onclick();assert.equal(recognition.processLocally,true);
  recognition.onerror();assert.equal(field.disabled,false);assert.equal(field.value,"Jaayal ");
  c.navigator.onLine=true;events.online();mic.onclick();assert.equal(recognition.processLocally,false);
+ const product={id:"sku",name:"3x GM",price:400,stock:3,business_id:"A"};
+ c.posCatalog=[product];c.catalog=()=>c.posCatalog;
+ recognition.onresult({results:[{isFinal:true,0:{transcript:"20 3x grand model"}}]});
+ assert.equal(field.value,"Vends 1 3x GM");
+ assert.equal(c.posCart.size,0);
+ const confirm=nodes.find(n=>n.textContent==="Confirmer l’ajout");
+ assert.ok(confirm);
+ let submitted;
+ c.applyVoice=text=>{submitted=text;return {}};
+ confirm.onclick();assert.equal(submitted,"Vends 1 3x GM");
+});
+test("A quantity inside a product name stays part of the SKU",()=>{
+ const c=fixture();
+ const sku={id:"sku",name:"3x GM",business_id:"A",price:200,stock:6};
+ c.posCatalog=[sku,{...sku,id:"other",business_id:"B"}];
+ c.catalog=()=>c.posCatalog;
+ for(const phrase of ["20 3x grand model","Vend 3x GM","Vends 3 X G M","Vends trois fois GM","Vingt 3× grand modèle.","Vends 3xGM"]){
+   const proposal=c.saleSuggestion(phrase);
+   assert.equal(proposal?.text,"Vends 1 3x GM",phrase);
+   assert.equal(proposal.id,"sku");
+   assert.equal(c.voiceBasket(proposal.text).draft.get("sku").quantity,1);
+ }
+ assert.equal(c.saleSuggestion("20 2 3x grand modèle").qty,2);
+ assert.equal(c.voiceBasket("Vends 2 3x GM").draft.get("sku").quantity,2);
+ assert.equal(c.saleSuggestion("Vends 2 3x GM"),null);
+ assert.equal(c.saleSuggestion("20 3x inconnu"),null);
+ assert.equal(c.saleSuggestion("Vends 20 3x GM"),null);
+ assert.ok(c.voiceBasket("Vends 20 3x GM").error);
+ c.posCatalog.push({...sku,id:"copy"});
+ assert.ok(c.saleSuggestion("20 3x grand model").error);
+ assert.equal(c.posCart.size,0);
 });
