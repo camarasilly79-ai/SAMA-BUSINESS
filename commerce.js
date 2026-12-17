@@ -1170,17 +1170,21 @@ window.addEventListener("sama:sale-recorded",({detail})=>{
   try{localStorage.setItem(saleKey(),detail.sale.id)}catch{}
  }
 });
-async function lastSale(){
- let id=posTicket?.id;
- if(!id)try{id=localStorage.getItem(saleKey())}catch{}
+async function lastSale(selected){
  const shop=currentBusinessId;
- const sale=id?await getLocalRecord("sales",id):manage()?(await all("sales")).filter(s=>s.business_id===shop&&!["blocked","rejected"].includes(s.sync_status)&&(!s.status||s.status==="completed")).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date))[0]:null;
- if(!sale||sale.business_id!==shop||["blocked","rejected"].includes(sale.sync_status)||sale.status&&sale.status!=="completed")
-  fail(tr("Aucune vente disponible. Consultez l’historique.","No eligible sale. Check sales history.","Seetal jaar-jaaru njaay yi."));
+ const eligible=s=>s&&s.business_id===shop&&!["blocked","rejected"].includes(s.sync_status)&&(!s.status||s.status==="completed");
+ let id=selected;
+ if(!id)try{id=localStorage.getItem(saleKey())}catch{}
+ id=id||posTicket?.id;
+ let sale=id?await getLocalRecord("sales",id):null;
+ if(!selected&&!eligible(sale)&&manage()){
+   sale=(await all("sales")).filter(eligible).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date))[0];
+ }
+ if(!eligible(sale))fail(tr("Vente indisponible. Consultez l’historique.","Sale unavailable. Check history.","Seetal jaar-jaaru njaay yi."));
  if(!sale.items?.length)sale.items=[{productName:sale.productName,quantity:sale.quantity,lineTotal:sale.total}];
  return sale;
 }
-async function action(type){
+async function action(type,selected){
  if(!type||!posAllowed()||identity()!==scope)return;
  const version=generation;
  const stillHere=()=>version===generation&&identity()===scope&&posAllowed();
@@ -1203,8 +1207,8 @@ async function action(type){
  sale={items:[...posCart.values()].map(r=>({productName:r.name,quantity:r.quantity,lineTotal:r.price*r.quantity})),total:posTotal(),date:day()};
  }else{
  const ticket=posTicket;
- sale=await lastSale();
- if(!stillHere()||ticket!==posTicket)return;
+ sale=await lastSale(selected);
+ if(!stillHere()||(!selected&&ticket!==posTicket))return;
  if(type==="bill"&&sale.sync_status==="pending")fail(tr("Vente hors ligne. Partagez le ticket provisoire, puis créez la facture après synchronisation.","Share the provisional receipt. Invoice after sync.","Séddool tike bi. Defal faktuur bi gannaaw yeesal."));
  }
  const doc={shop:currentBusinessName||"SAMA BUSINESS",items:sale.items,total:sale.total,date:sale.date,id:sale.id,payment:sale.payment,title:tr("Ticket de vente","Receipt","Tike")};
@@ -1228,6 +1232,11 @@ async function action(type){
  const rows=await local("documents",list=>{if(!list.some(r=>r.id===doc.id))list.unshift(doc)});
  const saved=rows.find(r=>r.id===doc.id);if(saved._conflict)throw Error();if(stillHere())viewDocument(saved);
 }
+window.SamaSaleDocument=async(type,id)=>{
+ if(!id||!["print","bill"].includes(type)||!posAllowed()||identity()!==scope)return;
+ const v=generation;
+ try{await action(type,id)}catch(err){if(v===generation)alert(err?.userMessage||unavailable())}
+};
 docs.onclick=async e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
  const v=generation;docStatus.textContent="";
