@@ -228,7 +228,7 @@
       <div id="qsGrid"></div>
       <div class="qs-row qs-pages">
         <button type="button" id="qsPrev" aria-label="${t("Précédent","Previous","Bi jiitu")}">‹</button>
-        <b id="qsPage"></b>
+        <div><b id="qsPage"></b><button type="button" data-sb-pulse data-sama-user-text hidden></button></div>
         <button type="button" id="qsNext" aria-label="${t("Suivant","Next","Bi ci topp")}">›</button>
       </div>
       <div class="qs-row qs-line">
@@ -320,6 +320,7 @@
       dlg.textContent="";
     };
     dlg.showModal();
+    window.SamaPulse?.refresh();
     document.documentElement.classList.add("qs-open");
     window.speechSynthesis?.addEventListener("voiceschanged",updateVoice);
     updateVoice();render();layout();
