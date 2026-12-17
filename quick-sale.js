@@ -148,6 +148,33 @@
   function micAllowed(){
     return same()&&plan==="premium"&&["owner","manager","cashier"].includes(person?.role)&&!busy&&!registerBusy&&!posBusy;
   }
+  function financeVoice(raw){
+    const s=norm(raw).replace(/[.!?]+$/,"").replace(/\s+/g," ").trim();
+    const spend=s.match(/^(?:(?:enregistre |ajoute )?(?:une )?depense(?: de)?|(?:record )?(?:an )?expense(?: of)?|genne) ([1-9]\d*(?: \d{3})*)(?: francs?| fcfa)? (?:pour|for|ci) (.+)$/);
+    const credit=s.match(/^(?:donne|vends?|give|sell|jaayal) (.+?) (?:a credit a|on credit to|ci bor (?:ci|ngir)) (.+)$/);
+    const paid=s.match(/^(.+?) (?:vient de rembourser|a rembourse|rembourse|paid|repaid|fey na) ([1-9]\d*(?: \d{3})*)(?: francs?| fcfa)?$/);
+    if(!spend&&!credit&&!paid)return null;
+    const amount=Number((spend?.[1]||paid?.[2]||"0").replaceAll(" ",""));
+    const normalized=spend?.[2]||credit?.[2]||paid?.[1];
+    const original=raw.trim().replace(/[.!?]+$/,"").replace(/\s+/g," ").trim();
+    const name=paid?original.slice(0,normalized.length):original.slice(-normalized.length);
+    if(name.length>90||(!credit&&amount>999999999999)||(!spend&&!/^[\p{L}][\p{L}\d ’'.+-]*$/u.test(name)))return {error:t("Vérifie le nom et le montant.","Check name and amount.","Seetal tur bi ak xaalis bi.")};
+    if(spend)return {kind:"expense",name,amount};
+    if(paid)return {kind:"payment",name,amount};
+    return {kind:"credit",name,basket:"vends "+credit[1]};
+  }
+  function financeDraft(cmd){
+    if(!micAllowed()||!["owner","manager"].includes(active()?.role))return {error:t("Propriétaire ou gestionnaire uniquement.","Owner or manager only.","Boroom bitig bi ak kiy saytu rekk.")};
+    if(cmd.error)return cmd;
+    if(cart().length)return {error:t("Termine le panier en cours.","Finish the current cart.","Jeexalal pañe bi.")};
+    if(cmd.kind==="expense"){
+      if($("expenseName").value.trim()||$("expenseAmount").value)return {error:t("Une dépense est en cours.","Expense in progress.","Génne am na.")};
+      return {summary:t("Dépense","Expense","Génne")+" · "+cmd.name+" · "+money(cmd.amount)};
+    }
+    if(cmd.kind==="payment")return {summary:t("Remboursement en espèces","Cash repayment","Fey ci xaalis")+" · "+cmd.name+" · "+money(cmd.amount)};
+    const order=voiceBasket(cmd.basket);
+    return order.error?order:{summary:t("À crédit","On credit","Ci bor")+" · "+cmd.name+" · "+order.message,items:JSON.stringify([...order.draft])};
+  }
   function parseVoice(raw){
     const s=norm(raw).replace(/[’']/g," ").replace(/[.!?]+$/,"").replace(/[,;:]+(?=\s|$)/g," ").replace(/\s+/g," ").trim();
     const numbers={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,one:1,two:2,three:3,four:4,five:5,seven:7,eight:8,nine:9,ten:10,benn:1,naar:2,"ñaar":2,nett:3};
@@ -268,11 +295,12 @@
     const product=t("Ajoute un produit fromage, achat 100, vente 150, stock 10","Add product cheese cost 100 price 150 stock 10","Yokkal mbir fromage njëgug jënd 100 njëgug jaay 150 stock 10");
     const restock=t("Ajoute 20 croissants au stock","Add 20 croissants to stock","Yokkal 20 croissant ci stok bi");
     add("p",[...(!fromProducts?[example]:[]),...(operator.role==="cashier"?[]:[product,restock])].map(x=>"« "+x+" »").join("\n"));
+    if(!fromProducts&&operator.role!=="cashier")add("small",t("Dépense de 2 000 pour le transport · Donne trois croissants à crédit à Moussa · Moussa a remboursé 5 000","Expense of 2000 for transport · Give three croissants on credit to Moussa · Moussa repaid 5000","Génne 2000 ci transport · Jaayal nett croissant ci bor ngir Moussa · Moussa fey na 5000"));
     const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
     const fallback=t("Utilise le clavier ou sa dictée.","Use the keyboard or its dictation.","Jëfandikool klawiye bi.");
     add("small",Engine?t("Le navigateur peut envoyer ta voix à son service de reconnaissance. Internet peut être nécessaire.","Your browser may send audio to its speech service and require internet.","Navigatër bi mën na yónnee sa baat. Internet mën na war."):fallback);
     const start=add("button",""),field=add("textarea",""),read=add("button",t("Ajouter au panier ou voir la fiche","Add to cart or preview product","Yokk ci pañe bi walla seet mbir mi")),result=add("output","");
-    if(fromProducts)read.textContent=t("Vérifier","Review","Seetal");
+    if(fromProducts||operator.role!=="cashier")read.textContent=t("Vérifier","Review","Seetal");
     const prepare=add("button",t("Ouvrir le formulaire","Open form","Ubbi kayit bi"));
     prepare.hidden=true;
     start.hidden=!Engine;field.rows=2;field.maxLength=240;field.placeholder=fromProducts?restock:example;field.setAttribute("aria-label",t("Commande","Command","Ndigal"));
@@ -313,6 +341,37 @@
         return;
       }
       if(fromProducts){result.textContent=t("Précise le produit et les quantités.","Specify the product and quantities.","Leeralal mbir mi ak lim bi.");return}
+      const action=financeVoice(raw);
+      if(action){
+        const draft=financeDraft(action);
+        result.textContent=draft.error||draft.summary;
+        if(draft.error)return;
+        prepare.hidden=false;
+        prepare.onclick=()=>{
+          if(!valid()||engine||prepare.hidden||raw!==field.value.trim())return;
+          const fresh=financeDraft(action);
+          if(fresh.error||fresh.summary!==draft.summary||fresh.items!==draft.items)return read.onclick();
+          prepare.hidden=true;
+          if(action.kind==="expense"){
+            const nav=document.querySelector('[data-view="expenses"]');
+            if(!nav||nav.disabled||nav.hidden)return;
+            exit();dlg.close();nav.click();
+            if(!$("view-expenses").classList.contains("active")||shop!==currentBusinessId||operator!==active())return;
+            $("expenseName").value=action.name;
+            $("expenseAmount").value=String(action.amount);
+            $("expenseForm").scrollIntoView({block:"start"});
+          }else if(action.kind==="credit"){
+            if(!multi||!el("Credit"))return;
+            const order=applyVoice(action.basket);
+            if(order.error){result.textContent=order.error;return}
+            exit();el("Credit").onclick(null,action.name);
+          }else{
+            exit();window.SamaOpenCredits(null,{...action,check:()=>micAllowed()&&operator===active()&&shop===currentBusinessId});
+          }
+        };
+        prepare.scrollIntoView?.({block:"nearest"});
+        return;
+      }
       const order=applyVoice(raw);
       if(order.error){result.textContent=order.error;return}
       read.disabled=true;
@@ -564,13 +623,13 @@
       <button type="button" id="qsPay"><b></b><strong></strong></button>`;
     el("Method").value=payment().value;
     el("Received").value=multi?$("posReceived").value:"";
-    if(el("Credit"))el("Credit").onclick=()=>{
+    if(el("Credit"))el("Credit").onclick=(_event,voiceName="")=>{
       if(busy||!same()||registerBusy||posBusy)return;
       if(!cart().length)return window.SamaOpenCredits();
       const lines=cart().map(r=>({...r})),version=session;
       const check=()=>same()&&version===session&&!busy&&!registerBusy&&!posBusy&&
         JSON.stringify(cart())===JSON.stringify(lines)&&lines.every(r=>Number(find(r.id)?.price)===r.price&&Number(find(r.id)?.stock)>=r.quantity);
-      window.SamaOpenCredits({lines,check,saved(client){
+      window.SamaOpenCredits({lines,check,voiceName,saved(client){
         if(!check())return;
         const amount=total();
         for(const line of lines){const p=find(line.id);if(p)p.stock=Number(p.stock)-line.quantity}
