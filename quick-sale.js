@@ -811,7 +811,6 @@
       <div id="qsGrid"></div>
       <div class="qs-row qs-pages">
         <button type="button" id="qsPrev" aria-label="${t("Précédent","Previous","Bi jiitu")}">‹</button>
-        ${plan==="premium"?'<button type="button" id="qsMic" aria-label="'+t("Commande vocale Premium","Premium voice command","Wax ndigal Premium")+'">🎙️</button>':""}
         <div><b id="qsPage"></b><button type="button" data-sb-pulse data-sama-user-text hidden></button></div>
         <button type="button" id="qsNext" aria-label="${t("Suivant","Next","Bi ci topp")}">›</button>
       </div>
@@ -855,7 +854,6 @@
     };
     el("Back").onclick=el("Exit").onclick=()=>{if(!busy)dlg.close()};
     el("Message").onclick=()=>{if(el("Message").textContent)alert(el("Message").textContent)};
-    if(el("Mic"))el("Mic").onclick=()=>microphone();
     el("Favorite").onclick=chooseFavorites;
     const updateVoice=()=>{
       if(dlg.open&&!localVoice()){voice=false;el("Voice").setAttribute("aria-pressed","false")}

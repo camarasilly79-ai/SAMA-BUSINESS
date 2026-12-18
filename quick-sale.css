@@ -95,8 +95,6 @@ dialog.qs-options{box-sizing:border-box;width:min(94vw,450px);max-height:87dvh;b
 .qs-options button[aria-pressed=true]{background:#fff0ba;border-color:#c8a044}
 .qs-options>button:first-of-type{position:sticky;top:0;background:#075642;color:white;text-align:center;z-index:1}
 .qs-options [hidden]{display:none!important}
-#quickSale .qs-pages:has(#qsMic)>button{width:19%}
-#quickSale .qs-pages #qsMic{width:48px;font-size:23px;background:#ffe5a1;border-color:#d3a945;padding:0}
 .qs-mic textarea,.qs-mic output{box-sizing:border-box;display:block;width:100%;border-radius:12px;padding:12px;font:16px system-ui;white-space:pre-wrap;overflow-wrap:anywhere;background:white;color:#123e32;border:1px solid #abc9bc}
 .qs-mic output:not(:empty){background:#deefe6;font-weight:700}
 .qs-mic output:empty,.qs-mic button[hidden]{display:none}
