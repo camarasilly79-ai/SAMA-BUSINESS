@@ -93,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-118.2.1")};
-     reg.active.postMessage("check-118.2.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-119.1")};
+     reg.active.postMessage("check-119.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -1393,8 +1393,113 @@ async function syncExpensesFromCloud() {
    ============================================================ */
 
 
+// V119.1 — OTP Supabase transmis exclusivement par le canal WhatsApp.
+function waAccountPhone(raw){
+ let n=raw.trim().replace(/[\s().-]/g,"").replace(/^00/,"+");
+ if(/^7\d{8}$/.test(n))n="+221"+n;
+ if(/^2217\d{8}$/.test(n))n="+"+n;
+ if(n.startsWith("+221")&&!/^\+2217\d{8}$/.test(n))return "";
+ return /^\+[1-9]\d{7,14}$/.test(n)?n:"";
+}
+async function waAccountReady(create){
+ const opts={cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(6500)};
+ const [service,auth]=await Promise.all([
+  fetch(SUPABASE_URL+"/functions/v1/sama-whatsapp-otp",opts),
+  fetch(SUPABASE_URL+"/auth/v1/settings",{...opts,headers:{apikey:SUPABASE_KEY}})
+ ]);
+ if(!service.ok||!auth.ok)return false;
+ const hook=await service.json(),settings=await auth.json();
+ return hook.enabled===true&&settings.external?.phone===true&&(!create||settings.disable_signup===false);
+}
+async function requestWaAccount(phone,create,fullName,businessName){
+ if(!phone||phone!==waAccountPhone(phone)||create&&(!fullName||!businessName))throw Error();
+ if(!await waAccountReady(create))return false;
+ const options={channel:"whatsapp",shouldCreateUser:create};
+ if(create)options.data={business_name:businessName,full_name:fullName};
+ const {error}=await supabaseClient.auth.signInWithOtp({phone,options});
+ if(error)throw error;
+ return true;
+}
+async function verifyWaAccount(phone,token){
+ if(!phone||!/^\d{6,10}$/.test(token))throw Error();
+ // Supabase utilise le type sms pour valider un OTP téléphonique, y compris WhatsApp.
+ const {data,error}=await supabaseClient.auth.verifyOtp({phone,token,type:"sms"});
+ if(error||!data?.session||!data.user?.id)throw Error();
+ currentUser=data.user;
+ await loadUserBusiness();
+}
+function setupWaAccount(){
+ const form=$("waAccountForm"),phone=$("waAccountNumber"),code=$("waAccountCode");
+ if(!form)return;
+ const submit=$("waAccountSubmit"),back=$("waAccountBack"),edit=$("waAccountEdit");
+ let create=false,pending="",busy=false,until=0;
+ const say=(fr,en,wo,bad=false)=>setMessage("waAccountMessage",offlineCopy(fr,en,wo),bad);
+ function stage(number){
+  pending=number;code.value="";code.required=!!number;code.disabled=!number;
+  $("waAccountChallenge").hidden=!number;edit.hidden=!number;
+  phone.readOnly=!!number;
+  $("waName").readOnly=$("waBusiness").readOnly=!!number;
+  submit.textContent=number?offlineCopy("Vérifier le code","Verify code","Seet kood bi"):offlineCopy("Recevoir le code sur WhatsApp","Send code via WhatsApp","Jot kood bi ci WhatsApp");
+  setMessage("waAccountMessage","");
+ }
+ for(const id of ["waLogin","waSignup"])$(id).onclick=async()=>{
+  if(busy)return;
+  const creating=id==="waSignup",message=creating?"signupMessage":"loginMessage";
+  const section=$(creating?"signupSection":"loginSection");
+  busy=true;$(id).disabled=true;
+  setMessage(message,offlineCopy("Vérification de WhatsApp…","Checking WhatsApp…","Seet WhatsApp…"));
+  let available=false;
+  try{available=await waAccountReady(creating)}catch{}
+  finally{busy=false;$(id).disabled=false}
+  if(section.classList.contains("hidden")||$("authScreen").hidden||currentUser?.id)return;
+  if(!available){
+   setMessage(message,offlineCopy("WhatsApp en attente d’activation. Utilisez l’e-mail pour le moment.","WhatsApp activation pending. Use email for now.","WhatsApp doxagul. Jëfandikool imeel."),true);
+   return;
+  }
+  create=creating;form.reset();stage("");
+  $("waAccountNames").hidden=!create;
+  $("waName").required=$("waBusiness").required=create;
+  $("waName").disabled=$("waBusiness").disabled=!create;
+  if(create){$("waName").value=$("fullName").value;$("waBusiness").value=$("businessName").value}
+  showAuth("waAccountSection");(create?$("waName"):phone).focus();
+ };
+ back.onclick=()=>{if(!busy){stage("");form.reset();showAuth(create?"signupSection":"loginSection")}};
+ edit.onclick=()=>{if(!busy){stage("");phone.focus()}};
+ form.onsubmit=async e=>{
+  e.preventDefault();if(busy)return;
+  const number=waAccountPhone(phone.value),name=$("waName").value.trim(),shop=$("waBusiness").value.trim();
+  if(!number||create&&(!name||!shop))return say("Vérifiez les champs et le numéro avec son indicatif.","Check the fields and country code.","Seetal li nga bind ak koodu réew mi.",true);
+  if(!pending&&Date.now()<until)return say("Patientez une minute avant de redemander un code.","Wait a minute before requesting another code.","Xaaral benn simili bala ngay laajaat kood bi.",true);
+  busy=submit.disabled=edit.disabled=back.disabled=true;
+  $("waAccountFields").disabled=true;
+  say("Vérification…","Checking…","Seet…");
+  try{
+   if(!pending){
+    if(!await requestWaAccount(number,create,name,shop)){
+     say("WhatsApp n’est pas encore disponible. Utilisez l’e-mail.","WhatsApp is not available yet. Use email.","WhatsApp doxagul. Jëfandikool imeel.",true);return;
+    }
+    until=Date.now()+60000;phone.value=number;stage(number);
+    say("Saisissez le code reçu sur WhatsApp. Ne le partagez pas.","Enter the WhatsApp code. Never share it.","Bindal kood bi nga jot ci WhatsApp. Bul ko jox kenn.");
+   }else{
+    if(number!==pending)throw Error();
+    const token=code.value.trim();code.value="";
+    await verifyWaAccount(pending,token);stage("");form.reset();
+   }
+  }catch(err){
+   if(err?.status===429)until=Date.now()+60000;
+   if(currentUser?.id)say("Compte vérifié. Rechargez pour ouvrir votre commerce.","Account verified. Reload to open your shop.","Seet nañu sa kont. Yeesalaatal ngir ubbi sa bitig.",true);
+   else if(pending)say("Code incorrect ou expiré. Vérifiez votre connexion.","Invalid or expired code. Check your connection.","Kood bi baaxul walla jeex na. Seetal sa jokkoo.",true);
+   else say("Envoi indisponible. Réessayez ou utilisez l’e-mail.","Cannot send code. Retry or use email.","Mëneesul yónnee kood bi. Jéemaatal walla jëfandikoo imeel.",true);
+  }finally{
+   busy=submit.disabled=edit.disabled=back.disabled=false;
+   $("waAccountFields").disabled=false;
+   if(pending)code.focus();
+  }
+ };
+}
+
 function showAuth(panel = "loginSection") {
-  for (const id of ["loginSection","signupSection","forgotPasswordForm","resetPasswordForm",
+  for (const id of ["loginSection","signupSection","waAccountSection","forgotPasswordForm","resetPasswordForm",
                     "profileSelectionSection","profilePinSection"]) {
     $(id)?.classList.toggle("hidden", id !== panel);
   }
@@ -3443,7 +3548,7 @@ async function loadReportSettings(){
     rdData=data||{};
     if(rdWhatsAppEnabled){
       $("reportChannel").value=data?.channel||"email";
-      $("reportPhone").value=data?.recipient_phone||"";
+      $("reportPhone").value=data?.recipient_phone||(currentUser?.phone_confirmed_at?waAccountPhone("+"+currentUser.phone.replace(/^\+/,"")):"");
     }
     $("reportEmail").value=data?.recipient_email||"";
     $("reportAutoEnabled").checked=!!data?.enabled&&(rdWhatsAppEnabled||data.channel!=="whatsapp");
@@ -9752,6 +9857,15 @@ Object.assign(translations.wo,{
   "Retrait du propriétaire": "Li boroom bitig bi génne",
   "Remise au responsable": "Li ñu jox kiy saytu"
 });
+for(const [fr,en,wo] of [
+ ["Connexion par WhatsApp","Sign in with WhatsApp","Dugg ci WhatsApp"],
+ ["Inscription par WhatsApp","Sign up with WhatsApp","Bindu ci WhatsApp"],
+ ["Numéro WhatsApp","WhatsApp number","Nimero WhatsApp"],
+ ["Code à usage unique","One-time code","Kood buy dox benn yoon"],
+ ["Changer de numéro ou renvoyer","Change number or resend","Soppi nimero bi walla yónneewaat"],
+ ["Retour à l’e-mail","Back to email","Dellu ci imeel"],
+ ["Le code sert uniquement à vérifier votre numéro. Les rapports sont à activer séparément.","The code only verifies your number. Enable reports separately.","Kood bi ngir seet sa nimero rekk la. Tànnal rapoor yi ci paramètres yi."]
+]){translations.en[fr]=en;translations.wo[fr]=wo}
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
@@ -11007,6 +11121,7 @@ async function showProfileSelection(forceOnline=false) {
   const sections = [
     "loginSection",
     "signupSection",
+    "waAccountSection",
     "forgotPasswordForm",
     "resetPasswordForm",
     "profilePinSection"
@@ -11419,6 +11534,7 @@ async function init() {
 
     $("signupForm")?.addEventListener("submit", signup);
     $("loginForm")?.addEventListener("submit", login);
+    setupWaAccount();
 
     $("forgotPasswordButton")?.addEventListener(
       "click",

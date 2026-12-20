@@ -52,3 +52,34 @@ test("V118.1 spoken fields never read values or use remote voices",()=>{
  assert.equal(notice.hidden,false);assert.deepEqual(said,["Selling price"]);
 });
 require("./pilot-v119.cjs");
+
+function waFixture(phone=true,enabled=true){
+ const calls=[],state={SUPABASE_URL:"https://example.test",SUPABASE_KEY:"public",AbortSignal,
+ fetch:async url=>({ok:true,json:async()=>url.endsWith("settings")?{disable_signup:false,external:{phone}}:{enabled}}),
+ supabaseClient:{auth:{
+  signInWithOtp:async args=>{calls.push(args);return {error:null}},
+  verifyOtp:async args=>{calls.push(args);return args.token==="123456"?{data:{session:{},user:{id:"P"}}}:{error:Error()}}
+ }},currentUser:null,loadUserBusiness:async()=>calls.push("load")};
+ vm.runInNewContext(part(app,"function waAccountPhone","function setupWaAccount"),state);
+ return {state,calls};
+}
+test("WhatsApp • local Senegal numbers, international prefix and invalid numbers",()=>{
+ const n=waFixture().state.waAccountPhone;
+ for(const raw of ["77 123 45 67","00221771234567","221771234567","+221 771234567"])assert.equal(n(raw),"+221771234567");
+ for(const raw of ["+2217712","77123456","abc","+2217712345678"])assert.equal(n(raw),"");
+});
+test("WhatsApp • disabled provider or disabled phone login prevents OTP",async()=>{
+ for(const flags of [[true,false],[false,true],[false,false]]){
+  const {state,calls}=waFixture(...flags);
+  assert.equal(await state.requestWaAccount("+221771234567",false),false);assert.equal(calls.length,0);
+ }
+});
+test("WhatsApp • sign-in never creates accounts, OTP before loading business, no SMS fallback",async()=>{
+ const {state,calls}=waFixture();
+ await state.requestWaAccount("+221771234567",false);
+ assert.equal(calls[0].options.shouldCreateUser,false);assert.equal(calls[0].options.channel,"whatsapp");
+ await state.requestWaAccount("+221771234567",true,"Test","Shop");
+ assert.equal(calls[1].options.data.business_name,"Shop");assert.equal(calls[1].options.shouldCreateUser,true);
+ await assert.rejects(state.verifyWaAccount("+221771234567","000000"));assert.equal(state.currentUser,null);
+ await state.verifyWaAccount("+221771234567","123456");assert.equal(state.currentUser.id,"P");assert.equal(calls.at(-1),"load");
+});
