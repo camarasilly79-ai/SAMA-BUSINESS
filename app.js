@@ -93,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-119.1")};
-     reg.active.postMessage("check-119.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-119.1.1")};
+     reg.active.postMessage("check-119.1.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -1393,18 +1393,17 @@ async function syncExpensesFromCloud() {
    ============================================================ */
 
 
-// V119.1 — OTP Supabase transmis exclusivement par le canal WhatsApp.
+// V119.1.1 — OTP Supabase transmis exclusivement par le canal SMS.
 function waAccountPhone(raw){
  let n=raw.trim().replace(/[\s().-]/g,"").replace(/^00/,"+");
  if(/^7\d{8}$/.test(n))n="+221"+n;
  if(/^2217\d{8}$/.test(n))n="+"+n;
- if(n.startsWith("+221")&&!/^\+2217\d{8}$/.test(n))return "";
- return /^\+[1-9]\d{7,14}$/.test(n)?n:"";
+ return /^\+2217\d{8}$/.test(n)?n:"";
 }
 async function waAccountReady(create){
  const opts={cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(6500)};
  const [service,auth]=await Promise.all([
-  fetch(SUPABASE_URL+"/functions/v1/sama-whatsapp-otp",opts),
+  fetch(SUPABASE_URL+"/functions/v1/sama-orange-otp",opts),
   fetch(SUPABASE_URL+"/auth/v1/settings",{...opts,headers:{apikey:SUPABASE_KEY}})
  ]);
  if(!service.ok||!auth.ok)return false;
@@ -1414,7 +1413,7 @@ async function waAccountReady(create){
 async function requestWaAccount(phone,create,fullName,businessName){
  if(!phone||phone!==waAccountPhone(phone)||create&&(!fullName||!businessName))throw Error();
  if(!await waAccountReady(create))return false;
- const options={channel:"whatsapp",shouldCreateUser:create};
+ const options={channel:"sms",shouldCreateUser:create};
  if(create)options.data={business_name:businessName,full_name:fullName};
  const {error}=await supabaseClient.auth.signInWithOtp({phone,options});
  if(error)throw error;
@@ -1422,7 +1421,7 @@ async function requestWaAccount(phone,create,fullName,businessName){
 }
 async function verifyWaAccount(phone,token){
  if(!phone||!/^\d{6,10}$/.test(token))throw Error();
- // Supabase utilise le type sms pour valider un OTP téléphonique, y compris WhatsApp.
+ // Supabase utilise le type sms pour valider un OTP téléphonique, canal SMS.
  const {data,error}=await supabaseClient.auth.verifyOtp({phone,token,type:"sms"});
  if(error||!data?.session||!data.user?.id)throw Error();
  currentUser=data.user;
@@ -1439,7 +1438,7 @@ function setupWaAccount(){
   $("waAccountChallenge").hidden=!number;edit.hidden=!number;
   phone.readOnly=!!number;
   $("waName").readOnly=$("waBusiness").readOnly=!!number;
-  submit.textContent=number?offlineCopy("Vérifier le code","Verify code","Seet kood bi"):offlineCopy("Recevoir le code sur WhatsApp","Send code via WhatsApp","Jot kood bi ci WhatsApp");
+  submit.textContent=number?offlineCopy("Vérifier le code","Verify code","Seet kood bi"):offlineCopy("Recevoir le code par SMS","Send code via SMS","Jot kood bi ci SMS");
   setMessage("waAccountMessage","");
  }
  for(const id of ["waLogin","waSignup"])$(id).onclick=async()=>{
@@ -1447,13 +1446,13 @@ function setupWaAccount(){
   const creating=id==="waSignup",message=creating?"signupMessage":"loginMessage";
   const section=$(creating?"signupSection":"loginSection");
   busy=true;$(id).disabled=true;
-  setMessage(message,offlineCopy("Vérification de WhatsApp…","Checking WhatsApp…","Seet WhatsApp…"));
+  setMessage(message,offlineCopy("Vérification de SMS…","Checking SMS…","Seet SMS…"));
   let available=false;
   try{available=await waAccountReady(creating)}catch{}
   finally{busy=false;$(id).disabled=false}
   if(section.classList.contains("hidden")||$("authScreen").hidden||currentUser?.id)return;
   if(!available){
-   setMessage(message,offlineCopy("WhatsApp en attente d’activation. Utilisez l’e-mail pour le moment.","WhatsApp activation pending. Use email for now.","WhatsApp doxagul. Jëfandikool imeel."),true);
+   setMessage(message,offlineCopy("Service SMS en attente d’activation. Utilisez l’e-mail pour le moment.","SMS activation pending. Use email for now.","SMS doxagul. Jëfandikool imeel."),true);
    return;
   }
   create=creating;form.reset();stage("");
@@ -1476,10 +1475,10 @@ function setupWaAccount(){
   try{
    if(!pending){
     if(!await requestWaAccount(number,create,name,shop)){
-     say("WhatsApp n’est pas encore disponible. Utilisez l’e-mail.","WhatsApp is not available yet. Use email.","WhatsApp doxagul. Jëfandikool imeel.",true);return;
+     say("Le service SMS n’est pas encore disponible. Utilisez l’e-mail.","SMS is not available yet. Use email.","SMS doxagul. Jëfandikool imeel.",true);return;
     }
     until=Date.now()+60000;phone.value=number;stage(number);
-    say("Saisissez le code reçu sur WhatsApp. Ne le partagez pas.","Enter the WhatsApp code. Never share it.","Bindal kood bi nga jot ci WhatsApp. Bul ko jox kenn.");
+    say("Saisissez le code reçu par SMS. Ne le partagez pas.","Enter the SMS code. Never share it.","Bindal kood bi nga jot ci SMS. Bul ko jox kenn.");
    }else{
     if(number!==pending)throw Error();
     const token=code.value.trim();code.value="";
@@ -9858,9 +9857,9 @@ Object.assign(translations.wo,{
   "Remise au responsable": "Li ñu jox kiy saytu"
 });
 for(const [fr,en,wo] of [
- ["Connexion par WhatsApp","Sign in with WhatsApp","Dugg ci WhatsApp"],
- ["Inscription par WhatsApp","Sign up with WhatsApp","Bindu ci WhatsApp"],
- ["Numéro WhatsApp","WhatsApp number","Nimero WhatsApp"],
+ ["Connexion par SMS","Sign in with SMS","Dugg ci SMS"],
+ ["Inscription par SMS","Sign up with SMS","Bindu ci SMS"],
+ ["Téléphone (+221)","Phone (+221)","Nimero (+221)"],
  ["Code à usage unique","One-time code","Kood buy dox benn yoon"],
  ["Changer de numéro ou renvoyer","Change number or resend","Soppi nimero bi walla yónneewaat"],
  ["Retour à l’e-mail","Back to email","Dellu ci imeel"],

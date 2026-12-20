@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=117.6" defer></script>
 <script src="pilot.js?v=116.4" defer></script>
-<script src="app.js?v=119.1" defer></script>
+<script src="app.js?v=119.1.1" defer></script>
 <script src="commerce.js?v=118.2.1" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=116.6">
 <script src="quick-sale.js?v=118.2.1" defer></script>
@@ -220,7 +220,7 @@ body [data-sb-pulse][hidden]{display:none!important}
           <p id="loginMessage" class="message" aria-live="polite"></p>
         </form>
 
-        <button type="button" class="text-button" id="waLogin">Connexion par WhatsApp</button>
+        <button type="button" class="text-button" id="waLogin">Connexion par SMS</button>
         <button id="forgotPasswordButton" type="button" class="text-button">
           Mot de passe oublié ?
         </button>
@@ -235,14 +235,14 @@ body [data-sb-pulse][hidden]{display:none!important}
       </section>
 
       <section id="waAccountSection" class="hidden">
-        <h2>WhatsApp</h2>
+        <h2>SMS</h2>
         <form id="waAccountForm">
           <fieldset id="waAccountFields" style="padding:0;border:0;margin:0;min-width:0">
             <div id="waAccountNames" hidden>
               <label for="waName">Nom complet</label><input id="waName" autocomplete="name" maxlength="100">
               <label for="waBusiness">Nom du commerce</label><input id="waBusiness" autocomplete="organization" maxlength="100">
             </div>
-            <label for="waAccountNumber">Numéro WhatsApp</label>
+            <label for="waAccountNumber">Téléphone (+221)</label>
             <input id="waAccountNumber" type="tel" required autocomplete="tel" placeholder="+221 77 123 45 67" maxlength="24">
             <p class="muted">Le code sert uniquement à vérifier votre numéro. Les rapports sont à activer séparément.</p>
             <div id="waAccountChallenge" hidden>
@@ -250,7 +250,7 @@ body [data-sb-pulse][hidden]{display:none!important}
               <input id="waAccountCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" disabled>
             </div>
           </fieldset>
-          <button id="waAccountSubmit" type="submit" data-sama-user-text>WhatsApp</button>
+          <button id="waAccountSubmit" type="submit" data-sama-user-text>SMS</button>
           <p id="waAccountMessage" data-sama-user-text role="status"></p>
         </form>
         <button id="waAccountEdit" type="button" class="text-button" hidden>Changer de numéro ou renvoyer</button>
@@ -260,7 +260,7 @@ body [data-sb-pulse][hidden]{display:none!important}
       
       <section id="signupSection" class="hidden">
         <h2>Créer votre compte</h2>
-        <button type="button" class="text-button" id="waSignup">Inscription par WhatsApp</button>
+        <button type="button" class="text-button" id="waSignup">Inscription par SMS</button>
         <form id="signupForm">
           <label for="fullName">Nom complet</label>
           <input id="fullName" type="text" autocomplete="name" required>

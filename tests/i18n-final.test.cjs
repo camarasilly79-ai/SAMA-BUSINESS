@@ -63,21 +63,21 @@ function waFixture(phone=true,enabled=true){
  vm.runInNewContext(part(app,"function waAccountPhone","function setupWaAccount"),state);
  return {state,calls};
 }
-test("WhatsApp • local Senegal numbers, international prefix and invalid numbers",()=>{
+test("SMS • local Senegal numbers, international prefix and invalid numbers",()=>{
  const n=waFixture().state.waAccountPhone;
  for(const raw of ["77 123 45 67","00221771234567","221771234567","+221 771234567"])assert.equal(n(raw),"+221771234567");
- for(const raw of ["+2217712","77123456","abc","+2217712345678"])assert.equal(n(raw),"");
+ for(const raw of ["+33612345678","+2217712","77123456","abc","+2217712345678"])assert.equal(n(raw),"");
 });
-test("WhatsApp • disabled provider or disabled phone login prevents OTP",async()=>{
+test("SMS • disabled provider or disabled phone login prevents OTP",async()=>{
  for(const flags of [[true,false],[false,true],[false,false]]){
   const {state,calls}=waFixture(...flags);
   assert.equal(await state.requestWaAccount("+221771234567",false),false);assert.equal(calls.length,0);
  }
 });
-test("WhatsApp • sign-in never creates accounts, OTP before loading business, no SMS fallback",async()=>{
+test("SMS • sign-in never creates accounts, OTP before loading business, SMS only",async()=>{
  const {state,calls}=waFixture();
  await state.requestWaAccount("+221771234567",false);
- assert.equal(calls[0].options.shouldCreateUser,false);assert.equal(calls[0].options.channel,"whatsapp");
+ assert.equal(calls[0].options.shouldCreateUser,false);assert.equal(calls[0].options.channel,"sms");
  await state.requestWaAccount("+221771234567",true,"Test","Shop");
  assert.equal(calls[1].options.data.business_name,"Shop");assert.equal(calls[1].options.shouldCreateUser,true);
  await assert.rejects(state.verifyWaAccount("+221771234567","000000"));assert.equal(state.currentUser,null);
