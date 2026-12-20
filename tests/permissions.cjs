@@ -32,6 +32,11 @@ const cashier = [...viewer,..."get_sales get_sale_returns create_sale create_sal
 const ownerOnly = "get_report_settings save_report_settings get_weekly_recipients add_weekly_recipient remove_weekly_recipient get_team_activity".split(" ");
 const advanced = "pay_supplier get_supplier_debts submit_purchase get_purchases get_inventory_reports get_inventory_overview submit_inventory_count get_business_dashboard get_team_activity create_cart_sale".split(" ");
 (async()=>{
+  const futureRules=rules.replace("const allowedActions = new Set([",'const allowedActions = new Set(["future_test",');
+  const future=new AsyncFunction("role","action","planEntitlement","admin","session","body","json",futureRules);
+  for(const role of ["manager","cashier","viewer","unknown"]){
+    assert.equal(await future(role,"future_test",{plan:"premium",allowed:true},db,{},{},(_,code)=>code),403);
+  }
   let count=0;
   for (const plan of ["starter","business","premium"]) {
     for (const role of ["owner","manager","cashier","viewer"]) {

@@ -227,7 +227,7 @@ Deno.serve(async (req: Request) => {
       if (typeof body.staff_id !== "string" || !validPin(body.pin)) return json({ error: "Profil ou PIN invalide." }, 400);
       const { data: staff } = await admin.from("business_staff").select("id,role,is_active").is("removed_at",null)
         .eq("id", body.staff_id).eq("business_id", businessId).maybeSingle();
-      if (!staff || !staff.is_active) return json({ error: "Profil indisponible." }, 400);
+      if (!staff || staff.removed_at || !staff.is_active) return json({ error: "Profil indisponible." }, 400);
       const { error } = await admin.from("business_staff_pin_credentials").upsert({
         staff_id: body.staff_id, business_id: businessId, pin_hash: await hashPin(body.pin),
         failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString(),
@@ -287,9 +287,9 @@ Deno.serve(async (req: Request) => {
         profile = { id: auth.user.id, full_name: "Propriétaire", role: "owner" };
       } else {
         const staffId = body.staff_id;
-        const { data: staff } = await admin.from("business_staff").select("id,full_name,role,is_active")
+        const { data: staff } = await admin.from("business_staff").select("id,full_name,role,is_active,removed_at")
           .eq("id", staffId).eq("business_id", businessId).maybeSingle();
-        if (!staff || !staff.is_active) return json({ error: "Profil indisponible." }, 403);
+        if (!staff || staff.removed_at || !staff.is_active) return json({ error: "Profil indisponible." }, 403);
         if (!["manager", "cashier", "viewer"].includes(staff.role)) return json({ error: "Profil invalide." }, 403);
         if (starterPlan && staff.role !== "manager") {
           return json({ error: "Ce profil n'est pas disponible avec le forfait Starter. Passe à Business pour y accéder.", code: "PLAN_ROLE_RESTRICTED" }, 403);
@@ -335,6 +335,22 @@ Deno.serve(async (req: Request) => {
       const issued = await issueSession(admin, businessId, profile.role,
         profile.role === "owner" ? auth.user.id : null,
         profile.role === "owner" ? null : profile.id, deviceId);
+      // An access change can commit while the PIN check or session insert is running.
+      // Never return the token until the credentials and identity have been read again.
+      const currentCredential=await admin.from(credentialTable).select("pin_hash,locked_until")
+        .eq("business_id",businessId).eq(keyColumn,keyValue).maybeSingle();
+      const identityCheck=identity==="owner"
+        ? await admin.from("business_members").select("role").eq("business_id",businessId).eq("user_id",auth.user.id).maybeSingle()
+        : await admin.from("business_staff").select("role,is_active,removed_at").eq("business_id",businessId).eq("id",profile.id).maybeSingle();
+      if(currentCredential.error || currentCredential.data?.pin_hash!==credential.pin_hash ||
+         Date.parse(currentCredential.data?.locked_until)>Date.now() || identityCheck.error ||
+         identityCheck.data?.role!==profile.role ||
+         (identity==="staff" && (!identityCheck.data?.is_active || identityCheck.data?.removed_at))){
+        const issuedHash=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(issued.session_token))));
+        await admin.from("business_staff_sessions").update({revoked_at:new Date().toISOString()})
+          .eq("token_hash",issuedHash).eq("business_id",businessId);
+        return json({error:"Accès modifié. Sélectionne à nouveau ton espace."},403);
+      }
       let offline_authorization=null;
       try {
         const sid=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).session_id;

@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.9")};
-     reg.active.postMessage("check-116.9",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117")};
+     reg.active.postMessage("check-117",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2670,7 +2670,9 @@ async function saveSecurityOwnerPin(event) {
   try {
     await window.SamaStaff.changeOwnerPin(currentPin, newPin);
     $("securityOwnerPinForm")?.reset();
-    setMessage("securityOwnerPinMessage", "PIN propriétaire modifié avec succès.");
+    if(profile!==window.SamaStaffSession.getActiveProfile())return;
+    await logout();
+    setMessage("profileSelectionMessage", "PIN modifié. Rouvre ton espace propriétaire avec le nouveau PIN.");
   } catch (error) {
     setMessage("securityOwnerPinMessage", error.message || "Modification du PIN impossible.", true);
   } finally {

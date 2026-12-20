@@ -43,11 +43,12 @@ Deno.serve(async (req: Request) => {
       .select("id,business_id,staff_id,owner_user_id,role,expires_at,revoked_at")
       .eq("token_hash", tokenHash).maybeSingle();
 
-    if (sessionErr || !session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) {
+    if (sessionErr || !session || session.revoked_at || !(Date.parse(session.expires_at) > Date.now()) || !session.business_id || !session.id) {
       return json({ error: "Session expirée ou révoquée. Reconnectez-vous." }, 401);
     }
 
     if (session.role === "owner") {
+      if (!session.owner_user_id) return json({error:"Session invalide."},401);
       const { data: member, error } = await admin.from("business_members").select("role")
         .eq("business_id", session.business_id).eq("user_id", session.owner_user_id).maybeSingle();
       if (error || member?.role !== "owner") {
@@ -55,10 +56,11 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Accès propriétaire révoqué." }, 403);
       }
     } else {
+      if (!session.staff_id || !["manager","cashier","viewer"].includes(session.role)) return json({error:"Profil invalide."},403);
       const { data: staff, error } = await admin.from("business_staff")
-        .select("id,full_name,role,is_active").eq("id", session.staff_id)
+        .select("id,full_name,role,is_active,removed_at").eq("id", session.staff_id)
         .eq("business_id", session.business_id).maybeSingle();
-      if (error || !staff || !staff.is_active || staff.role !== session.role) {
+      if (error || !staff || staff.is_active !== true || staff.removed_at || staff.role !== session.role) {
         await admin.from("business_staff_sessions").update({ revoked_at: new Date().toISOString() }).eq("id", session.id);
         return json({ error: "Profil désactivé ou modifié. Reconnectez-vous." }, 403);
       }
@@ -126,20 +128,19 @@ Deno.serve(async (req: Request) => {
       "create_category", "update_category", "delete_category"
     ]);
 
-    const ownerOnlyActions = new Set([
-      "get_report_settings",
-      "save_report_settings",
-      "get_weekly_recipients",
-      "add_weekly_recipient",
-      "remove_weekly_recipient"
+    // New actions default to owner only until explicitly delegated.
+    const managerActions = new Set([
+      ...cashierActions, ...ownerManagerOnlyActions,
+      "pay_supplier", "get_supplier_debts", "submit_purchase", "get_purchases",
+      "get_inventory_reports", "get_inventory_overview", "submit_inventory_count",
+      "get_business_dashboard", "create_expense", "create_expense_idempotent", "cash_move", "create_product", "update_product",
+      "deactivate_product", "adjust_stock", "get_weekly_reports"
     ]);
-
-    const managerDeniedActions = ownerOnlyActions;
 
     if (role === "owner") {
       // Le propriétaire peut utiliser toutes les actions autorisées ci-dessus.
     } else if (role === "manager") {
-      if (managerDeniedActions.has(action)) {
+      if (!managerActions.has(action)) {
         return json({ error: "Seul le propriétaire peut accéder à ces paramètres." }, 403);
       }
     } else if (role === "cashier") {

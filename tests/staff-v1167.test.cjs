@@ -2,13 +2,13 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('node:fs').readFileSync('supabase/functions/manage-business-staff/index.ts','utf8');
 const js=require('node:module').stripTypeScriptTypes(src.replace(/^import .*$/m,''));
 for(const plan of ['starter','business','premium'])test('PIN optionnel '+plan,async()=>{
- let handler;
+ let handler,changeDuringLogin=false;
  const tables={business_members:{role:'owner'},business_staff_sessions:{id:'owner'},business_devices:{id:'device'}};
  const admin={auth:{getUser:()=>({data:{user:{id:'user'}}})},rpc:()=>({data:{plan}}),
  from(t){
    let many=false;
    const q={select(){return q},eq(k,v){if(k==='pin_hash')many=true;return q},is(){return q},gt(){return q},
-     update(){return q},insert(v){if(t.startsWith('business_staff')&&t!=='business_staff_sessions')tables[t]={id:'member',is_active:true,...v};return q},
+     update(){return q},insert(v){if(t==="business_staff_sessions"&&changeDuringLogin)tables.business_staff={...tables.business_staff,is_active:false};if(t.startsWith('business_staff')&&t!=='business_staff_sessions')tables[t]={id:'member',is_active:true,...v};return q},
      upsert(v){if(t==='business_staff_pin_credentials')tables[t]=v;return q},
      single(){return {data:tables[t]}},maybeSingle(){return q.single()},order(){return {data:[tables[t]]}},
      then(resolve){resolve({data:many?[tables[t]]:null})}};
@@ -31,6 +31,12 @@ for(const plan of ['starter','business','premium'])test('PIN optionnel '+plan,as
  assert.equal((await call({...create,action:'set_staff_pin',staff_id:'member',pin:'8152'}))[0],200);
  assert.equal((await call(login))[0],403);
  assert.equal((await call({...login,without_pin:false,pin:'8152'}))[0],200);
+ changeDuringLogin=true;
+ const changed=await call({...login,without_pin:false,pin:'8152'});
+ assert.equal(changed[0],403);
+ assert.equal(changed[1].session_token,undefined);
+ changeDuringLogin=false;
+ tables.business_staff.is_active=true;
  delete tables.business_staff_pin_credentials;
  assert.equal((await call(login))[0],409);
 });
