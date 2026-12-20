@@ -1,10 +1,275 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>CRM fondateur · ELCAMOR GROUP</title><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Administration fondateur · ELCAMOR GROUP</title><style>
 *{box-sizing:border-box}body{margin:0;background:#eff5f1;color:#173c30;font:16px/1.5 system-ui,sans-serif}header{background:linear-gradient(135deg,#0b3025,#176044);color:white;padding:24px 16px}header div,main{max-width:1060px;margin:auto}header small{color:#f1d38b}h1{margin:8px 0;font-size:clamp(27px,5vw,40px)}h2{font-size:22px}main{padding:16px}.panel{background:white;border:1px solid #d5e2d9;border-radius:18px;padding:18px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}.metric{background:#e8f3ea;padding:14px;border-radius:12px}.metric strong{display:block;font-size:28px}.metric:nth-child(even){background:#fff1cf}label{display:block;font-size:13px;font-weight:650}input,select,textarea{display:block;width:100%;padding:10px;border:1px solid #b6cabc;border-radius:9px;min-height:44px;background:#f8fbf9;font:16px system-ui;color:#173c30;margin-top:4px}textarea{min-height:85px}button,a.btn{min-height:44px;padding:10px 14px;border:1px solid #bdd0c2;border-radius:10px;background:white;color:#174b36;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;display:inline-block}.primary{background:#126344;color:white;border-color:#126344}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}button:disabled{opacity:.5;cursor:not-allowed}.danger{color:#a42620}.prospect{border:1px solid #d9e5dc;border-radius:14px;padding:14px;margin:10px 0}.prospect h3{margin:0}.prospect p{margin:5px 0;overflow-wrap:anywhere}.muted{color:#526b60;font-size:13px}.status{min-height:24px;white-space:pre-wrap}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #c7a052;outline-offset:2px}[hidden]{display:none!important}#login{max-width:460px;margin:auto}#login label{margin:12px 0}#editor{scroll-margin-top:12px}
-dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9dbd0;border-radius:18px;padding:20px;color:#173c30}dialog::backdrop{background:#092e2490}.wa-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.wa-head h2{margin:0}dialog label{margin:12px 0}dialog a[aria-disabled=true]{opacity:.5;pointer-events:none}.agenda-late{border-left:4px solid #b74336}.agenda-today{border-left:4px solid #c59b40}.agenda-future{border-left:4px solid #28764d}#agendaMetrics{margin:12px 0}#agendaList{margin-top:12px}</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>CRM commercial</h1><p>SAMA BUSINESS · Prospection et suivi</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div class="actions"><button id="refresh">Actualiser</button><button id="new" class="primary">Nouveau prospect</button><button id="logout">Déconnexion</button></div><section class="panel"><h2>Vue commerciale</h2><div id="metrics" class="grid"></div></section><section class="panel" id="agenda"><div class="wa-head"><h2>Agenda commercial</h2><button id="agendaRefresh" type="button">Actualiser</button></div><p class="muted">Échéances en heure de Dakar. Les relances restent manuelles.</p><div class="grid" id="agendaMetrics"></div><label>Afficher<select id="agendaFilter"><option value="due">En retard et aujourd’hui</option><option value="week">7 prochains jours</option><option value="all">Toutes les échéances</option><option value="none">Sans relance prévue</option></select></label><p id="agendaInfo" class="muted"></p><div id="agendaList"></div></section><section id="editor" class="panel" hidden><h2 id="editorTitle">Nouveau prospect</h2><form id="editForm"><div class="grid"><label>Nom *<input name="name" maxlength="120" required></label><label>Commerce<input name="shop" maxlength="120"></label><label>Téléphone (indicatif inclus)<input name="phone" type="tel" maxlength="32"></label><label>Ville<input name="city" maxlength="100"></label><label>Origine<select name="source"><option value="manual">Saisie manuelle</option><option value="whatsapp">WhatsApp</option><option value="website">Site vitrine</option><option value="referral">Parrainage</option><option value="other">Autre</option></select></label><label>Forfait<select name="plan"><option value="undecided">À déterminer</option><option value="starter">Starter</option><option value="business">Business</option><option value="premium">Premium</option></select></label><label>Statut<select name="stage"><option value="new">Nouveau</option><option value="contacted">Contacté</option><option value="demo">Démonstration</option><option value="trial">Essai</option><option value="converted">Converti</option><option value="lost">Perdu</option></select></label><label>Relance<input name="follow_up" type="date"></label></div><label>Notes<textarea name="notes" maxlength="2000"></textarea></label><div class="actions"><button class="primary" type="submit">Enregistrer</button><button id="cancel" type="button">Annuler</button></div></form></section><section class="panel"><h2>Prospects</h2><div class="grid"><label>Recherche<input id="search" placeholder="Nom, commerce, ville"></label><label>Statut<select id="filter"><option value="">Tous</option><option value="new">Nouveau</option><option value="contacted">Contacté</option><option value="demo">Démonstration</option><option value="trial">Essai</option><option value="converted">Converti</option><option value="lost">Perdu</option><option value="due">Relance due</option></select></label></div><p class="muted" id="pageInfo"></p><div id="list"></div><div class="actions"><button id="prev">Précédent</button><button id="next">Suivant</button></div></section><section class="panel" id="history" hidden><h2 id="historyTitle">Historique</h2><div id="events"></div><form id="contactForm"><label>Compte rendu<textarea id="detail" maxlength="2000" required></textarea></label><button class="primary" type="submit">Ajouter un échange</button></form><button id="closeHistory">Fermer</button></section></div><dialog id="waDialog" aria-labelledby="waTitle"><div class="wa-head"><h2 id="waTitle">Contact WhatsApp</h2><button id="waClose" type="button">Fermer</button></div><p id="waRecipient" class="muted"></p><label>Modèle de message<select id="waTemplate"><option value="intro">Premier contact</option><option value="demo">Invitation à une démonstration</option><option value="trial">Accompagnement pendant l’essai</option><option value="offer">Présentation du forfait</option><option value="follow">Relance commerciale</option><option value="thanks">Remerciement client</option></select></label><label>Message personnalisable<textarea id="waDraft" maxlength="2000" rows="6"></textarea></label><p class="muted">Le message sera ouvert dans WhatsApp. Vérifiez le destinataire et confirmez l’envoi manuellement. Aucun envoi automatique ni changement de statut.</p><div class="actions"><a id="waLink" class="btn primary" target="_blank" rel="noopener noreferrer">Ouvrir WhatsApp</a><button id="waCopy" type="button">Copier le message</button></div><p id="waStatus" class="muted" role="status"></p></dialog></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script><script>
-(()=>{"use strict";const $=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n},stages={new:"Nouveau",contacted:"Contacté",demo:"Démonstration",trial:"Essai",converted:"Converti",lost:"Perdu"};let client,rows=[],counts={},offset=0,editing=null,activeHistory=null,busy=false,authorized=false,generation=0;function msg(s,error=false){$("status").textContent=s;$("status").classList.toggle("danger",error)}function clear(){$("agendaList").replaceChildren();$("agendaMetrics").replaceChildren();$("agendaInfo").textContent="";$("agendaFilter").value="due";if($("waDialog").open)$("waDialog").close();$("waDraft").value="";$("waRecipient").textContent="";$("waLink").removeAttribute("href");generation++;authorized=false;rows=[];counts={};offset=0;editing=null;activeHistory=null;$("workspace").hidden=true;$("login").hidden=false;$("editor").hidden=true;$("history").hidden=true;$("list").replaceChildren();$("events").replaceChildren();$("metrics").replaceChildren();$("editForm").reset();$("contactForm").reset();$("search").value="";$("filter").value=""}async function rpc(payload){const {data,error}=await client.rpc("founder_crm_v107",{payload});if(error)throw error;return data}function today(){return new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Dakar"})}function due(p){return p.follow_up&&p.follow_up<=today()&&!["converted","lost"].includes(p.stage)}function button(label,fn){const b=el("button",label);b.type="button";b.onclick=fn;return b}function whatsappPhone(raw){const cleaned=String(raw||"").trim().replace(/[\s().-]/g,"");if(!/^\+?\d+$/.test(cleaned))return "";let n=cleaned.replace(/^\+/,"");if(n.startsWith("00"))n=n.slice(2);if(/^7\d{8}$/.test(n))n="221"+n;return /^[1-9]\d{7,14}$/.test(n)?n:""}
+dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9dbd0;border-radius:18px;padding:20px;color:#173c30}dialog::backdrop{background:#092e2490}.wa-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.wa-head h2{margin:0}dialog label{margin:12px 0}dialog a[aria-disabled=true]{opacity:.5;pointer-events:none}.agenda-late{border-left:4px solid #b74336}.agenda-today{border-left:4px solid #c59b40}.agenda-future{border-left:4px solid #28764d}#agendaMetrics{margin:12px 0}#agendaList{margin-top:12px}
+#deskNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+#deskNav button{padding:9px 3px;font-size:14px;overflow-wrap:anywhere}
+#deskNav [aria-pressed=true]{background:#104c39;color:white;box-shadow:inset 0 -3px #e2bf69}
+#deskBody .metric strong{font-size:clamp(18px,4vw,25px);font-variant-numeric:tabular-nums}
+#deskBody .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+#deskBody,#deskDialog{overflow-wrap:anywhere}
+.deskLine,.deskJump{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 0;border:0;border-radius:0;border-bottom:1px solid #dde8e1;text-align:left}
+.deskLine strong,.deskJump strong{text-align:right;font-variant-numeric:tabular-nums}
+.deskJump strong{padding:3px 10px;background:#fff1cf;border-radius:14px}
+.deskShop{display:block;width:100%;text-align:left;margin:7px 0}
+.deskShop span,.deskShop small{display:block;font-size:14px;font-weight:500}
+.deskText{white-space:pre-wrap}
+#deskDialog label,#deskDialog button,#deskDialog summary{margin:10px 0}
+#deskDialog summary{padding:12px;background:#e8f3ea;font-weight:700;cursor:pointer}
+#deskDialog>button:first-child{position:sticky;top:0;z-index:1}
+#deskNote:empty{display:none}
+@media(min-width:750px){#deskNav{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:500px){main{padding:10px}header{padding:12px}.panel{padding:12px}#deskBody .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V118.2</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+<div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
+<nav id="deskNav" aria-label="Administration"></nav>
+<small id="deskDate"></small><p id="deskNote" role="status"></p>
+<div id="deskBody"></div><dialog id="deskDialog" aria-label="Détails et actions"></dialog></div>
+<div id="crmArea" hidden><div class="actions"><button id="refresh">Actualiser les prospects</button><button id="new" class="primary">Nouveau prospect</button></div><section class="panel"><h2>Vue commerciale</h2><div id="metrics" class="grid"></div></section><section class="panel" id="agenda"><div class="wa-head"><h2>Agenda commercial</h2><button id="agendaRefresh" type="button">Actualiser</button></div><p class="muted">Échéances en heure de Dakar. Les relances restent manuelles.</p><div class="grid" id="agendaMetrics"></div><label>Afficher<select id="agendaFilter"><option value="due">En retard et aujourd’hui</option><option value="week">7 prochains jours</option><option value="all">Toutes les échéances</option><option value="none">Sans relance prévue</option></select></label><p id="agendaInfo" class="muted"></p><div id="agendaList"></div></section><section id="editor" class="panel" hidden><h2 id="editorTitle">Nouveau prospect</h2><form id="editForm"><div class="grid"><label>Nom *<input name="name" maxlength="120" required></label><label>Commerce<input name="shop" maxlength="120"></label><label>Téléphone (indicatif inclus)<input name="phone" type="tel" maxlength="32"></label><label>Ville<input name="city" maxlength="100"></label><label>Origine<select name="source"><option value="manual">Saisie manuelle</option><option value="whatsapp">WhatsApp</option><option value="website">Site vitrine</option><option value="referral">Parrainage</option><option value="other">Autre</option></select></label><label>Forfait<select name="plan"><option value="undecided">À déterminer</option><option value="starter">Starter</option><option value="business">Business</option><option value="premium">Premium</option></select></label><label>Statut<select name="stage"><option value="new">Nouveau</option><option value="contacted">Contacté</option><option value="demo">Démonstration</option><option value="trial">Essai</option><option value="converted">Converti</option><option value="lost">Perdu</option></select></label><label>Relance<input name="follow_up" type="date"></label></div><label>Notes<textarea name="notes" maxlength="2000"></textarea></label><div class="actions"><button class="primary" type="submit">Enregistrer</button><button id="cancel" type="button">Annuler</button></div></form></section><section class="panel"><h2>Prospects</h2><div class="grid"><label>Recherche<input id="search" placeholder="Nom, commerce, ville"></label><label>Statut<select id="filter"><option value="">Tous</option><option value="new">Nouveau</option><option value="contacted">Contacté</option><option value="demo">Démonstration</option><option value="trial">Essai</option><option value="converted">Converti</option><option value="lost">Perdu</option><option value="due">Relance due</option></select></label></div><p class="muted" id="pageInfo"></p><div id="list"></div><div class="actions"><button id="prev">Précédent</button><button id="next">Suivant</button></div></section><section class="panel" id="history" hidden><h2 id="historyTitle">Historique</h2><div id="events"></div><form id="contactForm"><label>Compte rendu<textarea id="detail" maxlength="2000" required></textarea></label><button class="primary" type="submit">Ajouter un échange</button></form><button id="closeHistory">Fermer</button></section></div></div><dialog id="waDialog" aria-labelledby="waTitle"><div class="wa-head"><h2 id="waTitle">Contact WhatsApp</h2><button id="waClose" type="button">Fermer</button></div><p id="waRecipient" class="muted"></p><label>Modèle de message<select id="waTemplate"><option value="intro">Premier contact</option><option value="demo">Invitation à une démonstration</option><option value="trial">Accompagnement pendant l’essai</option><option value="offer">Présentation du forfait</option><option value="follow">Relance commerciale</option><option value="thanks">Remerciement client</option></select></label><label>Message personnalisable<textarea id="waDraft" maxlength="2000" rows="6"></textarea></label><p class="muted">Le message sera ouvert dans WhatsApp. Vérifiez le destinataire et confirmez l’envoi manuellement. Aucun envoi automatique ni changement de statut.</p><div class="actions"><a id="waLink" class="btn primary" target="_blank" rel="noopener noreferrer">Ouvrir WhatsApp</a><button id="waCopy" type="button">Copier le message</button></div><p id="waStatus" class="muted" role="status"></p></dialog></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script><script>
+(()=>{"use strict";const $=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n},stages={new:"Nouveau",contacted:"Contacté",demo:"Démonstration",trial:"Essai",converted:"Converti",lost:"Perdu"};let client,rows=[],counts={},offset=0,editing=null,activeHistory=null,busy=false,authorized=false,generation=0;function msg(s,error=false){$("status").textContent=s;$("status").classList.toggle("danger",error)}function clear(){resetDesk();notice("");$("agendaList").replaceChildren();$("agendaMetrics").replaceChildren();$("agendaInfo").textContent="";$("agendaFilter").value="due";if($("waDialog").open)$("waDialog").close();$("waDraft").value="";$("waRecipient").textContent="";$("waLink").removeAttribute("href");generation++;authorized=false;rows=[];counts={};offset=0;editing=null;activeHistory=null;$("workspace").hidden=true;$("login").hidden=false;$("editor").hidden=true;$("history").hidden=true;$("list").replaceChildren();$("events").replaceChildren();$("metrics").replaceChildren();$("editForm").reset();$("contactForm").reset();$("search").value="";$("filter").value=""}async function rpc(payload){const {data,error}=await client.rpc("founder_crm_v107",{payload});if(error)throw error;return data}function today(){return new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Dakar"})}function due(p){return p.follow_up&&p.follow_up<=today()&&!["converted","lost"].includes(p.stage)}function button(label,fn){const b=el("button",label);b.type="button";b.onclick=fn;return b}function whatsappPhone(raw){const cleaned=String(raw||"").trim().replace(/[\s().-]/g,"");if(!/^\+?\d+$/.test(cleaned))return "";let n=cleaned.replace(/^\+/,"");if(n.startsWith("00"))n=n.slice(2);if(/^7\d{8}$/.test(n))n="221"+n;return /^[1-9]\d{7,14}$/.test(n)?n:""}
 function openWhatsApp(p){const phone=whatsappPhone(p.phone);if(!phone)return msg("Numéro invalide : indiquez un numéro avec indicatif.",true);const dialog=$("waDialog"),name=p.name,plan=({starter:"Starter",business:"Business",premium:"Premium"})[p.plan]||"adaptée à votre commerce";const messages={intro:"Bonjour "+name+", je vous contacte au nom de SAMA BUSINESS. Souhaitez-vous découvrir notre solution de gestion des ventes, stocks et caisse ? ",demo:"Bonjour "+name+", souhaitez-vous convenir d’un moment pour une démonstration gratuite de SAMA BUSINESS ? ",trial:"Bonjour "+name+", avez-vous pu découvrir SAMA BUSINESS ? Nous sommes disponibles pour vous accompagner pendant votre essai. ",offer:"Bonjour "+name+", nous pouvons vous présenter l’offre "+plan+" et les conditions d’abonnement de SAMA BUSINESS. ",follow:"Bonjour "+name+", je reviens vers vous au sujet de SAMA BUSINESS. Avez-vous des questions ou besoin d’aide ? ",thanks:"Bonjour "+name+", merci pour votre confiance. L’équipe SAMA BUSINESS reste disponible pour vous accompagner."};const select=$("waTemplate"),draft=$("waDraft"),link=$("waLink");function updateLink(){link.href="https://wa.me/"+phone+"?text="+encodeURIComponent(draft.value);link.setAttribute("aria-disabled",String(!draft.value.trim()));}function fill(){draft.value=messages[select.value];if(select.value==="intro"||select.value==="demo"||select.value==="offer")draft.value+="https://sama.elcamorgroup.com/";updateLink()}select.value=({new:"intro",contacted:"demo",demo:"offer",trial:"trial",converted:"thanks",lost:"follow"})[p.stage]||"follow";$("waRecipient").textContent=name+" · +"+phone;select.onchange=fill;draft.oninput=updateLink;link.onclick=e=>{if(!draft.value.trim())e.preventDefault()};fill();dialog.showModal()}
-function agendaDate(delta=0){const d=new Date();d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)}function followKind(p){if(["converted","lost"].includes(p.stage))return "closed";if(!p.follow_up)return "none";const t=agendaDate();return p.follow_up<t?"late":p.follow_up===t?"today":"future"}function drawAgenda(){if(!authorized)return;const root=$("agendaList"),m=$("agendaMetrics");root.replaceChildren();m.replaceChildren();const active=rows.filter(p=>followKind(p)!=="closed"),late=active.filter(p=>followKind(p)==="late").length,todayCount=active.filter(p=>followKind(p)==="today").length,week=active.filter(p=>followKind(p)==="future"&&p.follow_up<=agendaDate(7)).length;for(const [label,n] of [["En retard",late],["Aujourd’hui",todayCount],["7 prochains jours",week]]){const d=el("div");d.className="metric";d.append(el("small",label),el("strong",String(n)));m.append(d)}const filter=$("agendaFilter").value;const found=active.filter(p=>{const k=followKind(p);return filter==="due"?["late","today"].includes(k):filter==="week"?k==="future"&&p.follow_up<=agendaDate(7):filter==="none"?k==="none":k!=="none"}).sort((a,b)=>(a.follow_up||"9999").localeCompare(b.follow_up||"9999")||a.name.localeCompare(b.name));$("agendaInfo").textContent=found.length+" prospect(s) sur cette page · "+(counts.due||0)+" relance(s) due(s) au total dans le CRM.";for(const p of found){const card=el("article");card.className="prospect agenda-"+followKind(p);card.append(el("h3",p.name),el("p",[p.shop,p.city,stages[p.stage]].filter(Boolean).join(" · ")),el("p",({late:"En retard",today:"Aujourd’hui",future:"À venir",none:"Sans date"})[followKind(p)]+(p.follow_up?" · "+p.follow_up:"")));const a=el("div");a.className="actions";if(whatsappPhone(p.phone))a.append(button("WhatsApp",()=>openWhatsApp(p)));a.append(button("Planifier",()=>{edit(p);$("editForm").elements.follow_up.focus()}),button("Compte rendu",()=>run(()=>history(p))));if(p.follow_up)a.append(button("Reporter à demain",()=>run(async()=>{const g=generation;await rpc({action:"update",id:p.id,follow_up:agendaDate(1)});if(g!==generation)return;await load();msg("Relance reportée à demain.")})));card.append(a);root.append(card)}if(!found.length)root.append(el("p","Aucune échéance correspondant au filtre sur cette page."))} function draw(){if(!authorized)return;drawAgenda();const m=$("metrics");m.replaceChildren();for(const [label,key] of [["Prospects","total"],["Nouveaux","new"],["Essais","trial"],["Convertis","converted"],["Relances dues","due"]]){const d=el("div");d.className="metric";d.append(el("small",label),el("strong",String(counts[key]||0)));m.append(d)}const q=$("search").value.toLowerCase().trim(),filter=$("filter").value,root=$("list");root.replaceChildren();const found=rows.filter(p=>[p.name,p.shop,p.city,p.phone].join(" ").toLowerCase().includes(q)&&(!filter||(filter==="due"?due(p):p.stage===filter)));for(const p of found){const card=el("article");card.className="prospect";card.append(el("h3",p.name),el("p",[p.shop,p.city,p.phone].filter(Boolean).join(" · ")),el("p",stages[p.stage]+" · "+p.plan+(p.follow_up?" · Relance "+p.follow_up:"")),el("p",p.notes));const actions=el("div");actions.className="actions";actions.append(button("Modifier",()=>edit(p)),button("Historique",()=>run(()=>history(p))));if(whatsappPhone(p.phone))actions.append(button("WhatsApp · message",()=>openWhatsApp(p)));card.append(actions);root.append(card)}if(!found.length)root.append(el("p","Aucun prospect sur cette page."));$("pageInfo").textContent="Page "+(Math.floor(offset/200)+1)+" · "+found.length+" affiché(s) sur "+rows.length+" chargé(s). Filtres appliqués à cette page.";$("prev").disabled=offset===0;$("next").disabled=offset+rows.length>=Number(counts.total||0)||rows.length===0}async function load(){const g=generation;const data=await rpc({action:"list",offset});if(g!==generation)return;rows=data.prospects||[];counts=data.counts||{};authorized=true;$("login").hidden=true;$("workspace").hidden=false;draw()}async function run(fn){if(busy)return;busy=true;const g=generation;try{await fn()}catch(e){if(g===generation){if(e.code==="42501"||e.code==="PGRST301"){clear();await client.auth.signOut();msg("Accès fondateur refusé.",true)}else msg("Opération impossible. "+(e.message||"Vérifiez votre connexion."),true)}}finally{busy=false}}function edit(p){editing=p?.id||null;const f=$("editForm");f.reset();if(p)for(const name of ["name","shop","phone","city","source","plan","stage","follow_up","notes"])f.elements[name].value=p[name]??"";$("editorTitle").textContent=p?"Modifier le prospect":"Nouveau prospect";$("editor").hidden=false;$("editor").scrollIntoView({block:"start"})}async function history(p){const g=generation;const data=await rpc({action:"history",id:p.id});if(g!==generation||!authorized)return;activeHistory=p;$("historyTitle").textContent="Historique · "+p.name;$("events").replaceChildren();for(const item of data){$("events").append(el("p",new Date(item.created_at).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"})+" · "+item.detail))}if(!data.length)$("events").append(el("p","Aucun échange."));$("history").hidden=false;$("history").scrollIntoView({block:"start"})}
+function agendaDate(delta=0){const d=new Date();d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)}function followKind(p){if(["converted","lost"].includes(p.stage))return "closed";if(!p.follow_up)return "none";const t=agendaDate();return p.follow_up<t?"late":p.follow_up===t?"today":"future"}function drawAgenda(){if(!authorized)return;const root=$("agendaList"),m=$("agendaMetrics");root.replaceChildren();m.replaceChildren();const active=rows.filter(p=>followKind(p)!=="closed"),late=active.filter(p=>followKind(p)==="late").length,todayCount=active.filter(p=>followKind(p)==="today").length,week=active.filter(p=>followKind(p)==="future"&&p.follow_up<=agendaDate(7)).length;for(const [label,n] of [["En retard",late],["Aujourd’hui",todayCount],["7 prochains jours",week]]){const d=el("div");d.className="metric";d.append(el("small",label),el("strong",String(n)));m.append(d)}const filter=$("agendaFilter").value;const found=active.filter(p=>{const k=followKind(p);return filter==="due"?["late","today"].includes(k):filter==="week"?k==="future"&&p.follow_up<=agendaDate(7):filter==="none"?k==="none":k!=="none"}).sort((a,b)=>(a.follow_up||"9999").localeCompare(b.follow_up||"9999")||a.name.localeCompare(b.name));$("agendaInfo").textContent=found.length+" prospect(s) sur cette page · "+(counts.due||0)+" relance(s) due(s) au total dans le CRM.";for(const p of found){const card=el("article");card.className="prospect agenda-"+followKind(p);card.append(el("h3",p.name),el("p",[p.shop,p.city,stages[p.stage]].filter(Boolean).join(" · ")),el("p",({late:"En retard",today:"Aujourd’hui",future:"À venir",none:"Sans date"})[followKind(p)]+(p.follow_up?" · "+p.follow_up:"")));const a=el("div");a.className="actions";if(whatsappPhone(p.phone))a.append(button("WhatsApp",()=>openWhatsApp(p)));a.append(button("Planifier",()=>{edit(p);$("editForm").elements.follow_up.focus()}),button("Compte rendu",()=>run(()=>history(p))));if(p.follow_up)a.append(button("Reporter à demain",()=>run(async()=>{const g=generation;await rpc({action:"update",id:p.id,follow_up:agendaDate(1)});if(g!==generation)return;await load();msg("Relance reportée à demain.")})));card.append(a);root.append(card)}if(!found.length)root.append(el("p","Aucune échéance correspondant au filtre sur cette page."))} function draw(){if(!authorized)return;drawAgenda();const m=$("metrics");m.replaceChildren();for(const [label,key] of [["Prospects","total"],["Nouveaux","new"],["Essais","trial"],["Convertis","converted"],["Relances dues","due"]]){const d=el("div");d.className="metric";d.append(el("small",label),el("strong",String(counts[key]||0)));m.append(d)}const q=$("search").value.toLowerCase().trim(),filter=$("filter").value,root=$("list");root.replaceChildren();const found=rows.filter(p=>[p.name,p.shop,p.city,p.phone].join(" ").toLowerCase().includes(q)&&(!filter||(filter==="due"?due(p):p.stage===filter)));for(const p of found){const card=el("article");card.className="prospect";card.append(el("h3",p.name),el("p",[p.shop,p.city,p.phone].filter(Boolean).join(" · ")),el("p",stages[p.stage]+" · "+p.plan+(p.follow_up?" · Relance "+p.follow_up:"")),el("p",p.notes));const actions=el("div");actions.className="actions";actions.append(button("Modifier",()=>edit(p)),button("Historique",()=>run(()=>history(p))));if(whatsappPhone(p.phone))actions.append(button("WhatsApp · message",()=>openWhatsApp(p)));card.append(actions);root.append(card)}if(!found.length)root.append(el("p","Aucun prospect sur cette page."));$("pageInfo").textContent="Page "+(Math.floor(offset/200)+1)+" · "+found.length+" affiché(s) sur "+rows.length+" chargé(s). Filtres appliqués à cette page.";$("prev").disabled=offset===0;$("next").disabled=offset+rows.length>=Number(counts.total||0)||rows.length===0}async function load(){const g=generation;const data=await rpc({action:"list",offset});if(g!==generation)return;rows=data.prospects||[];counts=data.counts||{};authorized=true;$("login").hidden=true;$("workspace").hidden=false;draw()}async function run(fn){if(busy)return;busy=true;const g=generation;try{await fn()}catch(e){if(g===generation){if(e.code==="42501"||e.code==="PGRST301"){clear();await client.auth.signOut({scope:"local"});msg("Accès fondateur refusé.",true)}else msg("Opération impossible. "+(e.message||"Vérifiez votre connexion."),true)}}finally{busy=false}}function edit(p){editing=p?.id||null;const f=$("editForm");f.reset();if(p)for(const name of ["name","shop","phone","city","source","plan","stage","follow_up","notes"])f.elements[name].value=p[name]??"";$("editorTitle").textContent=p?"Modifier le prospect":"Nouveau prospect";$("editor").hidden=false;$("editor").scrollIntoView({block:"start"})}async function history(p){const g=generation;const data=await rpc({action:"history",id:p.id});if(g!==generation||!authorized)return;activeHistory=p;$("historyTitle").textContent="Historique · "+p.name;$("events").replaceChildren();for(const item of data){$("events").append(el("p",new Date(item.created_at).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"})+" · "+item.detail))}if(!data.length)$("events").append(el("p","Aucun échange."));$("history").hidden=false;$("history").scrollIntoView({block:"start"})}
+// V118.2 — session du CRM en mémoire, autorisation vérifiée par chaque RPC.
+let dashboard=null,tickets=null,tab="overview",page=0,query="",filter="all";
+const body=$("deskBody"), drawer=$("deskDialog");
+const tabs={overview:"Synthèse",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
+const labels={starter:"Starter",business:"Business",premium:"Premium",active:"Actif",trial:"Essai",past_due:"Échu",cancelled:"Annulé",expired:"Expiré",paused:"Suspendu",
+ grant:"Offrir un accès",extend:"Prolonger l’essai",pause:"Suspendre",resume:"Réactiver",
+ normal:"Normale",high:"Haute",urgent:"Urgente",open:"Ouvert",progress:"En cours",waiting:"En attente",resolved:"Résolu",
+ bug:"Anomalie",idea:"Suggestion",claim:"Réclamation",payment:"Paiement",help:"Aide",live:"Réel",test:"Test",unknown:"Non classé"};
+const label=k=>labels[k]||k||"—";
+const fmt=n=>Number(n).toLocaleString("fr-FR",{maximumFractionDigits:0});
+const money=n=>fmt(n)+" FCFA";
+const date=(s,time=false)=>s&&Number.isFinite(Date.parse(s))?new Date(s).toLocaleString("fr-FR",{timeZone:"Africa/Dakar",dateStyle:"short",...(time?{timeStyle:"short"}:{})}):"—";
+function shopInfo(shop,at){
+ const s=shop.state||{},end=s.status==="trial"?s.trial:s.period,delta=Date.parse(end)-Date.parse(at);
+ const status=s.paused?"paused":(["active","trial"].includes(s.status)&&delta<=0?"expired":s.status);
+ return {end,status,soon:["trial","active"].includes(status)&&delta>0&&delta<=72*3600000};
+}
+function resetDesk(){
+ $("historyTitle").textContent="";$("email").value="";$("password").value="";
+ dashboard=tickets=null;tab="overview";page=0;query="";filter="all";
+ if(drawer.open)drawer.close();
+ drawer.replaceChildren();body.replaceChildren();$("deskDate").textContent="";
+}
+function box(tag,cls,text){const n=el(tag,text);n.className=cls;return n}
+function section(title,root=body){const p=box("section","panel");p.append(el("h2",title));root.append(p);return p}
+function metrics(root,items){
+ const grid=box("div","grid");
+ for(const [title,value] of items){const m=box("div","metric",title);m.append(el("strong",String(value)));grid.append(m)}
+ root.append(grid);
+}
+function line(root,name,value){
+ const row=box("div","deskLine");row.append(el("span",name),el("strong",String(value)));root.append(row);
+}
+function selectField(root,title,options,value){
+ const l=el("label",title),s=el("select");
+ for(const [k,v] of Object.entries(options))s.add(new Option(v,k));
+ s.value=value;l.append(s);root.append(l);return s;
+}
+function modal(title){
+ drawer.replaceChildren(button("Fermer",()=>drawer.close()),el("h2",title));
+ if(!drawer.open)drawer.showModal();
+ drawer.scrollTop=0;
+}
+function notice(text,error=false){
+ const n=$("deskNote");n.textContent=text;n.classList.toggle("danger",error);
+}
+async function callDesk(name,args,g){
+ if(!authorized||g!==generation)return;
+ const {data,error}=await client.rpc(name,args);
+ if(g!==generation||!authorized)return;
+ if(error)throw error;
+ return data;
+}
+async function refreshDesk(){
+ const g=generation;
+ notice("Actualisation…");
+ try{
+  const data=await callDesk("pilot_dashboard_v6",{},g);
+  if(!authorized||g!==generation)return;
+  if(!data?.finance||!Array.isArray(data.stores))throw Error();
+  dashboard=data;tickets=null;
+  try{const r=await callDesk("sama_support_v7",{p_data:{side:"founder",action:"list"}},g);tickets=r?.tickets??null}
+  catch(e){if(["42501","PGRST301"].includes(e.code))throw e}
+  if(!authorized||g!==generation)return;
+  renderDesk();notice(tickets?"":"Assistance indisponible. Actualisez pour réessayer.",!tickets);
+ }catch(e){
+  if(g!==generation)return;
+  if(["42501","PGRST301"].includes(e.code))throw e;
+  notice("Actualisation impossible. Vérifiez la date des données avant toute décision.",true);
+ }
+}
+function changeTab(key,f="all"){
+ tab=key;query="";filter=f;page=0;renderDesk();
+}
+function renderDesk(){
+ const crm=tab==="crm";
+ $("crmArea").hidden=!crm;body.hidden=crm;body.replaceChildren();
+ for(const b of $("deskNav").children)b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
+ $("deskDate").textContent=dashboard?"Données du "+date(dashboard.at,true)+" · Dakar":"";
+ if(crm||!dashboard)return;
+ const d=dashboard,f=d.finance,p=d.pay;
+ if(tab==="overview"){
+  const top=section("Activité des commerces");
+  metrics(top,[["Inscrits",d.shops],["Avec vente · 30 j",d.selling],["Utilisateurs connectés · 30 j",d.users],["Abonnés payants",f.paying],["Revenu mensuel estimé",money(f.mrr)],["Essais en cours",d.plans.trials]]);
+  const alerts=section("À vérifier");
+  const jump=(title,n,key,kind)=>{const b=button(title,()=>changeTab(key,kind));b.className="deskJump";b.append(el("strong",String(n)));alerts.append(b)};
+  jump("Échéances sous 72 h",d.stores.filter(s=>shopInfo(s,d.at).soon).length,"stores","soon");
+  jump("Commerces avec erreur de synchro",d.stores.filter(s=>s.errors>0).length,"stores","errors");
+  jump("Échecs de paiement réels · 7 j",f.failures.reduce((n,x)=>n+Number(x.n),0),"stores","failed");
+  if(tickets)jump("Demandes non lues",tickets.filter(t=>t.unread).length,"support","unread");
+  line(alerts,"Opérations en attente depuis plus de 15 min",d.sync.waiting);
+  line(alerts,"Erreurs de synchronisation enregistrées",d.sync.errors);
+  alerts.append(box("p","muted","Le serveur ne voit pas les opérations encore hors connexion sur les téléphones. Les erreurs enregistrées peuvent être anciennes."));
+ }else if(tab==="finance"){
+  const fin=section("Paiements réels");
+  metrics(fin,[["Encaissements cumulés",money(p.gross)],["Abonnés payants",f.paying],["Revenu mensuel estimé",money(f.mrr)],["Paiements réussis",p.success],["Échecs",p.failed]]);
+  line(fin,"Essais convertis en paiements réels",f.trials?f.converted+" / "+f.trials+" · "+Math.round(f.converted*100/f.trials)+" %":"—");
+  fin.append(box("p","muted","Conversion sur les essais terminés ou déjà convertis. Le revenu mensuel estimé exclut les tests et les promotions en cours."));
+  const months=section("Six derniers mois");
+  for(const m of [...d.months].reverse())line(months,m.month+" · "+m.shops+" inscription(s)",money(m.gross));
+  const plans=section("Formules actives, tests compris");
+  for(const k of ["starter","business","premium"])line(plans,label(k),d.plans[k]);
+  const more=section("Contrôle des paiements");
+  line(more,"Tests",p.test);line(more,"Mode indéterminé",p.unknown);
+  line(more,"En attente · tous modes",p.pending);line(more,"Expirés · tous modes",p.expired);
+ }else if(tab==="history"){
+  const history=section("200 dernières actions pilotes");
+  listDesk(history,d.history,{},()=>true,a=>{
+   const item=box("article","prospect");
+   item.append(el("strong",label(a.action)+" · "+(a.name||"Commerce supprimé")),el("p",a.reason),box("small","muted",date(a.happened_at,true)));
+   return item;
+  },a=>[a.name,a.reason,label(a.action)]);
+ }else if(tab==="stores"){
+  const failures=new Map(f.failures.map(x=>[x.business_id,x.n]));
+  const panel=section("Commerces");
+  listDesk(panel,d.stores,{soon:"Échéance sous 72 h",errors:"Erreur de synchro",failed:"Paiement échoué · 7 j",inactive:"Sans vente · 30 j",trial:"Essai",paused:"Suspendu",expired:"Échu",paying:"Payant",starter:"Starter",business:"Business",premium:"Premium"},s=>{
+   const info=shopInfo(s,d.at);
+   return ({soon:info.soon,errors:s.errors>0,failed:failures.has(s.id),inactive:!s.sales,paying:f.accounts[s.id]?.monthly>0,expired:["expired","past_due"].includes(info.status)})[filter]??(s.state?.plan===filter||info.status===filter);
+  },s=>{
+   const info=shopInfo(s,d.at),b=button(s.name||"Sans nom",()=>showShop(s,failures.get(s.id)||0));
+   b.className="deskShop";b.append(el("span",[s.city,label(s.state?.plan),label(info.status),date(info.end)].filter(Boolean).join(" · ")));
+   if(s.errors||info.soon||failures.has(s.id))b.append(box("small","danger",[s.errors?"Synchro à vérifier":"",info.soon?"Échéance proche":"",failures.has(s.id)?"Paiement échoué":""].filter(Boolean).join(" · ")));
+   return b;
+  },s=>[s.name,s.city,s.business_type,s.id]);
+ }else if(tab==="support"){
+  const panel=section("Assistance et retours");
+  if(!tickets)return;
+  listDesk(panel,tickets,{unread:"Non lues",urgent:"Urgentes non résolues",open:"Ouvertes",progress:"En cours",waiting:"En attente",resolved:"Résolues"},t=>filter==="unread"?t.unread:filter==="urgent"?t.priority==="urgent"&&t.status!=="resolved":t.status===filter,t=>{
+   const b=button((t.unread?"● ":"")+"#"+t.num+" · "+t.subject,()=>run(()=>ticketAction(t,"read")));
+   b.className="deskShop";b.append(el("span",[t.name,label(t.priority),label(t.status),date(t.updated_at,true)].join(" · ")));return b;
+  },t=>[t.subject,t.name,t.num,label(t.category)]);
+ }
+}
+function listDesk(panel,rows,options,match,card,fields){
+ const controls=box("div","grid"),l=el("label","Rechercher"),input=el("input");
+ input.type="search";input.value=query;l.append(input);controls.append(l);
+ const select=selectField(controls,"Filtrer",{all:"Tous",...options},filter);
+ select.hidden=!Object.keys(options).length;
+ if(select.hidden)select.parentNode.hidden=true;
+ const count=box("p","muted"),list=el("div"),pager=box("div","actions");
+ panel.append(controls,count,list,pager);
+ const normalize=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ function drawPage(){
+  const q=normalize(query.trim());
+  const result=rows.filter(x=>(filter==="all"||match(x))&&fields(x).some(v=>normalize(v).includes(q)));
+  const pages=Math.max(1,Math.ceil(result.length/8));
+  page=Math.min(pages-1,Math.max(0,page));
+  count.textContent=result.length?result.length+" résultat(s) · Page "+(page+1)+" / "+pages:"Aucun résultat";
+  list.replaceChildren(...result.slice(page*8,page*8+8).map(card));
+  const move=delta=>{page+=delta;drawPage();panel.scrollIntoView({block:"start"})};
+  const prev=button("Précédent",()=>move(-1)),next=button("Suivant",()=>move(1));
+  prev.disabled=!page;next.disabled=page===pages-1;pager.hidden=pages===1;pager.replaceChildren(prev,next);
+ }
+ input.oninput=()=>{query=input.value;page=0;drawPage()};
+ select.onchange=()=>{filter=select.value;page=0;drawPage()};drawPage();
+}
+function showShop(s,failures){
+ const state=s.state,a=dashboard.finance.accounts[s.id];
+ modal(s.name||"Commerce");
+ drawer.append(box("p","muted",[s.city,s.business_type,"Inscrit le "+date(s.created_at),s.id].filter(Boolean).join(" · ")));
+ for(const [title,v] of [["Formule",label(state?.plan)],["Statut",label(shopInfo(s,dashboard.at).status)],["Fin d’essai",date(state?.trial)],["Fin de période",date(state?.period)],["Fin de promotion",date(state?.promo)],["Membres",s.members],["Ventes · 30 j",s.sales],["Dernière vente",date(s.last_sale,true)],["Erreurs de synchro",s.errors],["Dernier paiement accepté",label(a?.mode)],["Revenu mensuel estimé",a?money(a.monthly):"—"],["Échecs réels · 7 j",failures]])line(drawer,title,v);
+ if(!state)return;
+ const details=el("details"),summary=el("summary","Gérer l’accès pilote");
+ details.append(summary);drawer.append(details);
+ const form=el("form");details.append(form);
+ const protectedPeriod=state.status==="cancelled"||[state.period,state.promo].some(v=>Date.parse(v)>Date.parse(dashboard.at));
+ const allowed=state.paused?{resume:labels.resume}:protectedPeriod?{pause:labels.pause}:{extend:labels.extend,grant:labels.grant,pause:labels.pause};
+ if(protectedPeriod&&!state.paused)form.append(box("p","muted","Période protégée. Aucun essai ou accès gratuit ne peut la remplacer."));
+ const op=selectField(form,"Action",allowed,Object.keys(allowed)[0]);
+ const plan=selectField(form,"Formule offerte",{starter:"Starter",business:"Business",premium:"Premium"},state.plan||"starter");
+ const daysLabel=el("label","Durée en jours (1 à 90)"),days=el("input");
+ days.type="number";days.min="1";days.max="90";days.value="7";days.required=true;daysLabel.append(days);form.append(daysLabel);
+ const why=el("label","Motif pour le journal"),reason=el("textarea");
+ reason.minLength=3;reason.maxLength=300;reason.required=true;why.append(reason);form.append(why);
+ const submit=box("button","primary","Vérifier et confirmer"),note=box("p","danger");
+ note.setAttribute("role","status");form.append(submit,note);
+ op.onchange=()=>{plan.parentNode.hidden=plan.disabled=op.value!=="grant";daysLabel.hidden=days.disabled=!["grant","extend"].includes(op.value)};op.onchange();
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(!authorized||busy||reason.value.trim().length<3){note.textContent="Indiquez un motif précis.";return}
+  const action=op.value;
+  if(action==="pause"&&!confirm("Suspendre l’accès de ce commerce peut interrompre son activité. Continuer ?"))return;
+  const args={shop:s.id,operation:action,expected_state:state,reason_text:reason.value.trim(),days_count:days.disabled?null:Number(days.value),plan_name:plan.disabled?null:plan.value};
+  const description=[s.name,s.city,s.id,label(action),args.plan_name&&label(args.plan_name),args.days_count&&args.days_count+" jours",args.reason_text].filter(Boolean).join(" · ");
+  if(!confirm(description+"\nConfirmer cette modification d’accès ?"))return;
+  run(async()=>{
+   const g=generation;submit.disabled=true;
+   try{
+    await callDesk("pilot_change_v5",args,g);
+    if(g!==generation)return;
+    drawer.close();msg("Action enregistrée dans le journal.");await refreshDesk();
+   }catch(err){
+    if(g!==generation)return;
+    if(["42501","PGRST301"].includes(err.code))throw err;
+    note.textContent="Modification non confirmée. Vérifiez le journal et actualisez la fiche. Les périodes payées ou promotionnelles sont protégées.";
+    notice(note.textContent,true);
+   }
+  });
+ };
+}
+async function ticketAction(t,action,extra={}){
+ const g=generation;
+ const result=await callDesk("sama_support_v7",{p_data:{side:"founder",action,id:t.id,revision:t.revision,...extra}},g);
+ if(g!==generation||!result)return;
+ tickets=result.tickets;renderDesk();
+ if(tab!=="support"||(action!=="read"&&!drawer.open))return;
+ const current=tickets.find(x=>x.id===t.id);
+ if(!current)return;
+ modal("#"+current.num+" · "+current.subject);
+ drawer.append(el("p",current.name+" · "+label(current.category)+(current.rating?" · "+current.rating+"/5":"")));
+ for(const m of result.messages||[]){
+  const entry=box("div","prospect");
+  entry.append(el("strong",m.author==="founder"?"Fondateur":"Commerce"),box("p","deskText",m.kind==="manage"?m.body.split("/").map(label).join(" · "):m.body),box("small","muted",date(m.at,true)));
+  drawer.append(entry);
+ }
+ const status=selectField(drawer,"État",{open:"Ouvert",progress:"En cours",waiting:"En attente",resolved:"Résolu"},current.status);
+ const priority=selectField(drawer,"Priorité",{normal:"Normale",high:"Haute",urgent:"Urgente"},current.priority);
+ const reply=el("textarea"),l=el("label","Réponse au commerce"),error=box("p","danger");
+ error.setAttribute("role","status");reply.maxLength=2000;l.append(reply);
+ function send(kind,data){
+  if(busy||!authorized||g!==generation)return;
+  if(!confirm((kind==="reply"?"Envoyer la réponse à ":"Modifier le ticket de ")+current.name+" · #"+current.num+" ?"))return;
+  run(async()=>{
+   try{await ticketAction(current,kind,data)}
+   catch(e){
+    if(["42501","PGRST301"].includes(e.code))throw e;
+    error.textContent="Action non confirmée. Actualisez le ticket avant de réessayer.";
+    if(g===generation)notice(error.textContent,true);
+   }
+  });
+ }
+ drawer.append(button("Appliquer l’état et la priorité",()=>send("manage",{status:status.value,priority:priority.value})),l,button("Envoyer la réponse",()=>{
+  const body=reply.value.trim();
+  if(body)send("reply",{body});else error.textContent="Écrivez une réponse.";
+ }),error);
+}
+for(const [key,title] of Object.entries(tabs)){
+ const b=button(title,()=>{if(authorized)changeTab(key)});b.dataset.tab=key;$("deskNav").append(b);
+}
+$("deskReload").onclick=()=>{if(authorized)run(refreshDesk)};
+window.addEventListener("pagehide",()=>{if(authorized){clear();void client.auth.signOut({scope:"local"})}});
 if(!window.supabase){msg("Le module de connexion n’a pas chargé.",true);return}client=window.supabase.createClient("https://pumazxowmymwmfthlbqw.supabase.co","sb_publishable_P2l8NGP6cJPBoWvburtXCg_mz7HI1kL",{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,storageKey:"sama-founder-crm-v107"}});
-$("waClose").onclick=()=>$("waDialog").close();$("waDialog").addEventListener("close",()=>{$("waStatus").textContent="";$("waDraft").value="";$("waRecipient").textContent="";$("waLink").removeAttribute("href")});$("waCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("waDraft").value);if($("waDialog").open)$("waStatus").textContent="Message copié."}catch{$("waDraft").focus();$("waDraft").select();$("waStatus").textContent="Sélectionnez et copiez le texte manuellement."}};$("loginForm").onsubmit=e=>{e.preventDefault();run(async()=>{const {error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});$("password").value="";if(error)throw error;try{await load();msg("Accès fondateur confirmé.")}catch(e){clear();await client.auth.signOut();msg("Accès fondateur non confirmé : "+(e.message||"connexion impossible"),true)}})};
-$("logout").onclick=async()=>{clear();await client.auth.signOut();msg("Déconnecté.")};client.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT")clear()});$("agendaRefresh").onclick=()=>run(load);$("agendaFilter").onchange=drawAgenda;$("refresh").onclick=()=>run(load);$("new").onclick=()=>edit(null);$("cancel").onclick=()=>{$("editor").hidden=true;editing=null;$("editForm").reset()};$("search").oninput=draw;$("filter").onchange=draw;$("prev").onclick=()=>run(async()=>{offset=Math.max(0,offset-200);await load()});$("next").onclick=()=>run(async()=>{offset+=200;await load()});$("editForm").onsubmit=e=>{e.preventDefault();if(!authorized)return;run(async()=>{const g=generation,payload=Object.fromEntries(new FormData(e.target));payload.action=editing?"update":"create";if(editing)payload.id=editing;await rpc(payload);if(g!==generation)return;$("editor").hidden=true;editing=null;e.target.reset();await load();msg("Fiche enregistrée.")})};$("contactForm").onsubmit=e=>{e.preventDefault();if(!authorized||!activeHistory)return;run(async()=>{const p=activeHistory,g=generation;await rpc({action:"contact",id:p.id,detail:$("detail").value.trim()});if(g!==generation)return;$("detail").value="";await history(p);await load();msg("Échange enregistré.")})};$("closeHistory").onclick=()=>{$("history").hidden=true;activeHistory=null;$("events").replaceChildren()};})();
+$("waClose").onclick=()=>$("waDialog").close();$("waDialog").addEventListener("close",()=>{$("waStatus").textContent="";$("waDraft").value="";$("waRecipient").textContent="";$("waLink").removeAttribute("href")});$("waCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("waDraft").value);if($("waDialog").open)$("waStatus").textContent="Message copié."}catch{$("waDraft").focus();$("waDraft").select();$("waStatus").textContent="Sélectionnez et copiez le texte manuellement."}};$("loginForm").onsubmit=e=>{e.preventDefault();run(async()=>{const {error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});$("password").value="";if(error)throw error;try{await load();if(authorized){renderDesk();await refreshDesk();if(authorized)msg("Accès fondateur confirmé.")}}catch(e){clear();await client.auth.signOut({scope:"local"});msg("Accès fondateur non confirmé : "+(e.message||"connexion impossible"),true)}})};
+$("logout").onclick=async()=>{clear();await client.auth.signOut({scope:"local"});msg("Déconnecté.")};client.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT")clear()});$("agendaRefresh").onclick=()=>run(load);$("agendaFilter").onchange=drawAgenda;$("refresh").onclick=()=>run(load);$("new").onclick=()=>edit(null);$("cancel").onclick=()=>{$("editor").hidden=true;editing=null;$("editForm").reset()};$("search").oninput=draw;$("filter").onchange=draw;$("prev").onclick=()=>run(async()=>{offset=Math.max(0,offset-200);await load()});$("next").onclick=()=>run(async()=>{offset+=200;await load()});$("editForm").onsubmit=e=>{e.preventDefault();if(!authorized)return;run(async()=>{const g=generation,payload=Object.fromEntries(new FormData(e.target));payload.action=editing?"update":"create";if(editing)payload.id=editing;await rpc(payload);if(g!==generation)return;$("editor").hidden=true;editing=null;e.target.reset();await load();msg("Fiche enregistrée.")})};$("contactForm").onsubmit=e=>{e.preventDefault();if(!authorized||!activeHistory)return;run(async()=>{const p=activeHistory,g=generation;await rpc({action:"contact",id:p.id,detail:$("detail").value.trim()});if(g!==generation)return;$("detail").value="";await history(p);await load();msg("Échange enregistré.")})};$("closeHistory").onclick=()=>{$("history").hidden=true;activeHistory=null;$("events").replaceChildren()};})();
 </script></body></html>
