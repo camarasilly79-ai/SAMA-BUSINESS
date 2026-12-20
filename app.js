@@ -65,7 +65,11 @@ async function verifyConnection(){
   try{return await active}finally{if(networkProbe===active)networkProbe=null}
 }
 window.addEventListener("offline",()=>recordReachability(false));
-window.addEventListener("online",()=>{networkRevision++;networkProbe=null;void verifyConnection()});
+window.addEventListener("online",()=>{
+ networkRevision++;networkProbe=null;
+ const alreadyReachable=!serviceUnavailable;
+ void verifyConnection().then(ok=>{if(ok&&alreadyReachable)resumeProfileSync()});
+});
 window.addEventListener("sama:reconnected",()=>{
   refreshConnectionStatus();
   resumeProfileSync();
@@ -89,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117.1")};
-     reg.active.postMessage("check-117.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117.2")};
+     reg.active.postMessage("check-117.2",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -975,12 +979,14 @@ async function drainPending(manual=false){
     const syncBusiness = currentBusinessId, syncProfile = window.SamaStaffSession.getActiveProfile();
     if (!["owner","manager","cashier"].includes(syncProfile?.role)) return;
     const operations = await all("sync_queue");
-    operations.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    const rank=op=>op.action==="open_register_offline"?-1:op.action==="close_register_offline"?1:0;
+    operations.sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)||rank(a)-rank(b));
+    const blockedOperations=operations.filter(op=>op.status==="blocked");
     for (const operation of operations) {
       if (currentBusinessId !== syncBusiness || window.SamaStaffSession.getActiveProfile() !== syncProfile) break;
       if (operation?.business_id === syncBusiness && operation?.payload && operation.action === "close_register_offline") {
         const day = operation.business_date||getDakarDateKey(new Date(operation.payload.occurred_at));
-        if (operations.some(op => op.status === "blocked" && blocksClosing(op,syncBusiness,day,true))) break;
+        if (blockedOperations.some(op => blocksClosing(op,syncBusiness,day,true))) break;
       }
       if (!operation?.id || !operation.entity || !operation.action || !operation.payload) {
         console.warn("Opération de synchronisation invalide :", operation);
@@ -1130,14 +1136,34 @@ async function showSyncRecovery(){
    list.replaceChildren();
    const blocked=rows.filter(r=>r.status==="blocked").length;
    status.textContent=rows.length?(rows.length-blocked)+t(" en attente · "," pending · "," ci xaar · ")+blocked+t(" à vérifier"," to review"," yu war a seet"):t("Aucune opération en attente.","Nothing pending.","Amul lu ci xaar.");
-   for(const row of rows.slice(0,50)){
+   rows.sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+   const first=rows.find(r=>["open_register_offline","submit_purchase","process_sale_return"].includes(r.action)&&r.payload?.occurred_at);
+   if(first){
+     const deadline=Date.parse(first.payload.occurred_at)+35*86400000;
+     if(Number.isFinite(deadline))status.textContent+=" · "+t("Première échéance de transmission","First upload deadline","Bés bu njëkk bi war a yónnee")+" · "+new Date(deadline).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"});
+   }
+   let cursor=0;
+   function more(){
+    if(!valid()||!dlg.open)return;
+    const next=rows.slice(cursor,cursor+50);
+    cursor+=next.length;
+    for(const row of next){
     const line=document.createElement("p");
     line.textContent=(row.status==="blocked"?"⚠ ":"◷ ")+(types[row.entity]||t("Rapport","Report","Ràppoor"))+" · "+new Date(row.createdAt).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"});
     if(row.operator_id&&row.operator_id!==profile.id)line.textContent+=" · "+t("Profil d’origine requis","Original profile required","Dellul ci profil bi");
     list.append(line);
+    }
+    if(cursor<rows.length){
+     const button=document.createElement("button");
+     button.type="button";button.className="button secondary";
+     button.textContent=t("Voir la suite","Show more","Gis li ci des")+" · "+(rows.length-cursor);
+     button.onclick=()=>{button.remove();more()};
+     list.append(button);
+    }
    }
+   more();
    if(blocked)status.textContent+=". "+t("Les opérations bloquées restent sur cet appareil. Vérifiez l’historique avant de les ressaisir.","Blocked items stay here. Check history before entering them again.","Seetal taarix bi bala ngay bindaat.");
-   if(!samaOnline())status.textContent+=" "+t("Reprise au retour d’Internet.","Resumes online.","Dina yeesu bu Internet dellusee.");
+   if(!samaOnline())status.textContent+=" "+t("Au retour du réseau, rouvrez le profil d’origine si le PIN est demandé.","Reopen the original profile if a PIN is requested on reconnect.","Bu internet dellusee, duggalaat ci profil bi ak PIN bi su ko la laajee.");
    retry.hidden=!rows.length;
   }catch{status.textContent=t("Vérification impossible. Gardez les données locales.","Check failed. Keep local data.","Bul far xibaar yi.")}
   finally{retry.disabled=false}
@@ -1169,7 +1195,10 @@ function resumeProfileSync() {
     .finally(()=>{reconnectTask=null;refreshConnectionStatus()});
   return reconnectTask;
 }
-window.addEventListener("online",resumeProfileSync);
+// After iOS suspends a tab, probe before asking for a fresh PIN.
+window.addEventListener("pageshow",event=>{
+  if(event.persisted && navigator.onLine)void verifyConnection().then(ok=>{if(ok)resumeProfileSync()});
+});
 document.addEventListener("visibilitychange",()=>{
   const session=window.SamaStaffSession;
   if(!document.hidden && (window.samaOnline?.()??navigator.onLine) && session?.getActiveProfile() && !session.getSessionToken())resumeProfileSync();
@@ -10949,6 +10978,22 @@ async function openSelectedProfile(profile) {
   $("profileSelectionSection")?.classList.add("hidden");
   $("profilePinSection")?.classList.remove("hidden");
 
+  const extendedBox=$("longOfflineBox");
+  if(extendedBox){
+    $("longOffline").onchange=()=>{
+      if($("longOffline").checked&&navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+    };
+    $("longOffline").checked=false;
+    const now=Date.now(),sub=currentSubscription;
+    const promo=sub?.promo_plan&&Date.parse(sub.promo_started_at)<=now&&now<Date.parse(sub.promo_ends_at);
+    extendedBox.hidden=profile.role!=="owner"||!navigator.onLine||sub?.status!=="active"||!!promo||
+      !(Date.parse(sub?.current_period_end)>now+7*86400000);
+    $("longOfflineTitle").textContent=offlineCopy("Hors ligne jusqu’à 30 jours","Offline for up to 30 days","Liggéey te amul internet ba 30 fan");
+    $("longOfflineHelp").textContent=offlineCopy(
+      "Appareil personnel uniquement. Limité à la fin de l’abonnement. Sans cette option, 7 jours maximum. Un blocage à distance nécessite une reconnexion.",
+      "Personal device only. Access ends with the subscription. Default maximum is 7 days. Remote blocking requires reconnection.",
+      "Ci sa telefon rekk, ba sa abonmaa jeex. Su ko tànnul, 7 fan. Fàww internet dellusi ngir tëj jumtukaay bi.");
+  }
   const firstPin = profile.role==="owner" && !!currentBusinessId &&
     window.samaNewOwnerBusiness===currentBusinessId && currentUser?.id===profile.id;
   window.samaOwnerPinSetupPending=firstPin;
@@ -11672,7 +11717,8 @@ async function verifyOfflineAuthorization(ticket, identity, now=Date.now(), publ
       claims.user_id!==identity.user_id || claims.business_id!==identity.business_id ||
       claims.staff_id!==identity.staff_id || claims.device_id!==identity.device_id ||
       !Number.isSafeInteger(claims.issued) || !Number.isSafeInteger(claims.expires) ||
-      claims.expires<=claims.issued || claims.expires-claims.issued>7*86400000 ||
+      claims.expires<=claims.issued || claims.expires-claims.issued>
+        (claims.extended===true && claims.role==="owner" && claims.user_id===claims.staff_id ? 30 : 7)*86400000 ||
       now<claims.issued || now>=claims.expires) return null;
     return claims;
   } catch(_) { return null; }
@@ -11888,6 +11934,8 @@ async function authenticate(payload) {
   }
   async function loginOwner(pin) {
     return authenticate({
+      long_offline:document.getElementById("longOfflineBox")?.hidden===false &&
+        document.getElementById("longOffline")?.checked===true,
       action: "verify_pin",
       identity: "owner",
       pin: String(pin)
@@ -12154,9 +12202,15 @@ window.SamaGateway = (function () {
       if (business !== currentBusinessId || token !== getSessionToken()) {
         throw new Error("Session modifiée. Actualisez les données.");
       }
-      const response = await fetch(
+      // A stalled mobile request must release the sync lock. Only queued, idempotent writes retry.
+      const controller=typeof AbortController==="function"?new AbortController():null;
+      const timeout=controller?setTimeout(()=>controller.abort(),action.startsWith("backup_")?90000:30000):null;
+      let response,result;
+      try{
+        response = await fetch(
         config.url + "/functions/v1/sama-data-gateway",
         {
+          signal:controller?.signal,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -12171,8 +12225,15 @@ window.SamaGateway = (function () {
         }
       );
 
+        result=await response.json();
+      }catch(error){
+        if(!response||controller?.signal.aborted){
+          if(currentBusinessId===business && token===getSessionToken())recordReachability(false);
+          throw Object.assign(Error("Connexion interrompue. Vérifiez la synchronisation avant de réessayer."),{retryable:true});
+        }
+        throw error;
+      }finally{if(controller)clearTimeout(timeout)}
       if(navigator.onLine)recordReachability(true);
-      const result = await response.json();
 
       if (!response.ok || !result.success) {
         const error = new Error(

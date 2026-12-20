@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=117" defer></script>
 <script src="pilot.js?v=116.4" defer></script>
-<script src="app.js?v=117.1" defer></script>
+<script src="app.js?v=117.2" defer></script>
 <script src="commerce.js?v=116.4" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=116.6">
 <script src="quick-sale.js?v=116.6" defer></script>
@@ -354,6 +354,11 @@ body [data-sb-pulse][hidden]{display:none!important}
       class="hidden"
     >
 
+    <div id="longOfflineBox" hidden style="padding:12px;border-radius:14px;background:#edf6f1;color:#123c32;margin:12px 0">
+      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="longOffline" style="width:22px;height:22px;flex:none">
+        <span id="longOfflineTitle">Accès hors ligne prolongé</span></label>
+      <small id="longOfflineHelp"></small>
+    </div>
     <button type="submit">Valider et accéder</button>
 
     <p id="profilePinMessage"

@@ -803,3 +803,69 @@ test("seven offline days deliver all confirmed reports in one sync and retry onl
  assert.equal(sent.length,9);assert.equal(sent.at(-1),"reportreg2");
  assert.equal(Object.keys(d.sync_queue).length,0);
 });
+
+test("V117.2 extended offline access is opt-in, owner only and ends with entitlement",async()=>{
+ const enc=new TextEncoder(),crypto=require("node:crypto").webcrypto;
+ const keys=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
+ const pub=await crypto.subtle.exportKey("jwk",keys.publicKey);
+ const raw=fs.readFileSync("supabase/functions/manage-business-staff/index.ts","utf8");
+ const edge=require("node:module").stripTypeScriptTypes(raw.slice(raw.indexOf("const b64url="),raw.indexOf("Deno.serve")));
+ const ctx={enc,crypto,btoa,atob,TextDecoder,TextEncoder,Uint8Array,getOfflineSigningKey:async()=>keys};
+ vm.runInNewContext(edge+source.slice(source.indexOf("const SAMA_OFFLINE_PUBLIC_KEY ="),source.indexOf("window.SamaStaffSession = (function")),ctx);
+ const day=86400000,now=Date.now(),end=new Date(now+45*day).toISOString();
+ const base={allowed:true,status:"active",plan:"premium",current_period_end:end};
+ for(const [role,requested,max,extra] of [
+   ["owner",true,30,{}],["owner",false,7,{}],["manager",true,7,{}],["cashier",true,7,{}],
+   ["owner",true,7,{status:"trial",trial_ends_at:end}],["owner",true,7,{promo:true,promo_ends_at:end}],
+   ["owner",true,12,{current_period_end:new Date(now+12*day).toISOString()}]
+ ]){
+   const staff=role==="owner"?"u":"s";
+   const identity={user_id:"u",business_id:"b",staff_id:staff,device_id:"d",role,plan:"premium",sid:"sid"};
+   const ticket=await ctx.issueOfflineAuthorization({}, {...base,...extra},"u","b",staff,"d",role,"sid",requested);
+   const verified=await ctx.verifyOfflineAuthorization(ticket,identity,now+(max-1)*day,pub);
+   assert.ok(verified);assert.ok(verified.expires-verified.issued<=max*day);
+   assert.equal(await ctx.verifyOfflineAuthorization(ticket,identity,verified.expires,pub),null);
+ }
+ assert.equal(await ctx.issueOfflineAuthorization({},{...base,allowed:false},"u","b","u","d","owner","sid",true),null);
+});
+
+test("V117.2 30 days of sales, registers and reports recover after a lost acknowledgement",async()=>{
+ const {context:c,data:d,profile}=tradeFixture("owner");
+ c.navigator.onLine=true;
+ const keys=new Set(),reports=[],calls=[];
+ for(let i=30;i>=1;i--){
+   const day="2026-11-"+String(i).padStart(2,"0");
+   for(const [hour,action] of [["08","open_register_offline"],["12","create_sale_idempotent"],["19","close_register_offline"]]){
+     const id=day+hour,createdAt=day+"T"+hour+":00:00Z",sale=hour==="12";
+     if(sale)d.sales[id]={id,business_id:"A",sync_status:"pending"};
+     d.sync_queue[id]={id,createdAt,entity:sale?"sale":"cash",action,business_id:"A",business_date:day,operator_id:profile.id,
+       payload:{register_id:"r"+i,sale_id:sale?id:null,occurred_at:createdAt,opening_amount:0,counted_amount:100}};
+   }
+ }
+ c.SamaGateway.call=async(action,p)=>{
+   keys.add(p.occurred_at);calls.push(p.occurred_at);
+   if(calls.length===44)throw Error("lost acknowledgement");
+   if(p.sale_id)return {sale_id:p.sale_id};
+   return {business_id:"A",business_date:p.occurred_at.slice(0,10),register_id:p.register_id,
+     id:action==="open_register_offline"?p.register_id:"report"+p.register_id};
+ };
+ c.fakeClient={functions:{invoke:async(endpoint,{body})=>{
+   reports.push(body.report_id||body.week_end);return {data:{success:true,email_status:"sent",email_id:"ok"}};
+ }}};
+ vm.runInContext("supabaseClient=fakeClient",c);
+ await c.syncPendingOperations();assert.equal(calls.length,44);
+ await c.syncPendingOperations(true);await c.syncPendingOperations();
+ assert.equal(calls[43],calls[44]);assert.equal(calls.length,91);assert.equal(keys.size,90);
+ assert.equal(new Set(reports).size,35);assert.equal(reports.length,35);
+ assert.equal(Object.keys(d.sync_queue).length,0);
+});
+test("V117.2 a stalled gateway request releases the queue and keeps the sale reference",async()=>{
+ const {context:c,data:d}=sandbox78("owner");
+ Object.assign(c,{Event,AbortController,setTimeout:fn=>{queueMicrotask(fn);return 1},clearTimeout(){}});
+ c.SamaGateway=c.realGateway;
+ c.fetch=async(_,o)=>new Promise((_,reject)=>o.signal.addEventListener("abort",()=>reject(Error("timeout"))));
+ d.sync_queue.s={id:"s",business_id:"A",entity:"sale",action:"create_sale_idempotent",payload:{sale_id:"s"}};
+ await c.syncPendingOperations();
+ assert.equal(c.__samaSyncRunning,false);assert.equal(d.sync_queue.s.payload.sale_id,"s");
+ assert.equal(d.sync_queue.s.status,"pending");assert.equal(c.samaOnline(),false);
+});

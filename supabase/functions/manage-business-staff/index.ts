@@ -67,13 +67,15 @@ async function getOfflineSigningKey(admin: any): Promise<CryptoKeyPair> {
   return offlineSigningKey;
 }
 const b64url=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
-async function issueOfflineAuthorization(admin:any, entitlement:any, userId:string,businessId:string,staffId:string,deviceId:string,role:string,sid:string) {
+async function issueOfflineAuthorization(admin:any, entitlement:any, userId:string,businessId:string,staffId:string,deviceId:string,role:string,sid:string,requestLong=false) {
   const now=Date.now();
   const end=Date.parse(entitlement.promo?entitlement.promo_ends_at:entitlement.status==="trial"?entitlement.trial_ends_at:entitlement.current_period_end);
-  const expires=Math.min(now+7*86400000,end);
+  const extended=requestLong===true && role==="owner" && staffId===userId &&
+    entitlement.status==="active" && !entitlement.promo;
+  const expires=Math.min(now+(extended?30:7)*86400000,end);
   if(!entitlement.allowed || !Number.isFinite(expires) || expires<=now) return null;
   const keys=await getOfflineSigningKey(admin);
-  const payload=b64url(enc.encode(JSON.stringify({version:2,role,sid,plan:String(entitlement.plan||"starter").toLowerCase(),user_id:userId,business_id:businessId,staff_id:staffId,device_id:deviceId,issued:now,expires})));
+  const payload=b64url(enc.encode(JSON.stringify({version:2,extended,role,sid,plan:String(entitlement.plan||"starter").toLowerCase(),user_id:userId,business_id:businessId,staff_id:staffId,device_id:deviceId,issued:now,expires})));
   const signature=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},keys.privateKey,enc.encode(payload));
   return {payload,signature:b64url(new Uint8Array(signature)),public_key:await crypto.subtle.exportKey("jwk",keys.publicKey)};
 }
@@ -354,7 +356,7 @@ Deno.serve(async (req: Request) => {
       let offline_authorization=null;
       try {
         const sid=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).session_id;
-        if(sid && !direct) offline_authorization=await issueOfflineAuthorization(admin,planEntitlement,auth.user.id,businessId,profile.id,deviceId,profile.role,sid);
+        if(sid && !direct) offline_authorization=await issueOfflineAuthorization(admin,planEntitlement,auth.user.id,businessId,profile.id,deviceId,profile.role,sid,body.long_offline===true);
       } catch {console.error("Offline authorization unavailable");}
       return json({ success: true, profile, device_id: deviceId, ...issued, offline_authorization });
     }
