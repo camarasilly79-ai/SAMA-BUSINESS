@@ -29,7 +29,7 @@ const ui = new Function("currentSubscription","window",
 const actions = new Function(part(gateway,"const allowedActions","Deno.serve")+"return allowedActions")();
 const viewer = "get_products get_categories get_expenses get_cash_registers get_daily_reports".split(" ");
 const cashier = [...viewer,..."get_sales get_sale_returns create_sale create_sale_idempotent create_cart_sale process_sale_return open_register close_register open_register_offline close_register_offline get_cash_purchase_total".split(" ")];
-const ownerOnly = "get_report_settings save_report_settings get_weekly_recipients add_weekly_recipient remove_weekly_recipient get_team_activity".split(" ");
+const ownerOnly = "backup_list backup_read backup_create backup_restore get_report_settings save_report_settings get_weekly_recipients add_weekly_recipient remove_weekly_recipient get_team_activity".split(" ");
 const advanced = "pay_supplier get_supplier_debts submit_purchase get_purchases get_inventory_reports get_inventory_overview submit_inventory_count get_business_dashboard get_team_activity create_cart_sale".split(" ");
 (async()=>{
   const futureRules=rules.replace("const allowedActions = new Set([",'const allowedActions = new Set(["future_test",');

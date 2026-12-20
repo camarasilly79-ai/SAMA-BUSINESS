@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117")};
-     reg.active.postMessage("check-117",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117.1")};
+     reg.active.postMessage("check-117.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2371,8 +2371,116 @@ async function saveBusinessSettings(event) {
 }
 
 // Owner recovery uses the normal authenticated gateway and local outbox.
+let archiveEpoch=0, archiveSelection=null;
+function closeArchive(){
+ archiveEpoch++;
+ archiveSelection=null;
+ for(const id of ["archiveList","archiveProduct","archiveState","archiveSummary","archivePreview"])$(id)?.replaceChildren();
+ if($("archiveView"))$("archiveView").hidden=true;
+ if($("archivePanel"))$("archivePanel").hidden=true;
+}
+function archiveCurrent(ctx){
+ return ctx && ctx.epoch===archiveEpoch && ctx.shop===currentBusinessId &&
+   ctx.profile?.role==="owner" && ctx.profile===window.SamaStaffSession?.getActiveProfile?.() &&
+   !!window.SamaStaffSession.getSessionToken();
+}
+function validShopArchive(a,shop,id){
+ const keys=["categories","products","sales","sale_items","sale_returns","expenses","stock_movements","cash_registers","cash_movements","customers","suppliers","stock_purchases","stock_purchase_payments","inventory_reports","daily_reports","weekly_reports","business_periodic_reports","commerce_records","credit_receipts"];
+ if(!shop||!id||a?.format!=="sama-1171"||a.business_id!==shop||a.id!==id||!a.counts||!a.data||Object.keys(a.data).length!==keys.length)return false;
+ if(!keys.every(k=>Array.isArray(a.data[k])&&a.data[k].length===a.counts[k]))return false;
+ const sales=new Set(a.data.sales.map(s=>s.id));
+ return keys.every(k=>a.data[k].every(r=>k==="sale_items"?sales.has(r?.sale_id):r?.business_id===shop));
+}
+function archivePreview(){
+ const c=archiveSelection;
+ $("archiveRestore").disabled=true;
+ $("archivePreview").textContent="";
+ if(!archiveCurrent(c))return;
+ const item=c.products.get($("archiveProduct").value);
+ if(!item)return;
+ const line=p=>p.name+" · "+formatMoney(p.sale_price)+" · seuil "+p.low_stock_threshold;
+ $("archivePreview").textContent="Actuel · "+line(item.live)+"\nSauvegarde · "+line(item.old);
+ $("archiveRestore").disabled=!item.live.updated_at||line(item.live)===line(item.old);
+}
+async function runArchive(action){
+ const profile=window.SamaStaffSession?.getActiveProfile?.(),shop=currentBusinessId;
+ const panel=$("archivePanel");
+ if(!panel)return;
+ if(!shop||profile?.role!=="owner"){closeArchive();return}
+ const state=$("archiveState"),list=$("archiveList"),view=$("archiveView");
+ const selected=archiveSelection;
+ const ref=list.value;
+ const item=selected?.products.get($("archiveProduct").value);
+ if(action==="backup_restore"&&(!archiveCurrent(selected)||!item||selected.copy.id!==ref||$("archiveRestore").disabled||
+   !confirm("Restaurer cette fiche dans "+currentBusinessName+" ?\n"+$("archivePreview").textContent)))return;
+ const ctx={profile,shop,epoch:++archiveEpoch};
+ const guard=()=>{if(!archiveCurrent(ctx))throw Error("Session modifiée.")};
+ panel.hidden=false;archiveSelection=null;view.hidden=true;
+ const buttons=[list,$("archiveRead"),$("archiveCreate"),$("archiveRestore"),$("backupRun")];
+ buttons.forEach(b=>b.disabled=true);
+ state.textContent="Vérification…";
+ let restored=false;
+ try{
+  if(!(window.samaOnline?.()??navigator.onLine)||!window.SamaStaffSession.getSessionToken())throw Error("Rouvrez l’espace propriétaire avec Internet.");
+  if(["backup_create","backup_restore"].includes(action)){
+    await restorePending(shop,true);guard();
+    const pending=(await all("sync_queue")).some(o=>o.business_id===shop);
+    guard();
+    if(pending||window.__samaSyncRunning)throw Error("Terminez la synchronisation de cette boutique avant de continuer.");
+  }
+  const data=await window.SamaGateway.call(action,{ref:ref||null,...(action==="backup_restore"?{product_id:item.live.id,version:item.live.updated_at}:{})});
+  guard();
+  if(data?.business_id!==shop)throw Error("Copie non vérifiée.");
+  if(action==="backup_restore"){
+   if(data.product?.id!==item.live.id)throw Error("Restauration non confirmée.");
+   restored=true;
+   if(!await syncProductsFromCloud())throw Error();
+   guard();await render();guard();
+   state.textContent="Fiche restaurée. Le stock actuel est conservé.";
+  }else if(action==="backup_read"){
+   if(!validShopArchive(data,shop,ref))throw Error("Copie incomplète ou incompatible.");
+   const live=await window.SamaGateway.call("get_products");guard();
+   const now=new Map(live.filter(p=>p.business_id===shop&&p.is_active).map(p=>[p.id,p]));
+   const products=new Map(data.data.products.filter(p=>p.is_active&&now.has(p.id)).map(old=>[old.id,{old,live:now.get(old.id)}]));
+   const select=$("archiveProduct");
+   select.replaceChildren(new Option(products.size?"Choisir un produit":"Aucun produit actif commun",""));
+   for(const [id,p] of products)select.add(new Option(p.live.name+" · "+id.slice(0,6),id));
+   const n=data.counts;
+   $("archiveSummary").textContent=n.products+" produits · "+n.sales+" ventes · "+n.expenses+" dépenses · "+n.cash_registers+" caisses · "+n.stock_purchases+" achats · "+n.daily_reports+" rapports journaliers";
+   archiveSelection={...ctx,copy:data,products};view.hidden=false;
+   state.textContent="Copie vérifiée. Aucune modification appliquée.";
+  }else{
+   if(!Array.isArray(data.history))throw Error("Historique indisponible.");
+   list.replaceChildren();
+   for(const row of data.history)list.add(new Option(new Date(row.saved_at).toLocaleString("fr-FR",{timeZone:"Africa/Dakar"})+" · "+(row.kind==="daily"?"Automatique":"Manuelle"),row.id));
+   if(data.created)list.value=data.created;
+   state.textContent=data.created?"Copie manuelle enregistrée.":list.value?"Choisissez une copie à vérifier.":"Aucune copie disponible.";
+  }
+ }catch(e){
+   if(ctx.epoch===archiveEpoch)state.textContent=restored?"Fiche restaurée sur le serveur. Actualisez les produits.":e.message||"Vérification impossible.";
+ }finally{
+   if(ctx.epoch===archiveEpoch){
+    buttons.forEach(b=>b.disabled=false);
+    $("archiveRead").disabled=!list.value;
+    archivePreview();
+   }
+ }
+}
+$("archiveList")?.addEventListener("change",()=>{archiveSelection=null;$("archiveView").hidden=true;$("archiveState").textContent=""});
+$("archiveProduct")?.addEventListener("change",archivePreview);
+for(const [id,action] of [["archiveCreate","backup_create"],["archiveRead","backup_read"],["archiveRestore","backup_restore"]])
+ $(id)?.addEventListener("click",()=>runArchive(action));
+$("archiveDownload")?.addEventListener("click",()=>{
+ const c=archiveSelection;
+ if(!archiveCurrent(c)||!confirm("Fichier non chiffré contenant les données commerciales et les coordonnées clients. Enregistrez-le dans un espace privé. Continuer ?"))return;
+ const url=URL.createObjectURL(new Blob([JSON.stringify(c.copy)],{type:"application/json"}));
+ const a=document.createElement("a");a.href=url;a.download="SAMA-"+c.copy.saved_at.slice(0,10)+"-"+c.copy.id.slice(0,8)+".json";
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+});
+
 let backupEpoch=0;
 function resetShopBackup(){
+ closeArchive();
  ++backupEpoch;
  for(const id of ["backupShop","backupState","backupCount"])if($(id))$(id).textContent="";
  if($("backupRun"))$("backupRun").disabled=false;
@@ -2454,7 +2562,11 @@ function setupSettingsNavigation() {
         panel.hidden = !active;
         panel.classList.toggle("active", active);
       });
-      if (name === "backup") void checkShopBackup(false);
+      closeArchive();
+      if (name === "backup") {
+        void checkShopBackup(false);
+        void runArchive("backup_list");
+      }
       if (name === "business") loadBusinessSettings();
       if (name === "team") loadStaffSettings();
       if (name === "security") loadSecuritySettings();

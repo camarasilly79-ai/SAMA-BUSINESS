@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=117" defer></script>
 <script src="pilot.js?v=116.4" defer></script>
-<script src="app.js?v=117" defer></script>
+<script src="app.js?v=117.1" defer></script>
 <script src="commerce.js?v=116.4" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=116.6">
 <script src="quick-sale.js?v=116.6" defer></script>
@@ -963,6 +963,25 @@ body [data-sb-pulse][hidden]{display:none!important}
                 <p id="backupCount" data-sama-user-text></p>
                 <button type="button" class="primary" id="backupRun" style="width:100%;min-height:52px;white-space:normal">Synchroniser et récupérer</button>
                 <button type="button" id="backupReview" hidden style="width:100%;min-height:48px;margin-top:8px">Voir les opérations en attente</button>
+              </div>
+              <div id="archivePanel" class="panel" hidden style="margin-top:18px;overflow-wrap:anywhere">
+                <h3>Historique des sauvegardes</h3>
+                <p>Chaque jour à 2 h (Dakar), une copie des données synchronisées est conservée. Les 7 dernières copies quotidiennes et les 3 dernières copies manuelles restent disponibles.</p>
+                <button type="button" id="archiveCreate" style="width:100%;min-height:48px;white-space:normal">Sauvegarder maintenant</button>
+                <p id="archiveState" role="status" data-sama-user-text></p>
+                <label for="archiveList">Copie de cette boutique</label>
+                <select id="archiveList" style="width:100%"></select>
+                <button type="button" id="archiveRead" class="secondary-button">Vérifier et ouvrir</button>
+                <div id="archiveView" hidden>
+                  <p id="archiveSummary" data-sama-user-text></p>
+                  <button type="button" class="secondary-button" id="archiveDownload">Télécharger la copie JSON</button>
+                  <h4>Restaurer une fiche produit</h4>
+                  <p>Seuls le nom, le prix de vente et le seuil d’alerte seront rétablis. Le stock, le coût d’achat, les ventes et la caisse ne changent pas.</p>
+                  <label for="archiveProduct">Produit actif</label>
+                  <select id="archiveProduct" style="width:100%"></select>
+                  <p id="archivePreview" data-sama-user-text style="white-space:pre-line"></p>
+                  <button type="button" id="archiveRestore" disabled>Restaurer cette fiche</button>
+                </div>
               </div>
               <p>Sur chaque ancien appareil, synchronisez chaque boutique avant de supprimer quoi que ce soit.</p>
               <p>Sur le nouveau téléphone, connectez-vous avec le même compte, ouvrez la boutique et lancez la récupération. Seules les données déjà synchronisées sont récupérables.</p>

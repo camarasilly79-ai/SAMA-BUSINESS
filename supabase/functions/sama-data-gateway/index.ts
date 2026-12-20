@@ -10,6 +10,7 @@ const json = (body: unknown, status = 200) =>
 const enc = new TextEncoder();
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const allowedActions = new Set([
+  "backup_list","backup_read","backup_create","backup_restore",
   "pay_supplier", "get_supplier_debts", "submit_purchase", "get_purchases", "get_cash_purchase_total", "get_inventory_reports", "get_inventory_overview", "submit_inventory_count", "get_business_dashboard", "get_team_activity", "get_products", "get_categories", "get_sales", "get_sale_returns", "get_expenses",
   "get_cash_registers", "get_daily_reports", "get_periodic_reports", "create_sale", "create_expense",
   "create_cart_sale", "create_sale_idempotent", "create_expense_idempotent", "process_sale_return",
@@ -165,6 +166,7 @@ Deno.serve(async (req: Request) => {
     // après échéance afin que le commerçant conserve l'accès à son historique.
     // Toute nouvelle écriture métier est refusée tant que l'abonnement est expiré.
     const writeActions = new Set([
+      "backup_restore",
       "create_sale", "create_cart_sale", "create_sale_idempotent", "process_sale_return", "adjust_stock",
       "create_expense", "create_expense_idempotent",
       "cash_move", "open_register", "close_register", "open_register_offline", "close_register_offline",
@@ -211,7 +213,16 @@ Deno.serve(async (req: Request) => {
     if(dated && (typeof body.occurred_at!=="string" || !Number.isFinite(Date.parse(body.occurred_at))))
       return json({error:"Date invalide."},400);
 
-    if(action==="cash_move"){
+    if(action.startsWith("backup_")){
+      if(role!=="owner")return json({error:"Profil propriétaire requis."},403);
+      const {data,error}=await admin.rpc("owner_backups_1171",{
+        p_token:tokenHash,p_action:action,p_ref:body.ref||null,p_item:body.product_id||null,p_version:body.version||null
+      });
+      if(error)return json({error:error.code==="P0001"?error.message:"Copie indisponible. Actualisez la liste."},error.code==="P0001"?409:503);
+      if(!data||data.business_id!==businessId)return json({error:"Commerce incorrect."},403);
+      return new Response(JSON.stringify({success:true,data,profile:{id:session.owner_user_id,role}}),
+        {headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }else if(action==="cash_move"){
       if(!["owner","manager"].includes(role))return json({error:"Accès refusé."},403);
       if(!Number.isSafeInteger(body.amount)||body.amount<1||!["in","out"].includes(body.direction)||
         typeof body.reason!=="string"||!body.reason.trim()||body.reason.length>200||
