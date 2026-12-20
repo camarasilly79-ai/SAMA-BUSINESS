@@ -1348,6 +1348,19 @@ window.addEventListener("load",()=>{
  check();
 });
 </script>
-<div id="quickShopVeil" hidden role="status" style="position:fixed;inset:0;background:#123c32e8;color:white;z-index:99999;text-align:center;padding-top:35vh;font-size:20px">Changement de boutique…</div><style>#quickShop[hidden],#quickShopVeil[hidden]{display:none!important}</style></body>
+<div id="quickShopVeil" hidden role="status" style="position:fixed;inset:0;background:#123c32e8;color:white;z-index:99999;text-align:center;padding-top:35vh;font-size:20px">Changement de boutique…</div><style>#quickShop[hidden],#quickShopVeil[hidden]{display:none!important}</style><script>
+// Lien de la vitrine, y compris pendant la transition du cache PWA.
+if(location.search==='?inscription=1'&&!location.hash){
+ window.addEventListener('load',()=>{
+  const button=document.getElementById('authSwitch');
+  if(location.search==='?inscription=1'&&!location.hash&&button?.getClientRects().length&&
+     !document.getElementById('loginMessage')?.textContent.trim()&&navigator.onLine){
+   button.click();
+   if(document.getElementById('signupSection')?.getClientRects().length)
+    history.replaceState(null,'',location.pathname);
+  }
+ },{once:true});
+}
+</script></body>
 </html>
 
