@@ -213,3 +213,31 @@ for(const change of [false,true])test("V117.6 parallel startup after writes, pro
   release();await startup;
   assert.deepEqual(events.slice(4),change?[]:["render"]);
 });
+
+for(const barcode of [true,false])test("V118.1 product Enter and numeric next, barcode="+barcode,()=>{
+  const {ctx}=setup();
+  let focus="",saved=0,press,click;
+  const fields={};
+  for(const id of ["productName","productPrice","productCost","productStock","productBarcode","productSubmit"]){
+    fields[id]={id,value:"1",disabled:id==="productBarcode"&&!barcode,closest:()=>null,
+      reportValidity(){return id==="productBarcode"||!!this.value},focus(){focus=id},addEventListener(){}};
+  }
+  ctx.document.getElementById=id=>fields[id];
+  const button={dataset:{advance:"productCost"},setAttribute(){},addEventListener(k,f){if(k==="click")click=f}};
+  ctx.setupProductSteps({querySelectorAll:()=>[button],addEventListener(k,f){press=f},
+    requestSubmit(b){assert.equal(b,fields.productSubmit);saved++}});
+  const enter=(id,flags={})=>press({target:fields[id],key:"Enter",preventDefault(){},stopPropagation(){},...flags});
+  enter("productName",{isComposing:true});assert.equal(focus,"");
+  enter("productName");assert.equal(focus,"productPrice");
+  fields.productPrice.value="";enter("productPrice");assert.equal(focus,"productPrice");
+  fields.productPrice.value="250";enter("productPrice");assert.equal(focus,"productCost");
+  click();assert.equal(focus,"productStock");
+  enter("productStock",{repeat:true});assert.equal(saved,0);
+  enter("productStock");
+  if(barcode){
+    assert.equal(focus,"productBarcode");enter("productBarcode");
+    assert.equal(focus,"productSubmit");assert.equal(saved,0);
+    fields.productBarcode.value="";enter("productBarcode");
+  }
+  assert.equal(saved,1);
+});

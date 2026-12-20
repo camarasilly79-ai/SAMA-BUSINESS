@@ -93,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-118")};
-     reg.active.postMessage("check-118",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-118.1")};
+     reg.active.postMessage("check-118.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -5896,6 +5896,50 @@ function renderRecent(sales, expenses) {
    ============================================================ */
 
 let productSaving=false;
+function setupProductSteps(form){
+  if(!form)return;
+  const order=["productName","productPrice","productCost","productStock","productBarcode"];
+  const next=input=>order.slice(order.indexOf(input.id)+1).map(id=>$(id))
+    .find(field=>field && !field.disabled && !field.closest("[hidden]"));
+  function advance(input){
+    if(productSaving || form.inert || !input.reportValidity())return;
+    if(input.id==="productName" && !input.value.trim()){
+      input.value="";
+      input.reportValidity();
+      return;
+    }
+    const field=next(input);
+    if(field){field.focus();return;}
+    // Un lecteur peut terminer la saisie du code par Entrée.
+    if(input.id==="productBarcode" && input.value.trim()){
+      $("productSubmit").focus();
+      return;
+    }
+    if(form.requestSubmit)form.requestSubmit($("productSubmit"));
+    else $("productSubmit").click();
+  }
+  form.addEventListener("keydown",event=>{
+    if(event.key!=="Enter" || event.isComposing || event.keyCode===229 ||
+       event.defaultPrevented || !order.includes(event.target.id))return;
+    event.preventDefault();
+    if(event.target.id==="productBarcode")event.stopPropagation();
+    if(!event.repeat)advance(event.target);
+  },true);
+  for(const button of form.querySelectorAll("[data-advance]")){
+    const input=$(button.dataset.advance);
+    const update=()=>{
+      const more=!!next(input);
+      input.enterKeyHint=more?"next":"done";
+      button.hidden=!more;
+      button.setAttribute("aria-label",offlineCopy("Suivant","Next","Bi ci topp"));
+    };
+    input.addEventListener("focus",update);
+    button.tabIndex=-1;
+    button.addEventListener("mousedown",event=>event.preventDefault());
+    button.addEventListener("click",()=>advance(input));
+    update();
+  }
+}
 async function addProduct(event) {
   event.preventDefault();
   if(productSaving)return;
@@ -11354,6 +11398,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     $("logoutButton")?.addEventListener("click", logout);
 
+    setupProductSteps($("productForm"));
     $("productForm")?.addEventListener(
       "submit",
       addProduct
