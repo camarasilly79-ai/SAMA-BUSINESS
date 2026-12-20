@@ -9,6 +9,8 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const enc = new TextEncoder();
 const ITERATIONS = 210000;
+// Explicit opt-in only. Missing credentials never grant access.
+const NO_PIN = "staff:no-pin:v1";
 const validPin = (p: unknown): p is string => typeof p === "string" && /^\d{4}$/.test(p);
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const fromHex = (s: string) => Uint8Array.from(s.match(/.{2}/g) || [], x => parseInt(x, 16));
@@ -191,14 +193,15 @@ Deno.serve(async (req: Request) => {
       if (starterPlan && role !== "manager") {
         return json({ error: "Le forfait Starter autorise uniquement les espaces propriétaire et gestionnaire. Passe à Business pour ajouter un caissier ou un profil consultation.", code: "PLAN_ROLE_RESTRICTED" }, 403);
       }
-      if (!validPin(body.pin)) return json({ error: "Un PIN à 4 chiffres est requis pour chaque collaborateur." }, 400);
+      const direct = body.without_pin === true && body.pin === undefined;
+      if (!direct && !validPin(body.pin)) return json({ error: "PIN à 4 chiffres requis." }, 400);
       const { data: staff, error } = await admin.from("business_staff").insert({
         business_id: businessId, full_name: name, role, created_by: auth.user.id,
       }).select("id,business_id,full_name,role,is_active,created_at").single();
       if (error || !staff) return json({ error: "Impossible de créer ce profil." }, 500);
       {
         const { error: pinErr } = await admin.from("business_staff_pin_credentials").insert({
-          staff_id: staff.id, business_id: businessId, pin_hash: await hashPin(body.pin),
+          staff_id: staff.id, business_id: businessId, pin_hash: direct ? NO_PIN : await hashPin(body.pin),
         });
         if (pinErr) {
           await admin.from("business_staff").delete().eq("id", staff.id).eq("business_id", businessId);
@@ -213,7 +216,11 @@ Deno.serve(async (req: Request) => {
         .select("id,business_id,full_name,role,is_active,created_at,updated_at")
         .eq("business_id", businessId).is("removed_at",null).order("created_at", { ascending: true });
       if (error) return json({ error: "Impossible de charger les profils." }, 500);
-      return json({ success: true, staff: data || [] });
+      const direct = await admin.from("business_staff_pin_credentials").select("staff_id")
+        .eq("business_id", businessId).eq("pin_hash", NO_PIN);
+      if (direct.error) return json({ error: "Profils indisponibles." }, 503);
+      const ids = new Set((direct.data || []).map(row => row.staff_id));
+      return json({ success: true, staff: (data || []).map(row => ({...row, without_pin: ids.has(row.id)})) });
     }
 
     if (action === "set_staff_pin") {
@@ -226,6 +233,9 @@ Deno.serve(async (req: Request) => {
         failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString(),
       }, { onConflict: "staff_id" });
       if (error) return json({ error: "Impossible de modifier le PIN." }, 500);
+      const revoke = await admin.from("business_staff_sessions").update({revoked_at:new Date().toISOString()})
+        .eq("business_id",businessId).eq("staff_id",body.staff_id).is("revoked_at",null);
+      if(revoke.error) return json({error:"PIN enregistré. Révocation des sessions à vérifier."},503);
       return json({ success: true });
     }
 
@@ -264,7 +274,8 @@ Deno.serve(async (req: Request) => {
 
     if (action === "verify_pin") {
       const identity = body.identity;
-      if (!validPin(body.pin) || !["owner", "staff"].includes(identity)) {
+      const direct = identity === "staff" && body.without_pin === true && body.pin === undefined;
+      if ((!direct && !validPin(body.pin)) || !["owner", "staff"].includes(identity)) {
         return json({ error: "Code ou profil invalide." }, 400);
       }
 
@@ -291,7 +302,8 @@ Deno.serve(async (req: Request) => {
 
       if (!credential) return json({ error: "PIN_NOT_CONFIGURED" }, 409);
       if (credential.locked_until && new Date(credential.locked_until).getTime() > Date.now()) return json({ error: "Trop de tentatives. Réessayez dans 15 minutes." }, 429);
-      const valid = await checkPin(body.pin, credential.pin_hash);
+      if (direct !== (credential.pin_hash === NO_PIN)) return json({error:"Accès modifié. Sélectionne à nouveau le profil."},403);
+      const valid = direct || await checkPin(body.pin, credential.pin_hash);
       if (!valid) {
         const attempts = (credential.failed_attempts || 0) + 1, locked = attempts >= 5;
         await admin.from(credentialTable).update({
@@ -326,7 +338,7 @@ Deno.serve(async (req: Request) => {
       let offline_authorization=null;
       try {
         const sid=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).session_id;
-        if(sid) offline_authorization=await issueOfflineAuthorization(admin,planEntitlement,auth.user.id,businessId,profile.id,deviceId,profile.role,sid);
+        if(sid && !direct) offline_authorization=await issueOfflineAuthorization(admin,planEntitlement,auth.user.id,businessId,profile.id,deviceId,profile.role,sid);
       } catch {console.error("Offline authorization unavailable");}
       return json({ success: true, profile, device_id: deviceId, ...issued, offline_authorization });
     }

@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=116.4" defer></script>
 <script src="pilot.js?v=116.4" defer></script>
-<script src="app.js?v=116.6.1" defer></script>
+<script src="app.js?v=116.7" defer></script>
 <script src="commerce.js?v=116.4" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=116.6">
 <script src="quick-sale.js?v=116.6" defer></script>
@@ -1023,10 +1023,12 @@ body [data-sb-pulse][hidden]{display:none!important}
                   <option value="cashier">Caissier</option>
                   <option value="viewer">Consultation (lecture seule)</option>
                 </select>
+                <label><input type="checkbox" id="staffDirect" style="width:auto"> Autoriser l’accès sans PIN</label>
+                <small id="staffDirectWarning" hidden>Internet requis pour entrer. Toute personne ayant accès au compte de la boutique pourra ouvrir cet espace. Tu peux activer un PIN plus tard dans Sécurité.</small>
                 <div id="staffPinFields">
                   <label for="staffPin">Code PIN personnel (4 chiffres)</label>
                   <input id="staffPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="••••" required>
-                  <small class="muted">Chaque collaborateur utilise son propre code, y compris le caissier et le profil consultation.</small>
+                  <small class="muted">Le PIN personnel permet aussi de préparer l’accès hors connexion.</small>
                 </div>
                 <button id="staffCreateButton" type="submit">Créer le profil</button>
                 

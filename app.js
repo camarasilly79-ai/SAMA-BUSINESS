@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.6.1")};
-     reg.active.postMessage("check-116.6.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.7")};
+     reg.active.postMessage("check-116.7",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -2485,7 +2485,7 @@ async function loadSecuritySettings() {
     const labels = { manager: "Manager", cashier: "Caissier", viewer: "Consultation" };
     pinList.innerHTML = valid.length ? valid.map(item =>
       '<div class="security-staff-pin-row" data-security-staff="' + escapeSettingsText(item.id) + '">' +
-      '<div class="security-staff-pin-person"><strong>' + escapeSettingsText(item.full_name || "Collaborateur") + '</strong><span>' + labels[item.role] + ' · ' + (item.is_active === false ? "Désactivé" : "Actif") + '</span></div>' +
+      '<div class="security-staff-pin-person"><strong>' + escapeSettingsText(item.full_name || "Collaborateur") + '</strong><span>' + labels[item.role] + (item.without_pin ? " · Sans PIN" : "") + ' · ' + (item.is_active === false ? "Désactivé" : "Actif") + '</span></div>' +
       '<div class="security-staff-pin-action"><input type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" data-security-staff-pin placeholder="Nouveau PIN (4 chiffres)" aria-label="Nouveau PIN">' +
       '<button type="button" class="secondary-button" data-security-staff-pin-save>Enregistrer le PIN</button></div></div>'
     ).join("") : '<p class="muted">Aucun collaborateur enregistré.</p>';
@@ -2702,6 +2702,7 @@ async function saveSecurityStaffPin(button) {
       throw new Error(result?.error || "Le serveur n'a pas confirmé la modification du PIN.");
     }
     input.value = "";
+    await loadSecuritySettings();
     setMessage("securityStaffPinMessage", "PIN du collaborateur modifié avec succès. Le nouveau code est enregistré.");
   } catch (error) {
     console.error("Modification du PIN collaborateur :", error);
@@ -2748,8 +2749,14 @@ function updateStaffPinVisibility() {
   const role = $("staffRole")?.value;
   const fields = $("staffPinFields");
   const pin = $("staffPin");
-  if (fields) fields.hidden = false;
-  if (pin) pin.required = true;
+  const direct = $("staffDirect")?.checked === true;
+  if (fields) fields.hidden = direct;
+  if ($("staffDirectWarning")) $("staffDirectWarning").hidden = !direct;
+  if (pin) {
+    pin.required = !direct;
+    pin.disabled = direct;
+    if (direct) pin.value = "";
+  }
 }
 
 let journalEpoch=0;
@@ -2946,6 +2953,7 @@ function setupTeamSettings() {
     if($("businessTeamActivity")&&!$("businessTeamActivity").hidden)void loadTeamActivity();
   });
   window.addEventListener("sama:profile-changed",clearTeamActivity);
+  $("staffDirect")?.addEventListener("change", updateStaffPinVisibility);
   $("staffRole")?.addEventListener("change", updateStaffPinVisibility);
   updateStaffPinVisibility();
 
@@ -3043,14 +3051,15 @@ function setupTeamSettings() {
     const role = $("staffRole")?.value;
     const pin = $("staffPin")?.value || "";
     if (!name || !["manager", "cashier", "viewer"].includes(role)) return;
-    if (!/^\d{4}$/.test(pin)) {
-      setMessage("staffSettingsMessage", "Chaque collaborateur doit avoir un PIN de 4 chiffres.", true);
+    const direct = $("staffDirect")?.checked === true;
+    if (!direct && !/^\d{4}$/.test(pin)) {
+      setMessage("staffSettingsMessage", "Saisis un PIN de 4 chiffres.", true);
       return;
     }
     const button = $("staffCreateButton");
     if (button) button.disabled = true;
     try {
-      await window.SamaStaff.createStaff(name, role, pin);
+      await window.SamaStaff.createStaff(name, role, pin, direct);
       $("staffCreateForm").reset();
       updateStaffPinVisibility();
       setMessage("staffSettingsMessage", "Profil créé avec succès.");
@@ -10690,7 +10699,17 @@ async function showProfileSelection(forceOnline=false) {
 
 // Temporary Starter policy; keep stored PINs for future reactivation.
 async function openSelectedProfile(profile) {
+  if(window.directOpening)return;
   window.samaSelectedProfile = profile;
+  if(profile.role!=="owner" && profile.without_pin===true){
+    if(!navigator.onLine)return setMessage("profileSelectionMessage","Internet requis pour ouvrir cet espace sans PIN.",true);
+    window.directOpening=true;
+    try {await authenticateSelectedProfile({preventDefault(){}},true)}
+    finally {window.directOpening=false}
+    if(!$("profileSelectionSection")?.classList.contains("hidden"))
+      setMessage("profileSelectionMessage",$("profilePinMessage")?.textContent || "Actualise les profils.",true);
+    return;
+  }
   $("profileSelectionSection")?.classList.add("hidden");
   $("profilePinSection")?.classList.remove("hidden");
 
@@ -10764,7 +10783,7 @@ async function enterProfile(session,profile,pin){
   }
 }
 
-async function authenticateSelectedProfile(event) {
+async function authenticateSelectedProfile(event, direct=false) {
   event.preventDefault();
 
   const profile = window.samaSelectedProfile;
@@ -10789,7 +10808,8 @@ async function authenticateSelectedProfile(event) {
     }
 
     {
-      if (!/^\d{4}$/.test(pin)) {
+      if (direct && (profile.role==="owner" || profile.without_pin!==true || !navigator.onLine)) throw Error("Accès sans PIN indisponible.");
+      if (!direct && !/^\d{4}$/.test(pin)) {
         throw new Error("Entre un PIN de 4 chiffres.");
       }
 
@@ -10839,6 +10859,8 @@ async function authenticateSelectedProfile(event) {
           }
         }
 
+      } else if(direct){
+        await session.loginStaff(profile.id,null,true);
       } else {
         await enterProfile(session,profile,pin);
       }
@@ -11317,11 +11339,11 @@ window.SamaStaff = (() => {
     },
 
     // Créer un employé
-    createStaff(fullName, role, pin = null) {
+    createStaff(fullName, role, pin = null, direct = false) {
       return call("create_staff", {
         full_name: fullName,
         role,
-        ...(pin ? { pin: String(pin) } : {})
+        ...(direct ? {without_pin:true} : {pin:String(pin)})
       });
     },
 
@@ -11595,7 +11617,7 @@ async function authenticate(payload) {
   if(payload.action==="verify_pin"){
     const owner=activeProfile;
     storedGrant=false;localIssue="";preparingProfile=owner;
-    try {await enroll(owner,payload.pin,data)}
+    try {if(!payload.without_pin)await enroll(owner,payload.pin,data)}
     catch(error){
       if(activeProfile===owner)localIssue=issueText(error.localCode||"STORAGE");
     }finally{if(preparingProfile===owner)preparingProfile=null}
@@ -11742,12 +11764,12 @@ async function authenticate(payload) {
   window.addEventListener("offline",checkLocalExpiry);
   window.addEventListener("pageshow",checkLocalExpiry);
 
-  async function loginStaff(staffId, pin) {
+  async function loginStaff(staffId, pin, direct=false) {
     return authenticate({
       action: "verify_pin",
       identity: "staff",
       staff_id: staffId,
-      pin: String(pin)
+      ...(direct ? {without_pin:true} : {pin:String(pin)})
     });
   }
 
