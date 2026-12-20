@@ -238,6 +238,10 @@ Deno.serve(async (req: Request) => {
           <table style="width:100%;border-collapse:collapse">${rows(payments)}</table>
           <h3 style="color:#123c32;margin-top:22px">Détail des dépenses</h3>
           <table style="width:100%;border-collapse:collapse">${rows(expensePayments)}</table>
+          ${report.snapshot?.supplier_rows?.length ? "<h3>Fournisseurs</h3>"+report.snapshot.supplier_rows.map(([label,value]:[string,number])=>
+            "<p>"+escapeHtml(label)+" · <strong>"+money(value)+"</strong></p>").join("") : ""}
+          ${report.snapshot?.cash_movements?.length ? "<h3>Mouvements de caisse</h3>"+report.snapshot.cash_movements.map((m:any)=>
+            "<p>"+(m.direction==="in"?"Entrée":"Sortie")+" · "+escapeHtml(m.reason)+" · <strong>"+money(m.amount)+"</strong></p>").join("") : ""}
           <h3 style="color:#123c32;margin-top:22px">Contrôle de caisse</h3>
           <p>Fond initial : <strong>${money(report.opening_amount ?? report.snapshot?.opening_amount)}</strong></p>
           <p>Solde théorique : <strong>${money(report.cash_expected)}</strong></p>

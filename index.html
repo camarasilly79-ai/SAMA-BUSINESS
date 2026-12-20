@@ -15,9 +15,9 @@
 
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
-   <script src="features.js?v=116.8" defer></script>
+   <script src="features.js?v=116.9" defer></script>
 <script src="pilot.js?v=116.4" defer></script>
-<script src="app.js?v=116.8" defer></script>
+<script src="app.js?v=116.9" defer></script>
 <script src="commerce.js?v=116.4" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=116.6">
 <script src="quick-sale.js?v=116.6" defer></script>
@@ -843,6 +843,27 @@ body [data-sb-pulse][hidden]{display:none!important}
             <button type="submit">Ouvrir la caisse</button>
           </form>
         </div>
+
+        <details class="panel" id="cashMovePanel" hidden>
+          <summary><strong>Entrée ou sortie de caisse</strong></summary>
+          <p class="muted">Pour un apport, un retrait ou un dépôt. Les ventes, dépenses et règlements fournisseurs sont déjà comptés.</p>
+          <form id="cashMoveForm">
+            <label for="cashMoveType">Mouvement</label>
+            <select id="cashMoveType" required>
+              <option value="">Choisir</option>
+              <option value="in">＋ Entrée d’espèces</option>
+              <option value="out">− Sortie d’espèces</option>
+            </select>
+            <label for="cashMoveAmount">Montant (FCFA)</label>
+            <input id="cashMoveAmount" type="number" min="1" step="1" inputmode="numeric" required>
+            <label for="cashMoveReason">Motif obligatoire</label>
+            <input id="cashMoveReason" maxlength="200" required list="cashReasons" placeholder="Choisir ou écrire un motif">
+            <datalist id="cashReasons"></datalist>
+            <button type="submit">Enregistrer le mouvement</button>
+          </form>
+          <p id="cashMoveMessage" role="status"></p>
+          <div id="cashMoveHistory"></div>
+        </details>
 
         <div class="panel">
           <h2>Clôturer la caisse</h2>

@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.8")};
-     reg.active.postMessage("check-116.8",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.9")};
+     reg.active.postMessage("check-116.9",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -896,7 +896,11 @@ function acknowledgeOperation(operation,result,profile){
   request.onsuccess=()=>{
    const stored=request.result;
    if(!stored||stored.business_id!==operation.business_id||stored.status==="blocked")return;
-   if(operation.entity==="cash"){
+   if(operation.entity==="cash"&&operation.action==="cash_move"){
+    const key="moves:"+operation.business_id+":"+operation.payload.register_id;
+    const prior=ctx.get(key);
+    prior.onsuccess=()=>ctx.put({id:key,items:{...prior.result?.items,[operation.id]:operation.payload}});
+   }else if(operation.entity==="cash"){
     try{cacheCashConfirmation(tx,operation,result,profile)}catch{tx.abort();return}
    }
    if(target){
@@ -958,7 +962,7 @@ function confirmedWrite(op,result){
   case "product":return !!p.product_id&&(op.action==="deactivate_product"?
     result.id===p.product_id&&result.is_active===false:result.product?.id===p.product_id);
   case "purchase":case "return":return result.id===op.id;
-  case "cash":return true; // The register and report are verified inside the commit.
+  case "cash":return op.action!=="cash_move"||(result.id===op.id&&result.register_id===p.register_id&&result.business_id===op.business_id); // The register and report are verified inside the commit.
   default:return false;
  }
 }
@@ -1009,7 +1013,7 @@ async function drainPending(manual=false){
         (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||
         (operation.entity === "sale" && ["create_sale_idempotent","create_cart_sale"].includes(operation.action)) ||
         (operation.entity === "expense" && operation.action === "create_expense_idempotent") ||
-        (operation.entity === "cash" && ["open_register_offline","close_register_offline"].includes(operation.action));
+        (operation.entity === "cash" && ["open_register_offline","close_register_offline","cash_move"].includes(operation.action));
 
       if (!supported) {
         console.warn("Opération conservée : action serveur non prise en charge.", operation.id, operation.action);
@@ -3842,7 +3846,7 @@ let posCatalog=[],posCart=new Map(),posBusy=false,posTicket=null;
 function clearProfileViews(){
   posCart.clear();posCatalog=[];posTicket=null;
   editingProductId=null;editingProductRevision=null;
-  for(const id of ["saleForm","posForm","productForm","expenseForm","openCashForm","closeCashForm","securityOwnerPinForm","staffCreateForm","securityPasswordForm","businessSettingsForm","reportSettingsForm"])$(id)?.reset();
+  for(const id of ["saleForm","posForm","productForm","expenseForm","cashMoveForm","openCashForm","closeCashForm","securityOwnerPinForm","staffCreateForm","securityPasswordForm","businessSettingsForm","reportSettingsForm"])$(id)?.reset();
   for(const id of ["staffPin","securityCurrentPin","securityNewPin","securityConfirmPin","profilePinInput","profilePinConfirm","countedAmount","saleProductSearch","posSearch"]){
     const input=$(id);if(input)input.value="";
   }
@@ -10135,7 +10139,7 @@ function showPendingCash(register){
   banner.onclick=()=>document.querySelector('[data-view="cash"]')?.click();
  }
 }
-window.addEventListener("sama:profile-changed",()=>{cashRefreshSequence++;showPendingCash(null)});
+window.addEventListener("sama:profile-changed",()=>{cashRefreshSequence++;showPendingCash(null);const panel=$("cashMovePanel");if(panel){panel.hidden=true;panel.dataset.register="";$("cashMoveHistory").replaceChildren();$("cashMoveMessage").textContent="";$("cashMoveForm").reset()}});
 async function refreshCashInterface() {
   const request=++cashRefreshSequence;
   const features = window.SamaFeatures;
@@ -10153,6 +10157,22 @@ async function refreshCashInterface() {
     const register = await features.refreshRegister();
     if(request!==cashRefreshSequence||profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
 
+    const panel=$("cashMovePanel");
+    if(panel){
+      const key=register?.status==="open"&&["owner","manager"].includes(profile?.role)?register.id:"";
+      if(panel.dataset.register!==key){
+        panel.open=false;
+        $("cashMoveForm").reset();
+        $("cashMoveMessage").textContent="";
+      }
+      panel.dataset.register=key;
+      panel.hidden=!key;
+      $("cashMoveHistory").replaceChildren(...(key?register.cash_movements||[]:[]).map(m=>{
+        const row=document.createElement("p");
+        row.textContent=(m.direction==="in"?"+ ":"− ")+formatMoney(m.amount)+" · "+m.reason;
+        return row;
+      }));
+    }
     const previous=register?.status==="open"&&register.business_date<getDakarDateKey();
     window.SamaPulse?.cash(register);
     showPendingCash(register);
@@ -10223,6 +10243,7 @@ async function refreshCashInterface() {
 
   } catch (error) {
     if(request!==cashRefreshSequence||profile!==window.SamaStaffSession?.getActiveProfile?.() || business!==currentBusinessId)return;
+    if($("cashMovePanel"))$("cashMovePanel").hidden=true;
     window.SamaPulse?.cash(null);
     window.SamaPilot?.cash(business,profile,"unknown");
     if(expected)expected.textContent="—";
@@ -10259,6 +10280,39 @@ function setupCashAndReports() {
     );
     return;
   }
+
+  $("cashMoveType")?.addEventListener("change",()=>{
+    const reasons=$("cashMoveType").value==="in"?["Apport du propriétaire","Retour de monnaie","Retrait à la banque"]:["Dépôt bancaire","Retrait du propriétaire","Remise au responsable"];
+    $("cashMoveReason").value="";
+    $("cashReasons").replaceChildren(...reasons.map(label=>new Option(label,label)));
+  });
+  $("cashMoveForm")?.addEventListener("submit",guardRegisterAction(async()=>{
+    const business=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
+    const same=()=>business===currentBusinessId&&profile===window.SamaStaffSession.getActiveProfile();
+    if(!["owner","manager"].includes(profile.role)||!subscriptionAllowsNewWrites(currentSubscription))throw Error("Accès non autorisé.");
+    const shown=$("cashMovePanel").dataset.register;
+    const direction=$("cashMoveType").value,amount=Number($("cashMoveAmount").value),reason=$("cashMoveReason").value.trim();
+    if(!reason||reason.length>200||!["in","out"].includes(direction)||!Number.isSafeInteger(amount)||amount<1)throw Error("Vérifiez le montant et le motif.");
+    const r=await window.SamaFeatures.refreshRegister();
+    if(!same()||!shown||r?.status!=="open"||shown!==r.id||!Number.isSafeInteger(r.expected_amount))throw Error("Actualisez la caisse.");
+    const after=r.expected_amount+(direction==="in"?amount:-amount);
+    if(after<0||!Number.isSafeInteger(after))throw Error("Vérifiez le montant et les espèces disponibles.");
+    if(!confirm((direction==="in"?"Entrée":"Sortie")+" · "+formatMoney(amount)+"\n"+reason+"\nEspèces attendues après mouvement · "+formatMoney(after)))return;
+    const id=uuid(),now=new Date().toISOString();
+    const op={id,business_id:business,entity:"cash",business_date:r.business_date,operator_id:profile.id,operator_role:profile.role,
+      action:"cash_move",payload:{id,register_id:r.id,direction,amount,reason,occurred_at:now},status:"pending",attempts:0,createdAt:now,updatedAt:now};
+    await recoveryTransaction([],tx=>savePending(tx,op));
+    if(!same())return;
+    $("cashMoveForm").reset();
+    setMessage("cashMoveMessage","Mouvement enregistré sur cet appareil. Synchronisation en attente.");
+    if(window.samaOnline?.()??navigator.onLine)await syncPendingOperations();
+    if(!same())return;
+    const pending=await getLocalRecord("sync_queue",id);
+    if(!same())return;
+    await refreshCashInterface();
+    if(same()&&$("cashMovePanel").dataset.register===shown)
+      setMessage("cashMoveMessage",pending?.status==="blocked"?"Mouvement refusé. Vérifiez la synchronisation.":pending?"En attente de synchronisation.":"Mouvement synchronisé.",pending?.status==="blocked");
+  },"cashMoveMessage"));
 
   /* OUVERTURE DE CAISSE */
 

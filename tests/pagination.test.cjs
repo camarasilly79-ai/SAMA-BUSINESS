@@ -158,3 +158,26 @@ test("V116.2 an offline credit sale records revenue but no cash until repayment"
  assert.equal(totals.salesTotal,3000);assert.equal(totals.paymentTotals.credit,3000);
  assert.equal(totals.expectedAmount,5000);
 });
+
+test("V116.9 cash movements count once across pending, cached and confirmed rows",async()=>{
+ const {ctx}=setup("manager","empty");
+ const entry={id:"i",register_id:"reg",amount:2000,direction:"in",reason:"Apport",occurred_at:date};
+ const exit={...entry,id:"o",direction:"out",amount:700,reason:"Banque"};
+ const op=payload=>({business_id:"A",action:"cash_move",entity:"cash",payload});
+ ctx.all=async n=>n==="sync_queue"?[op(entry),op(exit),op({...exit,id:"other",register_id:"other"}),{...op({...exit,id:"blocked"}),status:"blocked"}]:[];
+ ctx.getLocalRecord=async(_,key)=>key==="moves:A:reg"?{items:{i:entry}}:null;
+ ctx.SamaGateway.call=async a=>a==="get_cash_purchase_total"?{total:500,movements:[entry]}:[];
+ let totals=await ctx.SamaFeatures.getCashTotals(register116);
+ assert.equal(totals.expectedAmount,5800);assert.equal(totals.cashMovements.length,2);
+ assert.equal(totals.salesTotal,0);assert.equal(totals.expensesTotal,0);
+ ctx.navigator.onLine=false;
+ totals=await ctx.SamaFeatures.getCashTotals({...register116,local_new:true});
+ assert.equal(totals.expectedAmount,6300);
+});
+test("V116.9 empty daily sections stay hidden and supplier labels are escaped",()=>{
+ const s=read("features.js");
+ const render=new Function("money","escapeHTML",s.slice(s.indexOf("function dailySections("),s.indexOf("function exportReportPdf("))+"return dailySectionsHtml")(String,v=>String(v).replaceAll("<","&lt;"));
+ assert.equal(render({snapshot:{}}),"");
+ const html=render({snapshot:{supplier_rows:[["Commande <test>",4500]],cash_movements:[{direction:"out",amount:100,reason:"Retrait"}]}});
+ assert.match(html,/Fournisseurs.*Commande &lt;test>.*4500.*Sortie.*Retrait.*100/);
+});

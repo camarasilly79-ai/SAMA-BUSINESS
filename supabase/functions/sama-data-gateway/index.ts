@@ -13,7 +13,7 @@ const allowedActions = new Set([
   "pay_supplier", "get_supplier_debts", "submit_purchase", "get_purchases", "get_cash_purchase_total", "get_inventory_reports", "get_inventory_overview", "submit_inventory_count", "get_business_dashboard", "get_team_activity", "get_products", "get_categories", "get_sales", "get_sale_returns", "get_expenses",
   "get_cash_registers", "get_daily_reports", "get_periodic_reports", "create_sale", "create_expense",
   "create_cart_sale", "create_sale_idempotent", "create_expense_idempotent", "process_sale_return",
-  "open_register", "close_register", "open_register_offline", "close_register_offline", "get_report_settings", "save_report_settings",
+  "cash_move", "open_register", "close_register", "open_register_offline", "close_register_offline", "get_report_settings", "save_report_settings",
   "create_product", "update_product", "deactivate_product", "adjust_stock",
   "get_weekly_reports", "get_weekly_recipients",
   "add_weekly_recipient", "remove_weekly_recipient",
@@ -166,7 +166,7 @@ Deno.serve(async (req: Request) => {
     const writeActions = new Set([
       "create_sale", "create_cart_sale", "create_sale_idempotent", "process_sale_return", "adjust_stock",
       "create_expense", "create_expense_idempotent",
-      "open_register", "close_register", "open_register_offline", "close_register_offline",
+      "cash_move", "open_register", "close_register", "open_register_offline", "close_register_offline",
       "create_product", "update_product", "deactivate_product",
       "save_report_settings",
       "add_weekly_recipient", "remove_weekly_recipient",
@@ -190,7 +190,7 @@ Deno.serve(async (req: Request) => {
         ? Date.parse(entitlementEnd)
         : NaN;
       const isPreExpiryOfflineSync =
-        (action === "create_sale_idempotent" || action === "create_expense_idempotent" || action === "open_register_offline") &&
+        (action === "create_sale_idempotent" || action === "create_expense_idempotent" || action === "open_register_offline" || action === "cash_move") &&
         Number.isFinite(occurredAt) &&
         Number.isFinite(periodEnd) &&
         occurredAt <= periodEnd;
@@ -210,7 +210,16 @@ Deno.serve(async (req: Request) => {
     if(dated && (typeof body.occurred_at!=="string" || !Number.isFinite(Date.parse(body.occurred_at))))
       return json({error:"Date invalide."},400);
 
-    if(action==="create_cart_sale"){
+    if(action==="cash_move"){
+      if(!["owner","manager"].includes(role))return json({error:"Accès refusé."},403);
+      if(!Number.isSafeInteger(body.amount)||body.amount<1||!["in","out"].includes(body.direction)||
+        typeof body.reason!=="string"||!body.reason.trim()||body.reason.length>200||
+        !Number.isFinite(Date.parse(body.occurred_at)))return json({error:"Mouvement invalide."},400);
+      const {data,error}=await admin.rpc("gateway_cash_move_v1169",{p_token:tokenHash,p_id:body.id,p_register:body.register_id,
+        p_at:body.occurred_at,p_direction:body.direction,p_amount:body.amount,p_reason:body.reason.trim()});
+      if(error)return json({error:error.code==="P0001"?error.message:"Enregistrement indisponible."},error.code==="P0001"?409:503);
+      result=data;
+    }else if(action==="create_cart_sale"){
       if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>100)return json({error:"Panier invalide."},400);
       const {data,error}=await admin.rpc("gateway_cart_sale",{p_token_hash:tokenHash,p_sale_id:body.sale_id,p_lines:body.lines,p_payment:body.payment_method,p_occurred_at:body.occurred_at});
       if(error)return json({error:error.message},error.code==="P0001"?409:500);result=data;
@@ -232,6 +241,21 @@ Deno.serve(async (req: Request) => {
       const from=Date.parse(body.from),to=Date.parse(body.to);
       if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from||to-from>172800000)return json({error:"Période invalide."},400);
       const {data,error}=await admin.rpc("gateway_cash_purchase_total",{p_business:businessId,p_from:new Date(from).toISOString(),p_to:new Date(to).toISOString()});if(error)throw error;result={total:data};
+      if(body.register_id){
+        result.movements=[];
+        let size=null;
+        for(;;){
+        const moves=await admin.from("cash_movements").select("id,direction,amount,reason,occurred_at",{count:"exact"})
+          .eq("business_id",businessId).eq("cash_register_id",body.register_id)
+          .gte("occurred_at",new Date(from).toISOString()).lt("occurred_at",new Date(to).toISOString()).order("occurred_at",{ascending:true}).order("id",{ascending:true})
+          .range(result.movements.length,result.movements.length+199);
+        if(moves.error||!moves.data||moves.count==null||(size!==null&&size!==moves.count))throw Error("Mouvements incomplets");
+        size=moves.count;
+        result.movements.push(...moves.data);
+        if(result.movements.length===size)break;
+        if(!moves.data.length||result.movements.length>size)throw Error("Mouvements incomplets");
+        }
+      }
     }else if(action==="get_inventory_reports") {
       const before=typeof body.before==="string"?body.before:null;
       let q=admin.from("inventory_reports").select("id,actor_name,actor_role,reason,snapshot,created_at").eq("business_id",businessId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50);
@@ -789,6 +813,12 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if(!["owner","manager"].includes(role)||!["business","premium"].includes(effectivePlan)){
+      for(const row of Array.isArray(result)?result:[result]){
+        if(row?.snapshot)delete row.snapshot.supplier_rows;
+        if(row?.report?.snapshot)delete row.report.snapshot.supplier_rows;
+      }
+    }
     return json({
       success: true,
       profile: { id: session.role === "owner" ? session.owner_user_id : session.staff_id, role: session.role },

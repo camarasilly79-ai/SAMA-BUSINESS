@@ -519,15 +519,25 @@ async function getCashTotals(register) {
 
   ensureSession();
   let cashPurchases=0;
+  const moveKey="moves:"+business+":"+register.id;
+  const movements=new Map();
+  function addMove(m){
+    if(!m?.id||!["in","out"].includes(m.direction)||!Number.isSafeInteger(m.amount)||m.amount<1)throw Error("Mouvement de caisse incomplet.");
+    movements.set(m.id,m);
+  }
+  for(const m of Object.values((await getLocalRecord("app_context",moveKey))?.items||{}))addMove(m);
+  ensureSession();
   const purchaseKey="cash-purchases:"+business+":"+register.business_date;
   if(!useLocal){
     for(const filters of ranges){
-      const result=await window.SamaGateway.call("get_cash_purchase_total",filters);
+      const result=await window.SamaGateway.call("get_cash_purchase_total",{...filters,register_id:register.id});
       ensureSession();
       if(result?.total==null||!Number.isSafeInteger(Number(result.total))||Number(result.total)<0)
         throw Error(offlineCopy("Total des achats indisponible.","Purchase total unavailable.","Njëgu njënd yi feeñul."));
+      for(const m of result.movements||[])addMove(m);
       cashPurchases+=Number(result.total);
     }
+    if(movements.size)await put("app_context",{id:moveKey,items:Object.fromEntries(movements)});
     await put("app_context",{id:purchaseKey,total:cashPurchases});
   }else{
     const cached=await getLocalRecord("app_context",purchaseKey);
@@ -536,10 +546,13 @@ async function getCashTotals(register) {
     cashPurchases=number(cached?.total);
   }
   ensureSession();
+  for(const op of queue)if(op.action==="cash_move"&&op.status!=="blocked"&&op.payload?.register_id===register.id)addMove(op.payload);
+  const cashMovements=[...movements.values()].sort((a,b)=>Date.parse(a.occurred_at)-Date.parse(b.occurred_at));
+  const movementDelta=cashMovements.reduce((sum,m)=>sum+(m.direction==="in"?m.amount:-m.amount),0);
   const creditCollected=await creditCashTotal(register);
   ensureSession();
   const expectedAmount =
-    openingAmount + creditCollected + cashSales - cashExpenses - cashRefunds - cashPurchases;
+    openingAmount + creditCollected + cashSales - cashExpenses - cashRefunds - cashPurchases + movementDelta;
 
   return {
     salesTotal,
@@ -550,7 +563,7 @@ async function getCashTotals(register) {
     cashRefunds,
     expensesTotal,
     creditCollected,
-    cashPurchases,
+    cashPurchases,cashMovements,
     cashSales,
     cashExpenses,
     expectedAmount,
@@ -716,6 +729,26 @@ async function getDailyReports() {
     }
     return [...sums];
   }
+  function dailySections(report){
+    const snap=report.snapshot||report,groups=[];
+    const suppliers=snap.supplier_rows;
+    if(Array.isArray(suppliers)&&suppliers.length)
+      groups.push(["Fournisseurs",suppliers.map(([label,v])=>[label,money(v)])]);
+    const moves=snap.cash_movements;
+    if(Array.isArray(moves)&&moves.length){
+      const rows=moves.map(m=>[(m.direction==="in"?"Entrée":"Sortie")+" · "+m.reason,money(m.amount)]);
+      for(const [dir,label] of [["in","Total des entrées"],["out","Total des sorties"]]){
+        const total=moves.reduce((sum,m)=>sum+(m.direction===dir?Number(m.amount):0),0);
+        if(total)rows.push([label,money(total)]);
+      }
+      groups.push(["Mouvements de caisse",rows]);
+    }
+    return groups;
+  }
+  function dailySectionsHtml(report){
+    return dailySections(report).map(([title,rows])=>'<div class="report-section"><h4>'+escapeHTML(title)+'</h4>'+
+      rows.map(([k,v])=>'<div class="report-line"><span>'+escapeHTML(k)+'</span><strong>'+escapeHTML(v)+'</strong></div>').join("")+'</div>').join("");
+  }
   function exportReportPdf(report, kind) {
     const role = window.SamaStaffSession?.getActiveProfile?.()?.role;
     if (!["owner", "manager"].includes(role)) {
@@ -820,7 +853,7 @@ async function getDailyReports() {
       'button{width:100%;background:#11503c;color:white;border:0;border-radius:10px;font-size:16px;padding:14px;margin-bottom:16px}.report-error{color:#9e2800;font-weight:bold}@page{size:A4;margin:15mm}@media print{button{display:none}body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}</style></head><body><button type="button" onclick="window.print()">'+escapeHTML(tr("Imprimer ou enregistrer en PDF"))+'</button><header><div class="brand">SAMA BUSINESS</div><h1>' +
       escapeHTML(tr(title)) + '</h1><p>' + escapeHTML(snapshot.business_name || report.business_name || (typeof currentBusinessName !== "undefined" && currentBusinessName) || tr("Votre commerce")) + ' · ' + escapeHTML(tr('Du')) + ' ' +
       escapeHTML(start) + ' ' + escapeHTML(tr('au')) + ' ' + escapeHTML(end) + '</p></header>' + warning + (report.status==='incomplete'?'<p>'+escapeHTML(tr('Rapport incomplet'))+'</p>':'') + '<h2>' + escapeHTML(tr('Synthèse financière')) + '</h2><table><tbody>' +
-      summary + '</tbody></table>' + (kind === "daily" ? table("Contrôle de caisse", dailyCash, ["Indicateur","Valeur"]) : "") + table("Ventes nettes par moyen de paiement", payments, ["Moyen de paiement","Montant"]) +
+      summary + '</tbody></table>' + (kind === "daily" ? dailySections(report).map(([title,rows])=>table(title,rows.map(([k,v])=>"<tr><td>"+escapeHTML(k)+"</td><td>"+escapeHTML(v)+"</td></tr>").join(""),["Détail","Montant"])).join("")+table("Contrôle de caisse", dailyCash, ["Indicateur","Valeur"]) : "") + table("Ventes nettes par moyen de paiement", payments, ["Moyen de paiement","Montant"]) +
       table("Dépenses par moyen de paiement", expenses, ["Moyen de paiement","Montant"]) +
       table("Produits les plus vendus", products, ["Produit","Quantité","Chiffre d'affaires"]) +
       (kind === "daily" ? "" : table("Clôtures de caisse", closures, ["Date","Espèces attendues","Espèces comptées","Écart"])) +
@@ -1529,7 +1562,7 @@ async function refreshRegister() {
       ...register,
       expected_amount: totals.expectedAmount,
       credit_collected:totals.creditCollected,
-      cash_purchases:totals.cashPurchases,
+      cash_purchases:totals.cashPurchases,cash_movements:totals.cashMovements,
       session_sales_count: totals.salesCount,
       sales_cash_total: totals.cashSales,
       expenses_cash_total: totals.cashExpenses
@@ -1581,7 +1614,7 @@ async function closeRegister(registerId, countedAmount) {
     const now=new Date().toISOString(), totals=await getCashTotals({...register,closed_at:now});
     if(!stillCurrent())throw Error("Espace modifié.");
     const closed={...register,status:"closed",closed_at:now,closing_amount:amount,expected_amount:totals.expectedAmount,difference:amount-totals.expectedAmount,local_pending:true};
-    const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,cash_purchases:totals.cashPurchases,credit_collected:totals.creditCollected,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
+    const provisional={id:"local:"+registerId,register_id:registerId,business_id:getBusinessId(),business_date:register.business_date,opened_at:register.opened_at,closed_at:now,opening_amount:register.opening_amount,sales_total:totals.salesTotal,sales_count:totals.salesCount,returns_total:totals.returnsTotal,returns_count:totals.returnsCount,net_sales_total:totals.netSalesTotal,cash_refunds_total:totals.cashRefunds,expenses_total:totals.expensesTotal,cash_purchases:totals.cashPurchases,cash_movements:totals.cashMovements,credit_collected:totals.creditCollected,cash_expected:totals.expectedAmount,cash_counted:amount,cash_difference:closed.difference,payment_totals:totals.paymentTotals,expense_payment_totals:totals.expensePaymentTotals,local_pending:true,email_status:"pending"};
     await saveCashOperation(closed,"close_register_offline",{register_id:registerId,counted_amount:amount,occurred_at:now},provisional);
     if(stillCurrent())currentRegister=closed;
     return {local_pending:true,cash_expected:closed.expected_amount,cash_difference:closed.difference,cash_counted:amount};
@@ -1737,6 +1770,7 @@ async function closeRegister(registerId, countedAmount) {
       `Bénéfice net : ${money(report.net_profit ?? snapshot.net_profit)}`,
       "",
       "*CAISSE*",
+      ...dailySections(report).flatMap(([title,rows])=>["*"+title+"*",...rows.map(([k,v])=>k+" · "+v),""]),
       `Fond initial : ${money(snapshot.opening_amount ?? report.opening_amount)}`,
       ...(snapshot.cash_purchases!=null?[`Achats réglés en espèces · ${money(snapshot.cash_purchases)}`]:[]),
       `Crédits encaissés · ${money(report.credit_collected ?? snapshot.credit_collected ?? 0)}`,
@@ -1778,7 +1812,7 @@ async function closeRegister(registerId, countedAmount) {
   function renderReportDetails(report) {
     if(report.local_pending){
       const rows=[["Date commerciale",report.business_date],["Ouverture",formatDate(report.opened_at)],["Fermeture",formatDate(report.closed_at)],["Fond de caisse initial",money(report.opening_amount)],["Nombre de ventes",number(report.sales_count)],["Total des ventes",money(report.sales_total)],["Retours et remboursements",money(report.returns_total)],["Chiffre d'affaires net",money(report.net_sales_total)],["Total des dépenses",money(report.expenses_total)],["Crédits encaissés",money(report.credit_collected)],["Achats réglés en espèces",money(report.cash_purchases)],["Espèces attendues",money(report.cash_expected)],["Espèces comptées",money(report.cash_counted)],["Écart de caisse",money(report.cash_difference)]];
-      return '<div class="report-detail"><h3>Rapport provisoire hors connexion</h3><p class="muted">Les montants seront vérifiés par le serveur après synchronisation.</p><div class="report-section">'+rows.map(([label,value])=>'<div class="report-line"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("")+'</div><div class="report-section"><h4>Répartition des paiements</h4>'+paymentRows(report.payment_totals||{})+'<h4>Mode de paiement des dépenses</h4>'+paymentRows(report.expense_payment_totals||{})+'</div><p class="muted">Bénéfices, export PDF et transmission disponibles après synchronisation.</p></div>';
+      return '<div class="report-detail"><h3>Rapport provisoire hors connexion</h3><p class="muted">Les montants et le détail fournisseur seront vérifiés après synchronisation.</p>'+dailySectionsHtml(report)+'<div class="report-section">'+rows.map(([label,value])=>'<div class="report-line"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("")+'</div><div class="report-section"><h4>Répartition des paiements</h4>'+paymentRows(report.payment_totals||{})+'<h4>Mode de paiement des dépenses</h4>'+paymentRows(report.expense_payment_totals||{})+'</div><p class="muted">Bénéfices, export PDF et transmission disponibles après synchronisation.</p></div>';
     }
     const snapshot = report.snapshot || {};
 
@@ -1903,6 +1937,7 @@ async function closeRegister(registerId, countedAmount) {
         </div>
 
         <div class="report-section">
+          ${dailySectionsHtml(report)}
           <h4>Contrôle de caisse</h4>
           ${reportCheckLine({...snapshot,...report})}
           ${reportCashRows({cash_purchases:snapshot.cash_purchases})}
