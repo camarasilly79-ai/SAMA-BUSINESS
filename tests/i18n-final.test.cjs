@@ -28,3 +28,26 @@ for(const plan of ['starter','business','premium'])for(const lang of ['fr','en',
  assert.equal(api.subscriptionAllowsNewWrites({...currentSubscription,current_period_end:'2000-01-01'}),false);
 });
 test('offline shell uses the same script revisions as the HTML',()=>{const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const file of ['app.js','features.js','performance.js']){const match=[...html.matchAll(/src="([^"]+)"/g)].map(x=>x[1]).find(x=>x.startsWith(file+'?'));assert.ok(match,file);assert.ok(sw.includes('./'+match+'"'),match);}});
+test("V118.1 benefits, register and backups translated",()=>{
+ const {translations}=vm.runInNewContext(source);
+ const lists=[...fs.readFileSync('index.html','utf8').matchAll(/<ul class="subscription-feature-list">([\s\S]*?)<\/ul>/g)];
+ assert.equal(lists.length,3);
+ const benefits=lists.flatMap(m=>[...m[1].matchAll(/<li>([^<]+)<\/li>/g)].map(x=>x[1]));
+ assert.ok(benefits.length>=20);
+ for(const lang of ["en","wo"])for(const k of [...benefits,"Choisir ou écrire un motif","Enregistrer le mouvement","Historique des sauvegardes","Restaurer cette fiche","Suivant"])assert.ok(translations[lang][k],k);
+});
+test("V118.1 spoken fields never read values or use remote voices",()=>{
+ const js=fs.readFileSync("compact-nav.js","utf8");
+ const events={},said=[],root={lang:"en"},notice={setAttribute(){},style:{}};
+ const toggle={setAttribute(){},firstElementChild:{},after(){},addEventListener(k,f){events[k]=f}};
+ const listen=(k,f)=>events[k]=f;
+ const win={addEventListener:listen,SpeechSynthesisUtterance:class{constructor(t){this.text=t}},
+ speechSynthesis:{cancel(){},speak(u){said.push(u.text)},getVoices:()=>[{lang:"en-US",localService:true},{lang:"wo-SN",localService:false}]}};
+ const doc={documentElement:root,createElement:()=>notice,querySelector:()=>({textContent:"Selling price"}),addEventListener:listen};
+ vm.runInNewContext(js.slice(js.indexOf("function setupSpokenNavigation"),js.lastIndexOf("setupSpokenNavigation(document"))+";setupSpokenNavigation(nav,toggle)",{window:win,document:doc,toggle,nav:{querySelectorAll:()=>[]},MutationObserver:class{constructor(f){this.f=f}observe(n){if(n===root)events.lang=this.f}}});
+ const focus=id=>events.focusin({target:{id,value:"SECRET"}});
+ focus("productPrice");events.click();focus("productPrice");focus("password");
+ events["sama:profile-changed"]();focus("productName");
+ events.click();root.lang="wo";events.lang();events.click();focus("productPrice");
+ assert.equal(notice.hidden,false);assert.deepEqual(said,["Selling price"]);
+});

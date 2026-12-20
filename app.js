@@ -93,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-118.1")};
-     reg.active.postMessage("check-118.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-118.1.1")};
+     reg.active.postMessage("check-118.1.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -9645,6 +9645,113 @@ for(const [fr,en,wo] of [
 ["Non ouverte","Not opened","Ubbeegul"],
 ["Stocks actuels et caisses du jour, indépendamment de la période sélectionnée.","Current stock and today's registers, regardless of the selected period.","Stok bi leegi ak kesi tey, te ajuwul ci diir bi nga tànn."]
 ]){translations.en[fr]=en;translations.wo[fr]=wo;}
+// V118.1 – Libellés des forfaits, de la caisse et des sauvegardes.
+Object.assign(translations.en,{
+  "L’essentiel pour gérer sa boutique.": "Essentials for running a shop.",
+  "Vente rapide, retours et reçus imprimables": "Quick sales, returns and printable receipts",
+  "Partage des reçus par WhatsApp": "Share receipts via WhatsApp",
+  "Produits, stock et alertes": "Products, stock and alerts",
+  "Caisse, dépenses et bénéfices": "Register, expenses and profits",
+  "Crédits clients et remboursements partiels": "Customer credit and partial repayments",
+  "Propriétaire et gestionnaire": "Owner and manager",
+  "Hors connexion après une première connexion": "Work offline after signing in once",
+  "Français, wolof et anglais": "French, Wolof and English",
+  "Pour les commerces en croissance.": "For growing businesses.",
+  "Tout Starter, plus": "Everything in Starter, plus",
+  "Profil caissier et panier multiproduit": "Cashier profile and multi-item cart",
+  "Fournisseurs, achats groupés et dettes": "Suppliers, bulk purchases and debts",
+  "Devis et factures": "Quotes and invoices",
+  "Codes-barres et impression Bluetooth compatible (pilote)": "Barcodes and compatible Bluetooth printing (pilot)",
+  "Échéances et relances manuelles des clients": "Due dates and manual customer reminders",
+  "Inventaires et mouvements de stock": "Inventory counts and stock movements",
+  "Statistiques détaillées": "Detailed statistics",
+  "Le pilotage complet de son entreprise.": "Manage your entire business.",
+  "Tout Business, plus": "Everything in Business, plus",
+  "Gestion et changement de boutique": "Manage and switch shops",
+  "Équipes et transferts de stock entre boutiques": "Teams and stock transfers between shops",
+  "Ventes, bénéfices et dépenses consolidés": "Combined sales, profits and expenses",
+  "Suivi des stocks et caisses du groupe": "Track stock and registers across shops",
+  "Objectifs de vente et indicateurs avancés": "Sales targets and advanced metrics",
+  "Prévisions locales et alertes intelligentes (pilote)": "On-device forecasts and smart alerts (pilot)",
+  "Suivant": "Next",
+  "Entrée ou sortie de caisse": "Cash in or out",
+  "Mouvement": "Transaction type",
+  "Choisir": "Choose",
+  "＋ Entrée d’espèces": "＋ Cash in",
+  "− Sortie d’espèces": "− Cash out",
+  "Choisir ou écrire un motif": "Choose or enter a reason",
+  "Enregistrer le mouvement": "Save transaction",
+  "Historique des sauvegardes": "Backup history",
+  "Sauvegarder maintenant": "Back up now",
+  "Copie de cette boutique": "Copy of this shop",
+  "Vérifier et ouvrir": "Verify and open",
+  "Télécharger la copie JSON": "Download JSON copy",
+  "Restaurer une fiche produit": "Restore a product record",
+  "Produit actif": "Active product",
+  "Restaurer cette fiche": "Restore this record",
+  "Autoriser l’accès sans PIN": "Allow access without a PIN",
+  "Le PIN personnel permet aussi de préparer l’accès hors connexion.": "Your personal PIN also lets you set up offline access.",
+  "Centre juridique": "Legal centre",
+  "Apport du propriétaire": "Owner contribution",
+  "Retour de monnaie": "Change returned",
+  "Retrait à la banque": "Bank withdrawal",
+  "Dépôt bancaire": "Bank deposit",
+  "Retrait du propriétaire": "Owner withdrawal",
+  "Remise au responsable": "Handed to manager"
+});
+Object.assign(translations.wo,{
+  "L’essentiel pour gérer sa boutique.": "Li am solo ngir saytu sa bitig.",
+  "Vente rapide, retours et reçus imprimables": "Jaay bu gaaw, delloo ndërlig ak resi yu ñu mën a móol",
+  "Partage des reçus par WhatsApp": "Séddoo resi yi ci WhatsApp",
+  "Produits, stock et alertes": "Mbir yi, stok bi ak yégle yi",
+  "Caisse, dépenses et bénéfices": "Kese, génne ak njariñ",
+  "Crédits clients et remboursements partiels": "Bor yu kiliyaan yi ak fey ndànk-ndànk",
+  "Propriétaire et gestionnaire": "Boroom bitig bi ak kiy saytu",
+  "Hors connexion après une première connexion": "Liggéey te amul internet gannaaw bi nga duggee benn yoon",
+  "Français, wolof et anglais": "Farañse, wolof ak àngale",
+  "Pour les commerces en croissance.": "Ngir bitig yiy yokku.",
+  "Tout Starter, plus": "Lépp lu nekk ci Starter, ak",
+  "Profil caissier et panier multiproduit": "Profilu caissier ak paniye bu mën a ëmb ay mbir",
+  "Fournisseurs, achats groupés et dettes": "Fournisërë yi, jënd lu bari benn yoon ak bor yi",
+  "Devis et factures": "Dewi ak faktuur yi",
+  "Codes-barres et impression Bluetooth compatible (pilote)": "Koodi baar ak móol ci Bluetooth (nattu)",
+  "Échéances et relances manuelles des clients": "Bési fey ak fàttali kiliyaan yi sa bopp",
+  "Inventaires et mouvements de stock": "Waññ stok bi ak li ci dugg ak li ci génn",
+  "Statistiques détaillées": "Lim yi ci benn-benn",
+  "Le pilotage complet de son entreprise.": "Saytu sa liggéey bépp.",
+  "Tout Business, plus": "Lépp lu nekk ci Business, ak",
+  "Gestion et changement de boutique": "Saytu bitig yi te soppi bitig",
+  "Équipes et transferts de stock entre boutiques": "Ekip yi ak yóbbu stok ci beneen bitig",
+  "Ventes, bénéfices et dépenses consolidés": "Njaay, njariñ ak génne yu bitig yépp",
+  "Suivi des stocks et caisses du groupe": "Topp stok ak kese yu bitig yépp",
+  "Objectifs de vente et indicateurs avancés": "Jubluwaayu njaay ak lim yu gën a xóot",
+  "Prévisions locales et alertes intelligentes (pilote)": "Xayma ci sa aparey ak yégle yu xarañ (nattu)",
+  "Suivant": "Bi ci topp",
+  "Entrée ou sortie de caisse": "Dugal walla génne xaalis ci kese bi",
+  "Mouvement": "Xeetu dugal walla génne",
+  "Choisir": "Tànn",
+  "＋ Entrée d’espèces": "＋ Dugal xaalis",
+  "− Sortie d’espèces": "− Génne xaalis",
+  "Choisir ou écrire un motif": "Tànn walla bind li ko waral",
+  "Enregistrer le mouvement": "Denc dugal walla génne bi",
+  "Historique des sauvegardes": "Jaar-jaaru denc yi",
+  "Sauvegarder maintenant": "Denc léegi",
+  "Copie de cette boutique": "Koppi bu bitig bii",
+  "Vérifier et ouvrir": "Seet te ubbi",
+  "Télécharger la copie JSON": "Yebbi koppi JSON bi",
+  "Restaurer une fiche produit": "Delloosi fiche bu mbir",
+  "Produit actif": "Mbir mi ñuy jaay",
+  "Restaurer cette fiche": "Delloosi fiche bii",
+  "Autoriser l’accès sans PIN": "May ku dugg te jëfandikuwul PIN",
+  "Le PIN personnel permet aussi de préparer l’accès hors connexion.": "Sa PIN mën na la itam dimbali nga waajal dugg te amul internet.",
+  "Centre juridique": "Pàccu yoon",
+  "Apport du propriétaire": "Li boroom bitig bi dugal",
+  "Retour de monnaie": "Weccit wi ñu delloo",
+  "Retrait à la banque": "Xaalis bu ñu génne ci bank bi",
+  "Dépôt bancaire": "Xaalis bu ñu dugal ci bank bi",
+  "Retrait du propriétaire": "Li boroom bitig bi génne",
+  "Remise au responsable": "Li ñu jox kiy saytu"
+});
 function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
@@ -10502,10 +10609,15 @@ function setupCashAndReports() {
     return;
   }
 
-  $("cashMoveType")?.addEventListener("change",()=>{
+  function updateCashReasons(){
     const reasons=$("cashMoveType").value==="in"?["Apport du propriétaire","Retour de monnaie","Retrait à la banque"]:["Dépôt bancaire","Retrait du propriétaire","Remise au responsable"];
+    const dict=translations[$("language")?.value]||{};
+    $("cashReasons")?.replaceChildren(...reasons.map(key=>new Option(dict[key]||key,dict[key]||key)));
+  }
+  $("language")?.addEventListener("change",updateCashReasons);
+  $("cashMoveType")?.addEventListener("change",()=>{
     $("cashMoveReason").value="";
-    $("cashReasons").replaceChildren(...reasons.map(label=>new Option(label,label)));
+    updateCashReasons();
   });
   $("cashMoveForm")?.addEventListener("submit",guardRegisterAction(async()=>{
     const business=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();

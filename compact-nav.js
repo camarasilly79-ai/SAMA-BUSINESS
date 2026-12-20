@@ -203,6 +203,12 @@ function setupSpokenNavigation(nav,toggle){
   const tabs=Array.from(nav.querySelectorAll("button[data-view]"));
   const audio=window.speechSynthesis;
   let voice=null,enabled=false,language="";
+  const notice=document.createElement("small");
+  notice.setAttribute("role","status");
+  notice.setAttribute("data-sama-user-text","");
+  notice.hidden=true;
+  notice.style.cssText="flex-basis:100%;background:#fff;color:#104c39;padding:6px;border-radius:8px";
+  toggle.after(notice);
   const current=()=>{
     for(const tab of tabs){
       if(tab.classList.contains("active")&&!tab.hidden)tab.setAttribute("aria-current","page");
@@ -215,22 +221,27 @@ function setupSpokenNavigation(nav,toggle){
   };
   const stop=()=>{
     if(enabled)audio?.cancel();
-    enabled=false;paint();
+    enabled=false;notice.hidden=true;paint();
   };
   const refresh=()=>{
     const lang=document.documentElement.lang||"fr";
     if(language!==lang)stop();
     language=lang;
-    const label=({fr:"Écouter les rubriques",en:"Read menu aloud",wo:"Déglu turu pàcc yi"})[lang];
+    const label=({fr:"Écouter les menus et les champs",en:"Read menus and field labels aloud",wo:"Déglu turu pàcc yi ak li nga war a bind"})[lang];
     toggle.title=label;toggle.setAttribute("aria-label",label);
     voice=audio?.getVoices?.().find(v=>v.localService&&v.lang.toLowerCase().split(/[-_]/)[0]===lang);
-    toggle.hidden=!voice||!window.SpeechSynthesisUtterance;
-    if(toggle.hidden)stop();
+    if(!window.SpeechSynthesisUtterance)voice=null;
+    toggle.hidden=false;
+    if(!voice&&enabled)stop();
+    if(voice)notice.hidden=true;
   };
   function speak(tab){
     if(!enabled||!voice||!tab||tab.hidden||tab.classList.contains("hidden"))return;
     const name=tab.querySelector("span")?.textContent.trim();
-    if(!name)return;
+    readLabel(name);
+  }
+  function readLabel(name){
+    if(!enabled||!voice||!name)return;
     audio.cancel();
     const phrase=new window.SpeechSynthesisUtterance(name);
     phrase.lang=voice.lang;phrase.voice=voice;phrase.rate=0.9;
@@ -238,10 +249,25 @@ function setupSpokenNavigation(nav,toggle){
   }
   toggle.addEventListener("click",()=>{
     if(enabled)return stop();
-    refresh();if(toggle.hidden)return;
+    refresh();
+    if(!voice){
+      notice.textContent=({fr:"Aucune voix française locale disponible sur cet appareil.",en:"No local English voice is available on this device.",wo:"Amul baatu wolof ci aparey bii."})[language];
+      notice.hidden=!notice.hidden;
+      return;
+    }
     enabled=true;paint();speak(tabs.find(t=>t.classList.contains("active")));
   });
   for(const tab of tabs)tab.addEventListener("click",()=>speak(tab));
+  // Lire uniquement le libellé des champs prévus, jamais leur contenu.
+  const fields=new Set(["productName","productPrice","productCost","productStock","productBarcode",
+    "saleProductSearch","saleQty","salePayment","expenseName","expenseAmount","expensePayment",
+    "openingAmount","countedAmount","cashMoveType","cashMoveAmount","cashMoveReason"]);
+  document.addEventListener("focusin",event=>{
+    const input=event.target;
+    if(!enabled||!fields.has(input.id)||input.disabled||input.hidden)return;
+    const label=document.querySelector('label[for="'+input.id+'"]');
+    readLabel(label?.textContent.trim());
+  });
   new MutationObserver(current).observe(nav,{subtree:true,attributes:true,attributeFilter:["class","hidden"]});
   new MutationObserver(refresh).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   audio?.addEventListener?.("voiceschanged",refresh);
