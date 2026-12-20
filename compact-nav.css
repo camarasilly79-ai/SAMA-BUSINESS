@@ -107,3 +107,60 @@
   #appShell .main-navigation button.active span{color:inherit;font-weight:750}
   #appShell .main-navigation button[hidden]{display:none!important}
 }
+
+/* V118 – Les champs restent dans l'ordre de saisie, même à fort zoom. */
+:is(#appShell,#mobileTools) .field-pair{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));
+ gap:8px 10px;align-items:end;min-width:0
+}
+:is(#appShell,#mobileTools) .field-pair>div{min-width:0}
+:is(#appShell,#mobileTools) .field-pair label{line-height:1.3;overflow-wrap:anywhere}
+:is(#appShell,#mobileTools) .field-pair :is(input,select){width:100%;min-width:0;padding-inline:8px;font-size:16px}
+#mobileTools .field-pair label{margin:0 0 5px}
+#mobileTools .panel form .field-pair{grid-column:1/-1}
+:is(#appShell,#mobileTools) #expensesList .record:not([hidden]):not(.mt-skip){
+ display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
+ gap:3px 10px;margin:0;padding:10px 4px;border:0;border-bottom:1px solid #d4e3dc;
+ border-radius:0;box-shadow:none;font-size:16px;line-height:1.35;overflow-wrap:anywhere
+}
+#expensesList .record>div{color:#104c39;font-weight:750;font-variant-numeric:tabular-nums}
+#expensesList .record>small{flex-basis:100%;font-size:14px;color:#48645b}
+#productsList .product-record small{font-size:14px;color:#49665b}
+#productsList .product-record>div:only-child{padding-right:0}
+@media(max-width:700px){
+ #appShell .main-content{padding:10px}
+ #appShell .main-navigation{padding-block:4px;gap:4px}
+ #appShell .main-navigation button[data-view]{padding-block:4px;gap:2px;min-height:52px}
+ #appShell .view>.page-heading{margin:0 0 10px;padding-block:10px;gap:6px}
+ #appShell .view:not(.cn-dashboard)>.page-heading h1{font-size:22px;line-height:1.2;margin:0}
+ #appShell .view:not(.cn-dashboard)>.page-heading p{font-size:15px;line-height:1.35;margin:3px 0 0}
+ #appShell .view>.panel{padding:13px;margin-bottom:10px}
+ #appShell .view>.panel>h2{font-size:18px;line-height:1.3;margin:0 0 8px}
+ #appShell :is(#saleForm,#productForm,#expenseForm,#openCashForm,#closeCashForm) label{
+   font-size:15px;color:#163f35;margin:9px 0 5px
+ }
+ #appShell .view form .message:empty{display:none}
+ #appShell #view-dashboard.cn-dashboard .dashboard-grid{
+   grid-template-columns:repeat(auto-fit,minmax(min(100%,8.75rem),1fr));gap:8px;margin-bottom:10px
+ }
+ #appShell #view-dashboard .dashboard-grid .metric-card{
+   padding:10px;gap:5px;border-radius:14px;box-shadow:0 2px 5px #104c3908;
+   border-top:3px solid #207559;justify-content:space-between
+ }
+ #appShell #view-dashboard .metric-card:nth-child(2){border-top-color:#c79033}
+ #appShell #view-dashboard .metric-card span{color:#39594f;font-size:14px;line-height:1.3}
+ #appShell #view-dashboard .metric-card strong{
+   font-size:clamp(17px,4.6vw,21px);line-height:1.2;white-space:normal;
+   font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%
+ }
+ #appShell .cn-dashboard .cn-home{gap:8px}
+ #appShell .cn-dashboard .cn-home button{font-size:15px;line-height:1.25;padding:8px;min-height:52px}
+ #appShell .cn-layout .settings-menu-item{min-height:72px;padding:10px 6px;gap:5px}
+ #mobileTools[open]{gap:7px}
+ #mobileTools .panel{padding:10px}
+ #mobileTools #productsList{gap:5px}
+ #mobileTools.short nav button{min-height:44px}
+}
+@media(min-width:460px) and (max-width:700px){
+ #appShell #view-dashboard.cn-dashboard .dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

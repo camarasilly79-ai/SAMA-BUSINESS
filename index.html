@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=117.6" defer></script>
 <script src="pilot.js?v=116.4" defer></script>
-<script src="app.js?v=117.6" defer></script>
+<script src="app.js?v=118" defer></script>
 <script src="commerce.js?v=116.4" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=116.6">
 <script src="quick-sale.js?v=116.6" defer></script>
@@ -156,7 +156,7 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 .rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
 .rd-row [data-tone=bad]{color:#a22e26}
 </style>
-<link rel="stylesheet" href="compact-nav.css?v=116.4">
+<link rel="stylesheet" href="compact-nav.css?v=118">
 <script defer src="compact-nav.js?v=116.4"></script>
 <style>
 #shopPulse,#mobileTools [data-sb-pulse],#quickSale [data-sb-pulse]{border:0;border-radius:0;background:#d8f3e5;color:#064633;font:700 13px/1.1 system-ui;padding:0 4px;height:28px;min-height:0;width:100%;white-space:nowrap;cursor:pointer}
@@ -705,16 +705,15 @@ body [data-sb-pulse][hidden]{display:none!important}
             <div id="saleProductResults"></div>
             <input id="saleProduct" type="hidden">
 
-            <label for="saleQty">Quantité</label>
-            <input id="saleQty" type="number" min="1" step="1" value="1" required>
-
-            <label for="salePayment">Mode de paiement</label>
+            <div class="field-pair"><div><label for="saleQty">Quantité</label>
+            <input id="saleQty" type="number" min="1" step="1" value="1" required></div>
+            <div><label for="salePayment">Mode de paiement</label>
             <select id="salePayment" required>
               <option value="cash">Espèces</option>
               <option value="wave">Wave</option>
               <option value="orange_money">Orange Money</option>
               <option value="other">Autres moyens</option>
-            </select>
+            </select></div></div>
 
             <button type="submit">Enregistrer la vente</button>
             <p id="saleMessage" class="message" aria-live="polite"></p>
@@ -746,11 +745,10 @@ body [data-sb-pulse][hidden]{display:none!important}
             <label for="productName">Nom du produit</label>
             <input id="productName" type="text" required>
 
-            <label for="productPrice">Prix de vente (FCFA)</label>
-            <input id="productPrice" type="number" min="0" required>
-
-            <label for="productCost">Prix d'achat (FCFA)</label>
-            <input id="productCost" type="number" min="0" required>
+            <div class="field-pair"><div><label for="productPrice">Prix de vente (FCFA)</label>
+            <input id="productPrice" type="number" min="0" required></div>
+            <div><label for="productCost">Prix d'achat (FCFA)</label>
+            <input id="productCost" type="number" min="0" required></div></div>
 
             <label for="productStock">Quantité en stock</label>
             <input id="productStock" type="number" min="0" required>
@@ -804,16 +802,15 @@ body [data-sb-pulse][hidden]{display:none!important}
             <label for="expenseName">Description</label>
             <input id="expenseName" type="text" required>
 
-            <label for="expenseAmount">Montant (FCFA)</label>
-            <input id="expenseAmount" type="number" min="1" required>
-
-            <label for="expensePayment">Mode de paiement</label>
+            <div class="field-pair"><div><label for="expenseAmount">Montant (FCFA)</label>
+            <input id="expenseAmount" type="number" min="1" required></div>
+            <div><label for="expensePayment">Mode de paiement</label>
             <select id="expensePayment" required>
               <option value="cash">Espèces</option>
               <option value="wave">Wave</option>
               <option value="orange_money">Orange Money</option>
               <option value="other">Autres moyens</option>
-            </select>
+            </select></div></div>
 
             <button type="submit">Enregistrer la dépense</button>
             <p id="expenseMessage" class="message" aria-live="polite"></p>
