@@ -51,3 +51,4 @@ test("V118.1 spoken fields never read values or use remote voices",()=>{
  events.click();root.lang="wo";events.lang();events.click();focus("productPrice");
  assert.equal(notice.hidden,false);assert.deepEqual(said,["Selling price"]);
 });
+require("./pilot-v119.cjs");
