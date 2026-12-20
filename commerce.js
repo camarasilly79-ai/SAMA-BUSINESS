@@ -126,6 +126,7 @@ const tr=(fr,en,wo)=>({en,wo}[$("language")?.value]||fr);
 const profile=()=>window.SamaStaffSession?.getActiveProfile?.();
 const manage=()=>currentBusinessId && ["owner","manager"].includes(profile()?.role);
 const plus=()=>["business","premium"].includes(getEffectiveSubscriptionPlan());
+const canCredit=()=>manage()||!!(currentBusinessId&&profile()?.role==="cashier"&&plus()&&valid());
 const day=()=>new Date().toISOString().slice(0,10);
 const valid=()=>subscriptionAllowsNewWrites(currentSubscription);
 const safe=val=>escapeHTML(String(val));
@@ -155,7 +156,7 @@ function fail(userMessage){throw Object.assign(new Error(),{userMessage})}
 async function local(store,change,mode="edit",event=null){
  if(store!=="credits")return legacyLocal(store,change,mode);
  const key=currentBusinessId,version=generation,actor=profile(),id="ledger-v118:"+key;
- const same=()=>key===currentBusinessId&&version===generation&&scope===identity()&&actor===profile()&&manage();
+ const same=()=>key===currentBusinessId&&version===generation&&scope===identity()&&actor===profile()&&canCredit();
  if(!same())throw Error();
  let seed;
  if(!(await getLocalRecord("app_context",id)))seed=await legacyLocal(store,null,"snapshot");
@@ -225,7 +226,7 @@ async function creditWrite(sale,change){
   const r=await window.SamaFeatures.getTodayRegister();
   if(!r||r.status!=="open"||r.business_id!==key||Date.parse(r.opened_at)>Date.now())
    fail(tr("Ouvrez la caisse avant cette opération.","Open the register first.","Ubbil kees bi ba noppi."));
-  if(key!==currentBusinessId||actor!==profile()||!manage())throw Error();
+  if(key!==currentBusinessId||actor!==profile()||!canCredit())throw Error();
   const stamp={register_id:r.id,occurred_at:new Date().toISOString()};
   await local("credits",rows=>change(rows,stamp),"edit",{...stamp,sale});
   setTimeout(async()=>{
@@ -283,7 +284,7 @@ function legacyLocal(store,change,mode="edit"){
    cursorReq.onsuccess=()=>{
     try{
      if(version!==generation||key!==currentBusinessId||scope!==identity()||
-       !(store==="codes"&&(!change||mode==="remote")?posAllowed():manage())||
+       !(store==="credits"?canCredit():store==="codes"&&(!change||mode==="remote")?posAllowed():manage())||
        (store!=="credits"&&!plus())||(change&&!valid()))throw Error();
      rows=req.result||[];
      state={cursor:cursorReq.result||0};
@@ -396,7 +397,7 @@ async function synchronize(){
  try{
   check();
   notice(tr("Synchronisation…","Syncing…","Yeesal…"));
-  if(manage()){
+  if(canCredit()){
    const queued=(await all("sync_queue")).filter(op=>op.business_id===business&&op.entity==="credit");
    if(queued.length){
     notice(queued.some(op=>op.status==="blocked")?tr("Crédit bloqué · vérifiez la caisse avant clôture","Credit blocked · check register","Seetal bor bi bala ngay tëj"):tr("Crédit enregistré sur cet appareil · synchronisation en attente","Credit saved locally · sync pending","Bor bi denc na · xaar yeesal"));
@@ -404,12 +405,12 @@ async function synchronize(){
    }
   }
   let conflicts=0,failed=false;
-  const stores=manage()?(plus()?["credits","documents","codes"]:["credits"]):["codes"];
+  const stores=manage()?(plus()?["credits","documents","codes"]:["credits"]):canCredit()?["credits","codes"]:["codes"];
   for(const store of stores){
    check();
    try{
     if(store==="codes"&&(await all("sync_queue")).some(op=>op.business_id===business&&op.entity==="product"&&op.action==="create_product"&&op.status!=="blocked")){failed=true;continue;}
-    conflicts+=await exchange(store,check,business,token,!manage())
+    conflicts+=await exchange(store,check,business,token,store==="codes"&&!manage())
    }
    catch{failed=true}
   }
@@ -705,7 +706,7 @@ async function fastCredit(order){
 }
 function openBook(order,voice){
  refresh();
- if(!manage()||book.open)return;
+ if(!canCredit()||book.open)return;
  $("monthlyBook").textContent="";panel.open=false;
  $("bookTitle").textContent=tr("📒 Crédits clients","📒 Customer credit","📒 Boru kiliyaan yi");
  $("bookBack").textContent=tr("‹ Retour","‹ Back","‹ Dellu");
@@ -721,7 +722,7 @@ async function monthly(month,selected="",voice=null){
  const host=$("monthlyBook"),ticket=++monthlyVersion;
  try{
  const rows=await local("credits");
- if(ticket!==monthlyVersion||!book.open||!manage()||scope!==identity())return;
+ if(ticket!==monthlyVersion||!book.open||!canCredit()||scope!==identity())return;
  if(voice){
  if(!voice.check())return book.close();
  const matches=voiceClients(rows,voice.name);
@@ -766,7 +767,7 @@ async function monthly(month,selected="",voice=null){
     document.querySelector(".qs-launch")?.click();
    }
  };
- $("allStatements").onclick=()=>openStatement();
+ if(!manage())$("allStatements").remove();else $("allStatements").onclick=()=>openStatement();
  $("creditMonth").onchange=e=>{const m=e.target.value;if(/^\d{4}-(0[1-9]|1[012])$/.test(m)&&m<=today)monthly(m);else e.target.value=month};
  const list=$("monthList"),entries=Array.from(groups).sort((a,b)=>Number(!!total(b[1]))-Number(!!total(a[1])));
  function draw(){
@@ -780,7 +781,7 @@ async function monthly(month,selected="",voice=null){
  items.map(r=>'<article><strong>'+safe(dated(r))+'</strong>'+recordLines(r).map(l=>'<p>'+safe(l)+'</p>').join("")+'<b>'+formatMoney(r.amount)+'</b>'+r.payments.map(p=>'<p class="crPaid">✓ '+safe(dated(p))+' · −'+formatMoney(p.amount)+'</p>').join("")+'</article>').join("")+
  (conflict?tr("⚠ Conflit à vérifier","⚠ Check conflict","⚠ Seetal bor bi"):due&&valid()?'<button data-settle>'+tr("Encaisser en espèces","Collect cash","Jot xaalis")+' · '+formatMoney(due)+'</button>':'')+
  (valid()?'<button data-more>＋ '+tr("Note sans stock","Note without stock","Bind ak loxo")+'</button>':'');
- card.querySelector("[data-statement]").onclick=()=>openStatement(person,month);
+ if(!manage())card.querySelector("[data-statement]").remove();else card.querySelector("[data-statement]").onclick=()=>openStatement(person,month);
  const more=card.querySelector("[data-more]");
  if(more)more.onclick=()=>{if(month!==today)return monthly(today, key).then(()=>{if(book.open)fill(person)});fill(person)};
  const pay=card.querySelector("[data-settle]");
@@ -831,8 +832,8 @@ function refresh(){
  stopQuickCamera?.();scope=id; generation++;readerText="";printer=null;setupDevices();note.hidden=true;if(typeof window.addEventListener==="function")schedule();
  closeReport();if(book.open)book.close();
  ++monthlyVersion;
- for(const b of launches){b.hidden=!manage();b.textContent=tr("📒 Crédits clients","📒 Customer credit","📒 Boru kiliyaan yi")}
- panel.open=false;panel.hidden=!manage();
+ for(const b of launches){b.hidden=!canCredit();b.textContent=profile()?.role==="cashier"?tr("📒 Dettes clients","📒 Customer debts","📒 Boru kiliyaan yi"):tr("📒 Crédits clients","📒 Customer credit","📒 Boru kiliyaan yi")}
+ panel.open=false;panel.hidden=!canCredit();
  panel.innerHTML='<summary>'+tr("Crédits simples et remboursements","Single credits and repayments","Bor ak fey yi")+'</summary><div id="creditBody"></div>';
  docStatus.textContent="";papers.open=false;papers.hidden=!posAllowed();
  paperLabel.textContent=tr("Tickets et documents","Receipts and documents","Tike ak kayit yi");
@@ -862,12 +863,12 @@ async function showCredits(){
  '<label>'+tr("Rechercher","Search","Seet")+'<input id="creditQuery" type="search"></label><div id="creditRows"></div>';
  const draw=()=>{
  $("creditRows").innerHTML=rows.filter(r=>r.client.toLowerCase().includes($("creditQuery").value.trim().toLowerCase())).map(r=>
- '<article><b>'+safe(r.client)+'</b> · '+safe(dated(r))+'<p>'+safe(r.goods||"")+'</p>'+button("statement",caption()+" · PDF").replace('data-action','data-id="'+r.id+'" data-action')+'<p>'+formatMoney(r.amount)+' → <strong>'+formatMoney(balance(r))+'</strong></p>'+
+ '<article><b>'+safe(r.client)+'</b> · '+safe(dated(r))+'<p>'+safe(r.goods||"")+'</p>'+(manage()?button("statement",caption()+" · PDF").replace('data-action','data-id="'+r.id+'" data-action'):"")+'<p>'+formatMoney(r.amount)+' → <strong>'+formatMoney(balance(r))+'</strong></p>'+
  (advanced&&r.due?'<p>'+(late(r)?'⚠ ':'')+safe(r.due)+'</p>':'')+
  r.payments.map(p=>'<small>'+safe(dated(p))+' · −'+formatMoney(p.amount)+'</small><br>').join("")+
  (r._conflict?'<strong>⚠ '+tr("Conflit · solde serveur","Conflict · server balance","Li des ci serveur bi")+' · '+safe(formatMoney(balance(r._conflict)))+'</strong>':'')+
  (!r._conflict&&balance(r)&&valid()?button("pay",tr("Remboursement","Repayment","Fey bor")).replace('data-action','data-id="'+r.id+'" data-action'):'')+
- (advanced&&!r._conflict&&balance(r)?button("remind","WhatsApp").replace('data-action','data-id="'+r.id+'" data-action'):'')+'</article>').join("");
+ (manage()&&advanced&&!r._conflict&&balance(r)?button("remind","WhatsApp").replace('data-action','data-id="'+r.id+'" data-action'):'')+'</article>').join("");
  };
  draw();$("creditQuery").oninput=draw;
  const form=$("creditForm");
@@ -883,7 +884,7 @@ async function showCredits(){
  const b=e.target.closest("button"),r=rows.find(x=>x.id===b?.dataset.id);
  if(!r||r._conflict||scope!==identity())return;
  if(b.dataset.action==="statement")return openStatement(r.client);
- if(b.dataset.action==="remind"&&plus())return whatsapp([currentBusinessName,r.client,tr("Solde restant","Outstanding","Li des")+" · "+formatMoney(balance(r)),r.due].filter(Boolean).join("\n"));
+ if(b.dataset.action==="remind"&&manage()&&plus())return whatsapp([currentBusinessName,r.client,tr("Solde restant","Outstanding","Li des")+" · "+formatMoney(balance(r)),r.due].filter(Boolean).join("\n"));
  if(b.dataset.action!=="pay")return;
  const value=prompt(tr("Espèces reçues en FCFA","Cash received in FCFA","Li nga jot ci FCFA"));
  if(!value)return;

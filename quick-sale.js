@@ -187,7 +187,7 @@
     return {kind:"credit",name,basket:"vends "+credit[1]};
   }
   function financeDraft(cmd){
-    if(!micAllowed()||!["owner","manager"].includes(active()?.role))return {error:t("Propriétaire ou gestionnaire uniquement.","Owner or manager only.","Boroom bitig bi ak kiy saytu rekk.")};
+    if(!micAllowed()||(!["owner","manager"].includes(active()?.role)&&!(active()?.role==="cashier"&&["payment","credit"].includes(cmd.kind)&&posAllowed())))return {error:t("Propriétaire ou gestionnaire uniquement.","Owner or manager only.","Boroom bitig bi ak kiy saytu rekk.")};
     if(cmd.error)return cmd;
     if(cart().length)return {error:t("Termine le panier en cours.","Finish the current cart.","Jeexalal pañe bi.")};
     if(cmd.kind==="expense"){
@@ -797,7 +797,7 @@
     dlg.innerHTML=`
       <header>
         <button type="button" id="qsExit" autofocus>‹ ${t("Menu","Menu","Menu")}</button>
-        ${window.SamaOpenCredits&&["owner","manager"].includes(person?.role)?'<button type="button" id="qsCredit">📒 '+t("Crédits","Credit","Bor")+'</button>':'<b>'+label()+'</b>'}
+        ${window.SamaOpenCredits&&(["owner","manager"].includes(person?.role)||(person?.role==="cashier"&&posAllowed()))?'<button type="button" id="qsCredit">📒 '+t("Crédits","Credit","Bor")+'</button>':'<b>'+label()+'</b>'}
         <button type="button" id="qsFavorite" aria-label="${t("Favoris","Favorites","Yi ma gën a bëgg")}">⭐</button>
         <button type="button" id="qsVoice" aria-pressed="false" aria-label="${t("Écouter","Listen","Déglu")}">🔊</button>
       </header>

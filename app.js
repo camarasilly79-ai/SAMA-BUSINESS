@@ -93,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-118.1.1")};
-     reg.active.postMessage("check-118.1.1",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-118.2.1")};
+     reg.active.postMessage("check-118.2.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -752,7 +752,7 @@ async function refreshConnectionStatus() {
       const firstSale=queue.filter(o=>["sale","return","purchase","credit","product","expense","cash"].includes(o.entity) && o.status!=="blocked").sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt))[0];
       if(activeId && firstSale?.operator_id && firstSale.operator_id!==activeId)
         sellerNeeded="Reprendre avec le profil "+(firstSale.operator_name||"ayant enregistré l’opération");
-      needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product","credit"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
+      needsManager=queue.some(o=>o.status!=="blocked" && (role==="viewer" || (role==="cashier" && (["expense","product"].includes(o.entity) || (o.entity==="cash" && o.operator_id!==window.SamaStaffSession?.getActiveProfile?.()?.id)))));
       pending=queue.filter(o=>o.status!=="blocked").length;blocked=queue.length-pending; } catch(_){}
   }
   const retry=$("retryConnection");
@@ -1018,10 +1018,10 @@ async function drainPending(manual=false){
       // Preserve stock and cash ordering until the original seller reconnects.
       if (["sale","purchase","return","credit","product","expense","cash"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
       if (syncProfile.role==="cashier" && !["sale","return"].includes(operation.entity) &&
-          !(operation.entity==="cash" && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
+          !(["cash","credit"].includes(operation.entity) && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
       if (!manual&&Date.parse(operation.nextAttemptAt)>Date.now()) break;
       const supported =
-        (operation.entity==="credit" && operation.action==="sync_credit" && ["owner","manager"].includes(syncProfile.role)) ||
+        (operation.entity==="credit" && operation.action==="sync_credit" && ["owner","manager","cashier"].includes(syncProfile.role)) ||
         (operation.entity==="purchase" && operation.action==="submit_purchase" && ["owner","manager"].includes(syncProfile.role)) ||
         (operation.entity==="return" && operation.action==="process_sale_return") ||
         (operation.entity === "product" && ["create_product", "update_product", "deactivate_product"].includes(operation.action)) ||

@@ -9,7 +9,7 @@ const env={
  document:{head:el(),body:el(),createElement:el,addEventListener(){},querySelector:()=>el(),querySelectorAll:()=>[]},
  $:id=>nodes[id]??=el(),translations:{en:{},wo:{}},applyLanguage(){},currentBusinessId:"one",currentBusinessName:"Shop",currentSubscription:{},role:"owner",plan:"starter",SamaStaffSession:{getActiveProfile:()=>({role:env.role})},getEffectiveSubscriptionPlan:()=>env.plan,subscriptionAllowsNewWrites:()=>true,posAllowed:()=>env.plan!=="starter"&&env.role!=="viewer",formatMoney:String,MutationObserver:class{observe(){}},posTicket:{id:'sale'},getLocalRecord:async()=>({id:'sale',items:[],total:500,sync_status:'pending',business_id:'one'})};
 env.window=env;
-vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'Object.assign(window,{refresh,panel,docs,bar,balance,late,receipt,action,allocateCash});})();'),env);
+vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'Object.assign(window,{refresh,panel,docs,bar,launches,balance,late,receipt,action,allocateCash});})();'),env);
 assert.equal(env.balance({amount:500,payments:[{amount:200},{amount:50}]}),250);
 assert.ok(env.late({amount:500,payments:[],due:"2000-01-01"}));
 assert.ok(!env.late({amount:500,payments:[{amount:500}],due:"2000-01-01"}));
@@ -18,7 +18,10 @@ for(const key of Object.keys(env.translations.en))assert.ok(html.includes(key)&&
 for(const plan of ['starter','business','premium'])for(const role of ['owner','manager','cashier','viewer']){
  Object.assign(env,{role,plan});env.refresh();
  const manage=['owner','manager'].includes(role);
- assert.equal(env.panel.hidden,!manage);
+ const credit=manage||(role==="cashier"&&plan!=="starter");
+ assert.equal(env.panel.hidden,!credit);
+ assert.equal(env.launches.length,2);
+ for(const b of env.launches)assert.equal(b.hidden,!credit);
  assert.equal(env.docs.innerHTML.includes('"bill"'),manage&&plan!=='starter');
  assert.equal(env.bar.innerHTML.includes('scanForm'),role!=='viewer'&&plan!=='starter');
 }

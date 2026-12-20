@@ -928,3 +928,16 @@ test("V117.3 weekly retries reuse a stable snapshot and stop after acceptance",a
  assert.equal(requests[0].headers["Idempotency-Key"],requests[1].headers["Idempotency-Key"]);
  assert.equal((await call()).already_exists,true);assert.equal(requests.length,2);
 });
+test("Cashier uploads only own customer credit and repayment records",async()=>{
+ for(const [role,id,expected] of [["cashier","C",1],["cashier","other",0],["viewer","C",0]]){
+  const {context:c,data:d,profile}=sandbox78(role);
+  profile.id="C";const sent=[];
+  c.api={rpc:async(name,args)=>{sent.push({name,args});return {data:{updates:[],conflicts:[]}}}};
+  vm.runInContext("supabaseClient=api",c);
+  d.sync_queue.a={id:"a",operator_role:"cashier",operator_id:id,business_id:"A",entity:"credit",action:"sync_credit",status:"pending",payload:{records:[{id:"credit",payments:[{amount:200,register_id:"till"}]}]}};
+  await c.syncPendingOperations();
+  assert.equal(sent.length,expected);
+  if(expected){assert.equal(sent[0].args.p_kind,"credits");assert.equal(sent[0].args.p_business,"A");assert.equal(d.sync_queue.a,undefined)}
+  else assert.equal(d.sync_queue.a.status,"pending");
+ }
+});
