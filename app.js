@@ -11805,6 +11805,9 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
         );
       }
 
+    } else if (location.search === "?inscription=1" && !location.hash) {
+      history.replaceState(null, "", location.pathname);
+      switchAuthMode();
     } else {
       showAuth();
     }
