@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.6")};
-     reg.active.postMessage("check-116.6",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.6.1")};
+     reg.active.postMessage("check-116.6.1",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -996,23 +996,7 @@ async function drainPending(manual=false){
         // et on poursuit avec les opérations indépendantes suivantes.
         continue;
       }
-      if (["weekly_report","report_delivery"].includes(operation.entity)) {
-        if (syncProfile.role!=="owner" && operation.operator_id && operation.operator_id!==syncProfile.id) continue;
-        if (syncProfile.role==="cashier" && operation.operator_id!==syncProfile.id) continue;
-        if (Date.parse(operation.nextAttemptAt)>Date.now()) continue;
-        const weekly=operation.entity==="weekly_report";
-        try {
-          const {data,error}=await invokeReportOnce(supabaseClient,weekly?"generate-weekly-report":"send-cash-report",{
-            headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload
-          });
-          if(error || !["already","sent","skipped"].includes(reportDeliveryState(data,weekly)))
-            throw error||new Error(data?.error||"Envoi non confirmé");
-          await deleteLocal("sync_queue",operation.id);
-        } catch(error) {
-          await postponeReport(operation,error);
-        }
-        continue;
-      }
+      if (["weekly_report","report_delivery"].includes(operation.entity)) continue;
       // Preserve stock and cash ordering until the original seller reconnects.
       if (["sale","purchase","return","credit","product","expense","cash"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
       if (syncProfile.role==="cashier" && !["sale","return"].includes(operation.entity) &&
@@ -1069,6 +1053,31 @@ async function drainPending(manual=false){
         }
         console.warn("Synchronisation interrompue; opération conservée :", operation.id, error);
         break;
+      }
+    }
+    // Les clôtures confirmées ajoutent leurs rapports dans la transaction de validation.
+    // Relire la file même si une opération ultérieure reste en attente.
+    if (typeof supabaseClient !== "undefined" && supabaseClient?.functions?.invoke) {
+      const reports=(await all("sync_queue")).filter(op=>op?.business_id===syncBusiness &&
+        op.id && op.payload && op.status!=="blocked" && ["weekly_report","report_delivery"].includes(op.entity));
+      reports.sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+      for (const operation of reports) {
+        if (currentBusinessId!==syncBusiness || window.SamaStaffSession.getActiveProfile()!==syncProfile ||
+            !window.SamaStaffSession.getSessionToken() || !(window.samaOnline?.()??navigator.onLine)) break;
+        if (syncProfile.role!=="owner" && operation.operator_id && operation.operator_id!==syncProfile.id) continue;
+        if (syncProfile.role==="cashier" && operation.operator_id!==syncProfile.id) continue;
+        if (Date.parse(operation.nextAttemptAt)>Date.now()) continue;
+        const weekly=operation.entity==="weekly_report";
+        try {
+          const {data,error}=await invokeReportOnce(supabaseClient,weekly?"generate-weekly-report":"send-cash-report",{
+            headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:operation.payload
+          });
+          if(error || !["already","sent","skipped"].includes(reportDeliveryState(data,weekly)))
+            throw error||new Error(data?.error||"Envoi non confirmé");
+          await deleteLocal("sync_queue",operation.id);
+        } catch(error) {
+          await postponeReport(operation,error);
+        }
       }
     }
   } catch (error) {

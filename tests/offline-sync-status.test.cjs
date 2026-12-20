@@ -770,3 +770,36 @@ test("V116.4 unverified WhatsApp and unavailable delivery never replace active e
  assert.equal(get("reportPhone").disabled,true);
  assert.equal(get("reportEmail").required,true);
 });
+
+test("seven offline days deliver all confirmed reports in one sync and retry only the failed email",async()=>{
+ const {context:c,data:d,profile}=tradeFixture();
+ c.navigator.onLine=true;
+ const calls=[],sent=[];
+ for(let i=7;i>=1;i--){
+   const day="2026-12-0"+i;
+   for(const [hour,action] of [["08","open_register_offline"],["19","close_register_offline"]]){
+     const id=day+hour,createdAt=day+"T"+hour+":00:00Z";
+     d.sync_queue[id]={id,createdAt,entity:"cash",action,business_id:"A",business_date:day,operator_id:profile.id,
+       payload:{register_id:"reg"+i,occurred_at:createdAt,opening_amount:0,counted_amount:0}};
+   }
+ }
+ c.SamaGateway.call=async(action,p)=>{
+   calls.push(action);
+   return {business_id:"A",business_date:p.occurred_at.slice(0,10),register_id:p.register_id,
+     id:action==="open_register_offline"?p.register_id:"report"+p.register_id};
+ };
+ c.fakeClient={functions:{invoke:async(endpoint,{body})=>{
+   sent.push(body.report_id||body.week_end);
+   if(sent.length===2)return {error:Error("timeout")};
+   return {data:{success:true,email_status:"sent",email_id:"ok"}};
+ }}};
+ vm.runInContext("supabaseClient=fakeClient",c);
+ await c.syncPendingOperations();
+ assert.equal(calls.length,14);
+ assert.deepEqual(sent,["reportreg1","reportreg2","reportreg3","reportreg4","reportreg5","reportreg6","2026-12-06","reportreg7"]);
+ assert.equal(Object.keys(d.sync_queue).length,1);
+ Object.values(d.sync_queue)[0].nextAttemptAt=null;
+ await c.syncPendingOperations();await c.syncPendingOperations();
+ assert.equal(sent.length,9);assert.equal(sent.at(-1),"reportreg2");
+ assert.equal(Object.keys(d.sync_queue).length,0);
+});
