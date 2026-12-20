@@ -89,8 +89,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.7")};
-     reg.active.postMessage("check-116.7",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-116.8")};
+     reg.active.postMessage("check-116.8",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -4737,7 +4737,7 @@ function setupAdvancedInventory(){
   document.querySelector('[data-view="products"]')?.addEventListener("click",()=>loadAdvancedInventory());
 }
 
-let supplierDebtRequest=0,supplierDebtRows=[],supplierPaymentBusy=false,supplierPaymentKeys=new Map();
+let supplierDebtRequest=0,supplierDebtRows=[],supplierPaymentBusy=false;
 function refreshSupplierDebtAccess(){const panel=$("supplierDebtPanel");if(!panel)return;panel.hidden=!purchaseAllowed();if(panel.hidden){supplierDebtRequest++;supplierDebtRows=[];$("supplierDebtList").replaceChildren();$("supplierDebtTotal").textContent=formatMoney(0);}}
 async function loadSupplierDebts(){
  refreshSupplierDebtAccess();if(!purchaseAllowed())return;
@@ -4745,18 +4745,85 @@ async function loadSupplierDebts(){
  if(!(window.samaOnline?.()??navigator.onLine)){list.replaceChildren();status.textContent="Connexion Internet nécessaire.";return;}
  status.textContent="Chargement...";
  try{const rows=await window.SamaGateway.call("get_supplier_debts");if(request!==supplierDebtRequest||business!==currentBusinessId||!purchaseAllowed())return;
- supplierDebtRows=Array.isArray(rows)?rows:[];$("supplierDebtTotal").textContent=formatMoney(supplierDebtRows.reduce((n,r)=>n+Number(r.remaining),0));
- list.innerHTML=supplierDebtRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(r.invoice_reference||inventoryReportDate(r.created_at))+'</small></span><strong>'+escapeHTML(formatMoney(r.remaining))+'</strong></summary><div class="reports-archive-body"><div class="report-line"><span>Montant initial</span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></div><div class="report-line"><span>Déjà payé</span><strong>'+escapeHTML(formatMoney(r.paid))+'</strong></div>'+ (r.payments||[]).map(p=>'<div class="report-line"><span>'+escapeHTML(inventoryReportDate(p.created_at))+' · '+escapeHTML(p.payment_method)+'</span><strong>'+escapeHTML(formatMoney(p.amount))+'</strong></div>').join("")+(Number(r.remaining)>0?'<form data-supplier-payment="'+escapeHTML(r.id)+'"><label>Montant du règlement (FCFA)<input name="amount" type="number" min="1" max="'+escapeHTML(r.remaining)+'" step="1" required></label><label>Mode de paiement<select name="method"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autre</option></select></label><button type="submit">Enregistrer le règlement</button><p role="status"></p></form>':'<p class="success">Dette soldée</p>')+'</div></details>').join("")||'<p class="muted">Aucune dette fournisseur enregistrée.</p>';status.textContent="";
+ if(!Array.isArray(rows))throw Error("Historique indisponible.");supplierDebtRows=rows;$("supplierDebtTotal").textContent=formatMoney(supplierDebtRows.reduce((n,r)=>n+Number(r.remaining),0));
+ list.innerHTML=supplierDebtRows.map(r=>'<details class="reports-archive"><summary><span class="reports-archive-copy"><strong>'+escapeHTML(r.supplier_name)+'</strong><small>'+escapeHTML(r.invoice_reference||inventoryReportDate(r.created_at))+'</small></span><strong>'+escapeHTML(formatMoney(r.remaining))+'</strong></summary><div class="reports-archive-body"><div class="report-line"><span>Montant initial</span><strong>'+escapeHTML(formatMoney(r.total))+'</strong></div><div class="report-line"><span>Déjà payé</span><strong>'+escapeHTML(formatMoney(r.paid))+'</strong></div>'+ (r.payments||[]).map(p=>'<div class="report-line"><span>'+escapeHTML(inventoryReportDate(p.created_at))+' · '+escapeHTML(({cash:"Espèces",wave:"Wave",orange_money:"Orange Money",other:"Autre"})[p.payment_method]||p.payment_method)+'</span><strong>'+escapeHTML(formatMoney(p.amount))+'</strong></div>').join("")+(Number(r.remaining)>0?'<form data-supplier-payment="'+escapeHTML(r.id)+'"><label>Montant du règlement (FCFA)<input name="amount" type="number" min="1" max="'+escapeHTML(r.remaining)+'" step="1" required></label><label>Mode de paiement<select name="method"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autre</option></select></label><button type="submit">Enregistrer le règlement</button><p role="status"></p></form>':'<p class="success">Dette soldée</p>')+'</div></details>').join("")||'<p class="muted">Aucune dette fournisseur enregistrée.</p>';status.textContent="";return true;
  }catch(e){if(request===supplierDebtRequest)status.textContent=e.message||"Historique indisponible.";}
+}
+// Même référence après rechargement ou nouvelle tentative dans un autre onglet.
+function supplierPaymentReference(business,purchase,balance,amount,method){
+ const id=["supplier-payment",business,purchase,balance,amount,method].join(":");
+ return new Promise((resolve,reject)=>{
+   const tx=db.transaction("app_context","readwrite"),store=tx.objectStore("app_context");
+   const read=store.get(id);
+   let key;
+   read.onsuccess=()=>{
+     key=read.result?.key||crypto.randomUUID();
+     if(!read.result)store.put({id,key});
+   };
+   tx.oncomplete=()=>resolve(key);
+   tx.onabort=()=>reject(Error("Référence non enregistrée. Vérifiez le stockage du téléphone."));
+ });
+}
+function supplierPaymentPreview(balance,amount,method){
+ const label={cash:"Espèces",wave:"Wave",orange_money:"Orange Money",other:"Autre"}[method];
+ if(!label||!Number.isSafeInteger(balance)||!Number.isSafeInteger(amount)||amount<1||amount>balance)
+   throw Error("Vérifiez le montant et le mode de règlement.");
+ return formatMoney(amount)+" · "+label+"\nReste à payer après règlement · "+formatMoney(balance-amount)+"\n"+
+   (method==="cash"?"Sortie de caisse · "+formatMoney(amount):"Aucun retrait de la caisse.");
+}
+async function submitSupplierPayment(e){
+ const form=e.target.closest("[data-supplier-payment]");
+ if(!form)return;
+ e.preventDefault();
+ if(supplierPaymentBusy||!purchaseAllowed())return;
+ const status=form.querySelector('[role="status"]'),button=form.querySelector("button");
+ if(!(window.samaOnline?.()??navigator.onLine)){status.textContent="Connexion Internet nécessaire.";return}
+ const id=form.dataset.supplierPayment,amount=Number(form.elements.amount.value),method=form.elements.method.value;
+ const row=supplierDebtRows.find(x=>x.id===id),balance=Number(row?.remaining);
+ const business=currentBusinessId,profile=window.SamaStaffSession.getActiveProfile();
+ const same=()=>business===currentBusinessId&&profile===window.SamaStaffSession.getActiveProfile()&&purchaseAllowed();
+ let sent=false,confirmed=false;
+ supplierPaymentBusy=true;
+ button.disabled=true;
+ try{
+   const preview=supplierPaymentPreview(balance,amount,method);
+   if(!confirm("Confirmer le règlement à "+row.supplier_name+" ?\n"+preview))return;
+   status.textContent="Vérification du solde…";
+   const key=await supplierPaymentReference(business,id,balance,amount,method);
+   if(!same())return;
+   const debts=await window.SamaGateway.call("get_supplier_debts");
+   if(!same())return;
+   if(!Array.isArray(debts)||Number(debts.find(x=>x.id===id)?.remaining)!==balance){
+     await loadSupplierDebts();
+     if(same())await refreshCashInterface();
+     if(same())$("supplierDebtStatus").textContent="Solde modifié. Vérifiez l’historique avant de payer à nouveau.";
+     return;
+   }
+   sent=true;
+   const result=await window.SamaGateway.call("pay_supplier",{id:key,purchase_id:id,amount,method});
+   if(!same())return;
+   if(result?.id!==key)throw Error("Confirmation absente.");
+   confirmed=true;
+   const refreshed=await loadSupplierDebts();
+   if(!same())return;
+   await refreshCashInterface();
+   if(!same())return;
+   const current=supplierDebtRows.find(x=>x.id===id);
+   const message=result.replayed?"Règlement déjà enregistré.":"Règlement enregistré.";
+   $("supplierDebtStatus").textContent=message+(refreshed&&current?
+     " Reste à payer · "+formatMoney(current.remaining):" Actualisez l’historique avant de continuer.");
+ }catch(err){
+   if(!same())return;
+   status.textContent=err.message||"Opération impossible.";
+   if(sent)$("supplierDebtStatus").textContent=confirmed?"Règlement enregistré. Actualisez la caisse.":
+     "Vérifiez l’historique avant toute nouvelle tentative.";
+ }finally{supplierPaymentBusy=false;button.disabled=confirmed;}
 }
 function setupSupplierDebts(){
  $("supplierDebtRefresh")?.addEventListener("click",loadSupplierDebts);
  document.querySelector('[data-view="products"]')?.addEventListener("click",loadSupplierDebts);
- $("supplierDebtList")?.addEventListener("submit",async e=>{const form=e.target.closest("[data-supplier-payment]");if(!form)return;e.preventDefault();if(supplierPaymentBusy||!purchaseAllowed()||!(window.samaOnline?.()??navigator.onLine))return;
- const id=form.dataset.supplierPayment,amount=Number(form.elements.amount.value),method=form.elements.method.value,r=supplierDebtRows.find(x=>x.id===id),status=form.querySelector('[role="status"]');if(!r||!Number.isSafeInteger(amount)||amount<1||amount>Number(r.remaining))return;if(!confirm("Confirmer le règlement fournisseur ?"))return;
- const fingerprint=[currentBusinessId,id,amount,method].join(":"),key=supplierPaymentKeys.get(fingerprint)||crypto.randomUUID();supplierPaymentKeys.set(fingerprint,key);supplierPaymentBusy=true;const button=form.querySelector("button");button.disabled=true;const business=currentBusinessId;
- try{await window.SamaGateway.call("pay_supplier",{id:key,purchase_id:id,amount,method});supplierPaymentKeys.delete(fingerprint);if(business!==currentBusinessId)return;await loadSupplierDebts();await refreshCashInterface();$("supplierDebtStatus").textContent="Règlement enregistré avec succès.";}catch(err){status.textContent=err.message||"Enregistrement impossible.";}finally{supplierPaymentBusy=false;button.disabled=false;}});
- window.addEventListener("sama:profile-changed",()=>{supplierDebtRequest++;supplierDebtRows=[];supplierPaymentKeys.clear();$("supplierDebtList")?.replaceChildren();refreshSupplierDebtAccess();});
+ $("supplierDebtList")?.addEventListener("submit",submitSupplierPayment);
+ window.addEventListener("sama:profile-changed",()=>{supplierDebtRequest++;supplierDebtRows=[];$("supplierDebtList")?.replaceChildren();refreshSupplierDebtAccess();});
 }
 
 // One IndexedDB transaction for stock, refund, cash snapshot and replay.
@@ -10121,6 +10188,7 @@ async function refreshCashInterface() {
           : "Caisse ouverte. Fond initial : "+features.money(register.opening_amount);
       }
 
+      if(status && register.cash_purchases>0)status.textContent+=offlineCopy(" · Achats et règlements fournisseurs en espèces − "," · Cash purchases and supplier payments − "," · Njënd ak peyu furnisër ci xaalis − ")+features.money(register.cash_purchases);
       if (openForm) openForm.hidden = true;
       if (closeForm) closeForm.hidden = !canOperateRegister(window.SamaStaffSession?.getActiveProfile?.()?.role);
 

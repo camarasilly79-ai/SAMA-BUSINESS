@@ -1529,6 +1529,7 @@ async function refreshRegister() {
       ...register,
       expected_amount: totals.expectedAmount,
       credit_collected:totals.creditCollected,
+      cash_purchases:totals.cashPurchases,
       session_sales_count: totals.salesCount,
       sales_cash_total: totals.cashSales,
       expenses_cash_total: totals.cashExpenses
