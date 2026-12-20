@@ -93,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117.3")};
-     reg.active.postMessage("check-117.3",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117.6")};
+     reg.active.postMessage("check-117.6",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -151,18 +151,18 @@ function uuid() {
 }
 
 function formatMoney(value) {
-  return new Intl.NumberFormat("fr-FR").format(
+  return (formatMoney.formatter ||= new Intl.NumberFormat("fr-FR")).format(
     Number(value || 0)
   ) + " FCFA";
 }
 
 function getDakarDateKey(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = (getDakarDateKey.formatter ||= new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Dakar",
     year: "numeric",
     month: "2-digit",
     day: "2-digit"
-  }).formatToParts(date);
+  })).formatToParts(date);
 
   const values = {};
 
@@ -742,7 +742,7 @@ window.SamaPulse=(()=>{
 async function refreshConnectionStatus() {
   const queueRead=db&&currentBusinessId?all("sync_queue"):null;
   window.SamaPulse?.refresh(queueRead);
-  refreshTradeStatus().catch(()=>{});
+  refreshTradeStatus(queueRead).catch(()=>{});
   const el=$("samaConnectionStatus"); if(!el){queueRead?.catch(()=>{});return;}
   let pending=0, blocked=0, needsManager=false, sellerNeeded="";
   if(db && currentBusinessId) {
@@ -3890,6 +3890,7 @@ try {
 }
 
     if(!current())return;
+    rdClear(); // Historique chargé à la demande dans les paramètres.
     showApp();
     updateProfileAccessUI();
     updateReportsNavigation();
@@ -3903,18 +3904,17 @@ try {
     renderSubscription();
     initUnitechPayUI();
 
-    for(const sync of [syncProductsFromCloud,syncSalesFromCloud,syncExpensesFromCloud]){
-      if(!current())return;
-      if(!(window.samaOnline?.()??navigator.onLine))break;
-      try { await sync(); }
-      catch(error){console.warn("Actualisation différée",error)}
+    // Les écritures sont terminées. Chaque lecture fusionne son propre magasin.
+    if(current() && (window.samaOnline?.()??navigator.onLine)){
+      await Promise.all([syncProductsFromCloud,syncSalesFromCloud,syncExpensesFromCloud].map(async sync=>{
+        if(!current())return;
+        try { await sync(); }
+        catch(error){console.warn("Actualisation différée",error)}
+      }));
     }
 
     if(!current())return;
     await render();
-
-    if(!current())return;
-    if (samaOnline()) await loadReportSettings();
 
     if(!current())return;
     await refreshCashInterface();
@@ -4359,9 +4359,9 @@ async function render() {
   const business=currentBusinessId, profile=window.SamaStaffSession?.getActiveProfile?.();
   if(!business || !profile)return;
   const cashier=profile.role==="cashier";
-  const products = await all("products");
-  const sales = profile.role==="viewer" ? [] : await all("sales");
-  const expenses = cashier ? [] : await all("expenses");
+  const [products,sales,expenses] = await Promise.all([
+    all("products"), profile.role==="viewer" ? [] : all("sales"), cashier ? [] : all("expenses")
+  ]);
   if (business!==currentBusinessId || profile!==window.SamaStaffSession.getActiveProfile())return;
 
   // Les opérations définitivement rejetées restent dans l'historique local
@@ -5105,7 +5105,7 @@ async function saveTrade(entity,payload,profile,business,order=null){
   return op;
 }
 
-async function refreshTradeStatus(){
+async function refreshTradeStatus(queueRead){
   const panel=$("tradePending");
   if(!panel)return;
   const profile=window.SamaStaffSession?.getActiveProfile?.(),business=currentBusinessId;
@@ -5113,7 +5113,7 @@ async function refreshTradeStatus(){
   panel.dataset.profile=profile?.id||"";
   panel.hidden=true;panel.replaceChildren();
   if(!profile || !business || !db || profile.role==="viewer")return;
-  const rows=(await all("sync_queue")).filter(r=>r.business_id===business && ["purchase","return"].includes(r.entity)
+  const rows=(await (queueRead?.then ? queueRead : all("sync_queue"))).filter(r=>r.business_id===business && ["purchase","return"].includes(r.entity)
     && (profile.role!=="cashier" || profile.id===r.operator_id));
   if(!rows.length || business!==currentBusinessId || profile!==window.SamaStaffSession.getActiveProfile())return;
   const summary=document.createElement("summary");

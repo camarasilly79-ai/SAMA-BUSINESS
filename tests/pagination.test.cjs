@@ -59,7 +59,16 @@ test("cash totals across capped pages and equal timestamps",async()=>{
     assert.equal(h.shop,"A");assert.equal(h.lower,period.from);assert.equal(h.upper,period.to);
     assert.deepEqual(h.orders,[[h.table==="sale_returns"?"created_at":"occurred_at",false],["id",false]]);
     assert.equal(h.end-h.start,249);
-    if(h.table==="sales")assert.match(h.fields,/sale_returns\(id,sale_item_id,/);
+    assert.doesNotMatch(h.fields,/sale_items|sale_returns|reason|category/);
+  }
+});
+test("V117.6 history retains item and return details",async()=>{
+  const {ctx,history}=setup();
+  await ctx.SamaGateway.call("get_sales",period);
+  assert.ok(history.length);
+  for(const h of history){
+    assert.match(h.fields,/sale_items\(/);
+    assert.match(h.fields,/sale_returns\(id,sale_item_id,/);
   }
 });
 test("cashier reads only bounded expense totals",async()=>{
@@ -180,4 +189,27 @@ test("V116.9 empty daily sections stay hidden and supplier labels are escaped",(
  assert.equal(render({snapshot:{}}),"");
  const html=render({snapshot:{supplier_rows:[["Commande <test>",4500]],cash_movements:[{direction:"out",amount:100,reason:"Retrait"}]}});
  assert.match(html,/Fournisseurs.*Commande &lt;test>.*4500.*Sortie.*Retrait.*100/);
+});
+
+for(const change of [false,true])test("V117.6 parallel startup after writes, profile change="+change,async()=>{
+  const {ctx}=setup();
+  vm.runInContext("db={}",ctx);
+  for(const fn of ["renderActiveProfile","showApp","updateProfileAccessUI","updateReportsNavigation","refreshLegacyRecoveryPanel","renderSubscription","initUnitechPayUI","refreshCashInterface","refreshConnectionStatus","canCurrentProfileViewReports"])ctx[fn]=()=>{};
+  const events=[];
+  ctx.syncPendingOperations=async()=>{await Promise.resolve();events.push("writes")};
+  let release;
+  const gate=new Promise(resolve=>release=resolve);
+  for(const name of ["Products","Sales","Expenses"])ctx["sync"+name+"FromCloud"]=async()=>{
+    events.push(name);await gate;
+    if(name==="Sales")throw Error("simulated offline");
+  };
+  ctx.console={...console,warn(){}};
+  ctx.render=()=>events.push("render");
+  ctx.loadReportSettings=()=>events.push("settings");
+  const startup=ctx.startApplication();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(events,["writes","Products","Sales","Expenses"]);
+  if(change)vm.runInContext('currentBusinessId="B"',ctx);
+  release();await startup;
+  assert.deepEqual(events.slice(4),change?[]:["render"]);
 });

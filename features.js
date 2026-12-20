@@ -439,7 +439,7 @@ async function getCashTotals(register) {
   } else {
     sales=[]; expenses=[]; returns=[];
     for(const filters of ranges){
-      const [a,b,c]=await Promise.all(["get_sales","get_expenses","get_sale_returns"].map(action=>window.SamaGateway.call(action,filters)));
+      const [a,b,c]=await Promise.all(["get_sales","get_expenses","get_sale_returns"].map(action=>window.SamaGateway.call(action,{...filters,projection:"cash_totals"})));
       ensureSession();
       sales.push(...(a||[]));expenses.push(...(b||[]));returns.push(...(c||[]));
     }

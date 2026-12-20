@@ -775,7 +775,11 @@ Deno.serve(async (req: Request) => {
       const sales = action === "get_sales", returns = action === "get_sale_returns";
       const table = sales ? "sales" : returns ? "sale_returns" : "expenses";
       const stamp = returns ? "created_at" : "occurred_at";
-      const columns = sales
+      const compact = body.projection === "cash_totals" && typeof body.from === "string" && typeof body.to === "string";
+      const columns = compact && sales ? "id,business_id,payment_method,total_amount,status,occurred_at"
+        : compact && returns ? "id,business_id,refund_amount,refund_method,created_at"
+        : compact && !cashierRead ? "id,business_id,amount,occurred_at,payment_method"
+        : sales
         ? "id,business_id,sale_number,payment_method,total_amount,status,device_id,occurred_at,created_at,performed_by_staff_id,sale_items(id,product_id,product_name_snapshot,quantity,unit_price,unit_cost,line_total),sale_returns(id,sale_item_id,quantity,refund_amount,refund_method,restock,reason,created_at)"
         : returns
           ? "id,business_id,sale_id,sale_item_id,product_id,quantity,refund_amount,refund_method,original_payment_method,restock,reason,processed_by_staff_id,created_at"
