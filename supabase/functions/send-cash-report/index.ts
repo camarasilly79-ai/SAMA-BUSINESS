@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reportId)) {
       return json({ error: "Identifiant de rapport invalide." }, 400);
     }
-    reportIdForStatus = reportId;
+
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -167,7 +167,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Seul le profil qui a clôturé cette caisse peut transmettre son rapport." }, 403);
     }
 
-    if (report.email_status === "sent") {
+    if (report.email_status === "sent" || report.email_sent_at) {
       return json({ success: true, already_sent: true, message: "Ce rapport est déjà marqué comme envoyé." });
     }
 
@@ -183,6 +183,7 @@ Deno.serve(async (req: Request) => {
       return json({ skipped: true, message: "L'envoi par e-mail n'est pas activé dans les paramètres." });
     }
 
+    reportIdForStatus = reportId;
     const recipient = String(settings.recipient_email ?? "").trim();
     if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       await markFailed(admin, reportId, "Adresse e-mail du destinataire absente ou invalide.");
@@ -261,7 +262,10 @@ Deno.serve(async (req: Request) => {
     });
     const resendResult = await resendResponse.json().catch(() => ({}));
 
-    if (resendResponse.ok && !resendResult?.id) return json({success:false,error:"Envoi non confirmé par Resend."},502);
+    if (resendResponse.ok && !resendResult?.id) {
+      await markFailed(admin,reportId,"Envoi non confirmé par Resend.");
+      return json({success:false,error:"Envoi non confirmé par Resend."},502);
+    }
     if (!resendResponse.ok) {
       const resendMessage = String(resendResult?.message || resendResult?.name || "Erreur Resend inconnue");
       console.error("RESEND_SEND_ERROR", {

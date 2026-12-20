@@ -100,10 +100,10 @@ Deno.serve(async (req: Request) => {
     await admin.from("business_staff_sessions")
       .update({ last_seen_at: new Date().toISOString() }).eq("id", staffSession.id);
 
-    const { data: existing, error: ex } = await admin.from("weekly_reports").select("id,email_status")
+    const { data: existing, error: ex } = await admin.from("weekly_reports").select("id,email_status,email_sent_at")
       .eq("business_id", businessId).eq("week_start", weekStart).maybeSingle();
     if (ex) throw new Error("Vérification de l'archive hebdomadaire impossible.");
-    if (existing?.email_status === "sent")
+    if (existing?.email_status === "sent" || existing?.email_sent_at)
       return reply({ success:true, already_exists:true, report_id:existing.id, message:"Le rapport de cette semaine est déjà archivé et envoyé." });
 
     const [dailyQ, movementsQ, productsQ, businessQ, recipientsQ, ownersQ] = await Promise.all([
@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
     }));
     const cashAnomalies = daily.filter((d:any) => Number(d.cash_difference || 0) !== 0)
       .map((d:any) => ({ date:d.business_date, difference:Number(d.cash_difference || 0) }));
-    const snapshot = {
+    const computed = {
       business_name:businessQ.data?.name || "Commerce",
       period:{ start:weekStart, end:weekEnd, timezone:"Africa/Dakar" },
       totals:{
@@ -172,12 +172,25 @@ Deno.serve(async (req: Request) => {
       anomalies:{ cash_differences:cashAnomalies, days_without_daily_report:7-daily.length },
       generated_at:new Date().toISOString(),
     };
-    const { data: saved, error: saveError } = await admin.from("weekly_reports").upsert({
-      business_id:businessId, week_start:weekStart, week_end:weekEnd,
-      status:daily.length === 7 ? "complete" : "incomplete", snapshot, generated_at:new Date().toISOString(), generated_by:ud.user.id,
-      email_status:"pending", email_error:null, email_sent_at:null,
-    },{onConflict:"business_id,week_start"}).select("id").single();
-    if (saveError || !saved) throw new Error("Impossible d'archiver le rapport hebdomadaire.");
+    // Preserve the first snapshot and never downgrade an accepted send to pending.
+    const draft={business_id:businessId,week_start:weekStart,week_end:weekEnd,
+      status:daily.length===7?"complete":"incomplete",snapshot:computed,generated_at:new Date().toISOString(),
+      generated_by:ud.user.id,email_status:"pending"};
+    if(!existing){
+      const {error}=await admin.from("weekly_reports").upsert(draft,{onConflict:"business_id,week_start",ignoreDuplicates:true});
+      if(error)throw Error("Archivage hebdomadaire impossible.");
+    }else if(existing.email_status==null){
+      const {error}=await admin.from("weekly_reports").update(draft).eq("id",existing.id)
+        .is("email_status",null).is("email_sent_at",null);
+      if(error)throw Error("Mise à jour de l’archive impossible.");
+    }
+    const {data:saved,error:saveError}=await admin.from("weekly_reports").select("id,snapshot,email_status,email_sent_at")
+      .eq("business_id",businessId).eq("week_start",weekStart).single();
+    if(saveError||!saved)throw Error("Lecture de l’archive impossible.");
+    if(saved.email_status==="sent"||saved.email_sent_at)return reply({success:true,already_exists:true,report_id:saved.id});
+    const snapshot=saved.snapshot;
+    if(!snapshot?.totals||!snapshot?.payments?.sales||!snapshot?.stock?.low_stock||!snapshot?.anomalies?.cash_differences)
+      return reply({success:false,error:"Archive incomplète. Vérifiez le rapport."},409);
 
     const emails = new Set<string>();
     (recipientsQ.data || []).forEach((r:any)=>{ if (r.recipient_email) emails.add(String(r.recipient_email).trim()); });
@@ -185,31 +198,34 @@ Deno.serve(async (req: Request) => {
       const { data: ownerData } = await admin.auth.admin.getUserById(owner.user_id);
       if (ownerData?.user?.email) emails.add(ownerData.user.email);
     }
-    const recipientList = [...emails].filter(e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    const recipientList = [...emails].sort().filter(e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
     if (!resend || recipientList.length === 0) {
       await admin.from("weekly_reports").update({email_status:"failed",email_error:!resend?"Secret RESEND_API_KEY absent.":"Aucun destinataire valide."}).eq("id",saved.id).neq("email_status","sent");
       return reply({success:true,report_id:saved.id,email_status:"failed",message:"Rapport archivé. Envoi e-mail non effectué : configuration ou destinataire manquant.",snapshot});
     }
     const fmt = (v:unknown)=>money(v);
     const totals = snapshot.totals;
-    const topRows = snapshot.top_products.map(p=>`<tr><td>${esc(p.name)}</td><td style="text-align:right">${p.quantity}</td><td style="text-align:right">${fmt(p.revenue)}</td></tr>`).join("");
-    const stockRows = snapshot.stock.low_stock.slice(0,25).map(p=>`<tr><td>${esc(p.name)}</td><td>${p.current}</td><td>${p.out_of_stock?"Rupture":"Stock bas"}</td></tr>`).join("");
+    const topRows = snapshot.top_products.map((p:any)=>`<tr><td>${esc(p.name)}</td><td style="text-align:right">${p.quantity}</td><td style="text-align:right">${fmt(p.revenue)}</td></tr>`).join("");
+    const stockRows = snapshot.stock.low_stock.slice(0,25).map((p:any)=>`<tr><td>${esc(p.name)}</td><td>${p.current}</td><td>${p.out_of_stock?"Rupture":"Stock bas"}</td></tr>`).join("");
     const html = `<div style="font-family:Arial,sans-serif;max-width:720px;margin:auto;color:#24332e;border:1px solid #e1e9e5;border-radius:14px;overflow:hidden">
       <header style="background:#123c32;color:white;padding:24px"><b style="font-size:23px">SAMA BUSINESS</b><p>RAPPORT HEBDOMADAIRE</p><b>${esc(snapshot.business_name)}</b><p>Du ${weekStart} au ${weekEnd}</p></header>
       <main style="padding:22px"><h3>Résumé financier</h3>
       <p>Chiffre d'affaires brut : <b>${fmt(totals.sales_total)}</b></p><p>Retours et remboursements : <b>${fmt(totals.returns_total)}</b> (${totals.returns_count} retour(s))</p><p>Chiffre d'affaires net : <b>${fmt(totals.net_sales_total)}</b></p><p>Remboursements espèces : <b>${fmt(totals.cash_refunds_total)}</b></p><p>Dépenses : <b>${fmt(totals.expenses_total)}</b></p>
       <p>Coût des marchandises : <b>${fmt(totals.cost_of_goods)}</b></p><p>Bénéfice net : <b>${fmt(totals.net_profit)}</b></p>
       <p>Transactions : <b>${totals.sales_count}</b> · Jours clôturés : <b>${totals.closed_days}/7</b></p>
-      <h3>Ventes par moyen de paiement</h3><table width="100%">${Object.entries(paymentNames).map(([k,n])=>`<tr><td>${n}</td><td style="text-align:right">${fmt(paymentSales[k]||0)}</td></tr>`).join("")}</table>
+      <h3>Ventes par moyen de paiement</h3><table width="100%">${Object.entries(paymentNames).map(([k,n])=>`<tr><td>${n}</td><td style="text-align:right">${fmt(snapshot.payments.sales[k]||0)}</td></tr>`).join("")}</table>
       <h3>Produits les plus vendus</h3><table width="100%"><tr><th align="left">Produit</th><th>Qté</th><th>Ventes</th></tr>${topRows||"<tr><td colspan='3'>Données détaillées non disponibles</td></tr>"}</table>
       <h3>Alertes de stock</h3><table width="100%">${stockRows||"<tr><td>Aucune alerte de stock</td></tr>"}</table>
-      <h3>Clôtures et écarts de caisse</h3><p>${cashAnomalies.length} jour(s) avec écart de caisse. Écart cumulé : <b>${fmt(totals.cash_difference)}</b></p>
+      <h3>Clôtures et écarts de caisse</h3><p>${snapshot.anomalies.cash_differences.length} jour(s) avec écart de caisse. Écart cumulé : <b>${fmt(totals.cash_difference)}</b></p>
       <p>Rapport archivé automatiquement par SAMA BUSINESS.</p></main></div>`;
     const response = await fetch("https://api.resend.com/emails",{signal:AbortSignal.timeout(15000),method:"POST",headers:{"Authorization":"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"weekly-"+saved.id},body:JSON.stringify({
       from:Deno.env.get("SAMA_REPORT_FROM") || "SAMA BUSINESS <onboarding@resend.dev>",to:recipientList,subject:`Rapport hebdomadaire SAMA BUSINESS - ${weekStart} au ${weekEnd}`,html
     })});
     const result = await response.json().catch(()=>({}));
-    if(response.ok&&!result?.id)return reply({success:false,email_status:"failed",error:"Envoi non confirmé par Resend."},502);
+    if(response.ok&&!result?.id){
+      await admin.from("weekly_reports").update({email_status:"failed",email_error:"Envoi non confirmé par Resend."}).eq("id",saved.id).neq("email_status","sent");
+      return reply({success:false,email_status:"failed",error:"Envoi non confirmé par Resend."},502);
+    }
     if (!response.ok) {
       const msg = String(result?.message || result?.name || "Erreur Resend");
       await admin.from("weekly_reports").update({email_status:"failed",email_error:(`Resend ${response.status}: ${msg}`).slice(0,1000)}).eq("id",saved.id).neq("email_status","sent");

@@ -93,8 +93,8 @@ async function showOfflineReadiness(session){
    if(!reg?.active)throw Error();
    const cached=await new Promise(resolve=>{
      const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();resolve(false)},4000);
-     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117.2")};
-     reg.active.postMessage("check-117.2",[ch.port2]);
+     ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data==="ready-117.3")};
+     reg.active.postMessage("check-117.3",[ch.port2]);
    });
    if(!cached)throw Error();
    if(session.getActiveProfile()===profile)note.textContent=ready;
@@ -636,7 +636,15 @@ function invokeReportOnce(client,endpoint,options){
   const current=()=>currentBusinessId===shop&&window.SamaStaffSession?.getActiveProfile?.()===profile&&window.SamaStaffSession?.getSessionToken?.()===token;
   const promise=Promise.resolve().then(async()=>{
     if(!current())throw Error("Session modifiée.");
-    const response=await client.functions.invoke(endpoint,options);
+    const response=await client.functions.invoke(endpoint,{...options,timeout:45000});
+    if(current()&&!response?.error&&["sent","already","skipped"].includes(reportDeliveryState(response.data,weekly))){
+      // A successful manual retry also retires a previously blocked local job.
+      const id=deferredReport(shop,profile,weekly?"weekly_report":"report_delivery",ref).id;
+      try{
+        const old=await getLocalRecord("sync_queue",id);
+        if(current()&&old?.business_id===shop&&old.status==="blocked")await deleteLocal("sync_queue",id);
+      }catch{}
+    }
     if(!current())throw Error("Session modifiée.");
     return response;
   }).finally(()=>{if(reportFlights.get(key)?.promise===promise)reportFlights.delete(key)});
@@ -647,14 +655,14 @@ function reportDeliveryState(data,weekly=false){
   if(data?.email_status==="failed"||data?.success===false)return "failed";
   if(!weekly&&data?.skipped===true)return "skipped";
   if(data?.success!==true)return "unknown";
-  if(data.already_sent===true||weekly&&data.already_exists===true)return "already";
   if(data.email_status!=null&&data.email_status!=="sent")return "unknown";
+  if(data.already_sent===true||weekly&&data.already_exists===true)return "already";
   return (weekly?data.email_status==="sent":typeof data.email_id==="string"&&data.email_id.trim())?"sent":"unknown";
 }
 function reportDeliveryMessage(state){
   if(state==="skipped")return offlineCopy("Envoi par e-mail désactivé.","Email delivery is disabled.","Yónnee ci imeel bi taxaw na.");
   if(state==="already")return offlineCopy("E-mail déjà envoyé.","Email already sent.","Yónnee nañu imeel bi ba noppi.");
-  if(state==="sent")return offlineCopy("E-mail envoyé.","Email sent.","Yónnee nañu imeel bi.");
+  if(state==="sent")return offlineCopy("E-mail accepté par le service d’envoi.","Email accepted by the sending service.","Jëlang nañu imeel bi ngir yónnee ko.");
   return offlineCopy("Envoi non confirmé. Vérifiez l’historique.","Delivery not confirmed. Check history.","Yónnee bi wóorul. Seetal jaar-jaar bi.");
 }
 function deferredReport(business,profile,kind,key) {
@@ -1068,8 +1076,25 @@ async function drainPending(manual=false){
     // Les clôtures confirmées ajoutent leurs rapports dans la transaction de validation.
     // Relire la file même si une opération ultérieure reste en attente.
     if (typeof supabaseClient !== "undefined" && supabaseClient?.functions?.invoke) {
-      const reports=(await all("sync_queue")).filter(op=>op?.business_id===syncBusiness &&
+      const snapshot=await all("sync_queue");
+      const reports=snapshot.filter(op=>op?.business_id===syncBusiness &&
         op.id && op.payload && op.status!=="blocked" && ["weekly_report","report_delivery"].includes(op.entity));
+      if(syncProfile.role==="owner"&&currentBusinessId===syncBusiness&&window.SamaStaffSession.getActiveProfile()===syncProfile&&
+         window.SamaGateway.claimReports && (window.samaOnline?.()??navigator.onLine)){
+        try{
+          const batch=await window.SamaGateway.claimReports(syncBusiness,manual);
+          const known=new Set(snapshot.map(r=>r.id));
+          if(batch?.business_id===syncBusiness&&Array.isArray(batch.reports)){
+            for(const row of batch.reports){
+              if(typeof row.weekly!=="boolean"||!row.report_id||!/^\d{4}-\d{2}-\d{2}$/.test(row.business_date))continue;
+              const op=deferredReport(syncBusiness,syncProfile,row.weekly?"weekly_report":"report_delivery",row.weekly?row.business_date:row.report_id);
+              if(known.has(op.id))continue;
+              known.add(op.id);
+              reports.push({...op,serverRetry:true});
+            }
+          }
+        }catch{console.warn("Contrôle des rapports différé.")}
+      }
       reports.sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
       for (const operation of reports) {
         if (currentBusinessId!==syncBusiness || window.SamaStaffSession.getActiveProfile()!==syncProfile ||
@@ -1084,9 +1109,9 @@ async function drainPending(manual=false){
           });
           if(error || !["already","sent","skipped"].includes(reportDeliveryState(data,weekly)))
             throw error||new Error(data?.error||"Envoi non confirmé");
-          await deleteLocal("sync_queue",operation.id);
+          if(!operation.serverRetry)await deleteLocal("sync_queue",operation.id);
         } catch(error) {
-          await postponeReport(operation,error);
+          if(!operation.serverRetry)await postponeReport(operation,error);
         }
       }
     }
@@ -3325,29 +3350,38 @@ function updateReportChannelFields() {
 }
 function rdRenderHistory(){
   const root=$("rdHistory");root.replaceChildren();
-  const states={pending:"En attente",sending:"En cours",sent:"Envoyé",accepted:"Accepté par Meta",failed:"Échec",rejected:"Refusé",incomplete:"Données incomplètes",invalid_settings:"Réglages modifiés",unknown:"Livraison incertaine",read:"Lu",delivered:"Livré",expired:"Délai dépassé"};
+  const states={unconfirmed:"Sans confirmation",archived:"Archivé sans envoi",missing:"À générer",pending:"En attente",sending:"En cours",sent:"Envoyé",accepted:"Accepté par Meta",failed:"Échec",rejected:"Refusé",incomplete:"Données incomplètes",invalid_settings:"Réglages modifiés",unknown:"Livraison incertaine",read:"Lu",delivered:"Livré",expired:"Délai dépassé"};
   const visible=(rdData.history||[]).filter(item=>rdWhatsAppEnabled||item.channel==="email");
   if(!visible.length)root.textContent="Aucun envoi enregistré.";
+  const emails=visible.filter(i=>i.channel==="email");
+  if(emails.length){
+    const summary=document.createElement("p");
+    const total=state=>emails.filter(i=>i.state===state).length;
+    summary.textContent=total("sent")+" acceptés · "+total("failed")+" en échec · "+(total("pending")+total("unconfirmed")+total("missing"))+" à vérifier";
+    root.append(summary);
+  }
   for(const item of visible){
     const mail=item.channel==="email",row=document.createElement("div");
     row.className="rd-row";
     const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;row.append(el);return el};
     const kind=({daily_reports:"Journalier",weekly_reports:"Hebdomadaire",business_periodic_reports:"Périodique"})[item.source]||"Rapport";
     add("strong",(mail?"E-mail":"WhatsApp")+" · "+kind);
-    const failed=mail?item.state==="failed":item.state==="rejected";
+    const weekly=mail&&item.source==="weekly_reports";
+    const failed=mail?["failed","missing"].includes(item.state):item.state==="rejected";
     const state=item.state==="pending"&&!mail&&Date.now()-Date.parse(item.at)>86400000?"expired":item.state;
-    add("span",states[state]||"À vérifier").dataset.tone=failed||state==="failed"?"bad":["sent","accepted","delivered","read"].includes(state)?"ok":"wait";
+    add("span",mail&&state==="sent"?"Accepté par le service e-mail":states[state]||"À vérifier").dataset.tone=failed||state==="failed"?"bad":["sent","accepted","delivered","read"].includes(state)?"ok":"wait";
     add("small",new Date(item.at).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Dakar"})+(!mail&&item.code?" · Meta "+item.code:""));
-    if(failed){
-      const b=add("button","Relancer");b.type="button";b.className="rd-minor";
-      b.disabled=!rdData.enabled||(mail?rdData.channel==="whatsapp":(!rdData.reportsReady||rdData.channel==="email"));
+    if(mail&&item.date)add("small",(weekly?"Semaine terminée le ":"Journée du ")+item.date.split("-").reverse().join("/"));
+    if(failed||mail&&["pending","unconfirmed"].includes(state)){
+      const b=add("button",state==="missing"?"Générer et envoyer":"Relancer");b.type="button";b.className="rd-minor";
+      b.disabled=!weekly&&(!rdData.enabled||(mail?rdData.channel==="whatsapp"||!rdData.recipient_email:(!rdData.reportsReady||rdData.channel==="email")));
       if(b.disabled)add("small",mail?"Activez l’e-mail pour relancer cet envoi.":"Relance disponible après activation de WhatsApp.");
-      b.onclick=()=>{if(!rdValid()||!confirm("Relancer ce rapport vers "+(mail?rdData.recipient_email:rdData.recipient_phone)+" ?"))return;
+      b.onclick=()=>{if(!rdValid()||!confirm((weekly?"Envoyer le rapport de la semaine du "+item.date+" au propriétaire et aux destinataires hebdomadaires":"Relancer ce rapport vers "+(mail?rdData.recipient_email:rdData.recipient_phone))+" ?"+(mail?" Vérifiez la réception avant de relancer.":"")))return;
         rdRun(async()=>{
           if(mail){
-            const {data,error}=await invokeReportOnce(supabaseClient,"send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:{report_id:item.id}});
+            const {data,error}=await invokeReportOnce(supabaseClient,weekly?"generate-weekly-report":"send-cash-report",{headers:{"x-sama-session":window.SamaStaffSession.getSessionToken()},body:weekly?{business_id:rdBusiness,week_end:item.date}:{report_id:item.id}});
             if(error)throw error;
-            const state=reportDeliveryState(data);
+            const state=reportDeliveryState(data,weekly);
             if(state==="unknown"||state==="failed")throw Error(reportDeliveryMessage(state));
             return reportDeliveryMessage(state);
           }
@@ -12282,8 +12316,16 @@ window.SamaGateway = (function () {
     return rows;
   }
 
+  const checkedReports=new Map();
   return {
     call: call,
+    async claimReports(shop,manual=false){
+      if(shop!==currentBusinessId||window.SamaStaffSession.getActiveProfile()?.role!=="owner")return;
+      const now=Date.now(),last=checkedReports.get(shop);
+      if(!manual&&last<=now&&now-last<180000)return;
+      checkedReports.set(shop,now);
+      return call("claim_reports");
+    },
 
     getProducts: function () {
       return call("get_products");

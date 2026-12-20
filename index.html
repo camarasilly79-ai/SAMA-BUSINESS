@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=117" defer></script>
 <script src="pilot.js?v=116.4" defer></script>
-<script src="app.js?v=117.2" defer></script>
+<script src="app.js?v=117.3" defer></script>
 <script src="commerce.js?v=116.4" defer></script>
 <link rel="stylesheet" href="quick-sale.css?v=116.6">
 <script src="quick-sale.js?v=116.6" defer></script>
@@ -1141,9 +1141,9 @@ body [data-sb-pulse][hidden]{display:none!important}
               </div>
               <div class="rd-box">
                 <h2>Historique des envois</h2>
-                <p class="muted">E-mails journaliers et rapports WhatsApp. Un message accepté par Meta peut encore être en attente de livraison.</p>
+                <p class="muted">Suivi des e-mails journaliers et hebdomadaires. Une acceptation par le service d’envoi ne garantit pas la réception. Les relances automatiques nécessitent une connexion.</p>
                 <button class="rd-minor" type="button" id="rdRefresh">Actualiser l’historique</button>
-                <div id="rdHistory" aria-live="polite"></div>
+                <div id="rdHistory" style="max-height:55vh;overflow:auto" aria-live="polite"></div>
               </div>
             </section>
 

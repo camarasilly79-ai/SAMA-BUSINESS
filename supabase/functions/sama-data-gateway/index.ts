@@ -10,6 +10,7 @@ const json = (body: unknown, status = 200) =>
 const enc = new TextEncoder();
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const allowedActions = new Set([
+  "claim_reports",
   "backup_list","backup_read","backup_create","backup_restore",
   "pay_supplier", "get_supplier_debts", "submit_purchase", "get_purchases", "get_cash_purchase_total", "get_inventory_reports", "get_inventory_overview", "submit_inventory_count", "get_business_dashboard", "get_team_activity", "get_products", "get_categories", "get_sales", "get_sale_returns", "get_expenses",
   "get_cash_registers", "get_daily_reports", "get_periodic_reports", "create_sale", "create_expense",
@@ -213,7 +214,12 @@ Deno.serve(async (req: Request) => {
     if(dated && (typeof body.occurred_at!=="string" || !Number.isFinite(Date.parse(body.occurred_at))))
       return json({error:"Date invalide."},400);
 
-    if(action.startsWith("backup_")){
+    if(action==="claim_reports"){
+      if(role!=="owner")return json({error:"Accès propriétaire requis."},403);
+      const {data,error}=await admin.rpc("claim_reports_1173",{p_token:tokenHash});
+      if(error||data?.business_id!==businessId)throw Error("Vérification des envois indisponible.");
+      result=data;
+    }else if(action.startsWith("backup_")){
       if(role!=="owner")return json({error:"Profil propriétaire requis."},403);
       const {data,error}=await admin.rpc("owner_backups_1171",{
         p_token:tokenHash,p_action:action,p_ref:body.ref||null,p_item:body.product_id||null,p_version:body.version||null
@@ -476,15 +482,20 @@ Deno.serve(async (req: Request) => {
       const {data:proof,error:pe}=await checks.select("verified_phone,verified_at").eq("business_id",businessId).maybeSingle();
       if(pe)throw pe;
       if(action==="get_report_settings"){
-        const [prefs,mail,wa]=await Promise.all([
+        const [prefs,mail,weekly,wa]=await Promise.all([
           settings.select("channel,recipient_phone,recipient_email,enabled").eq("business_id",businessId).maybeSingle(),
-          admin.from("daily_reports").select("id,business_date,created_at,email_status,email_sent_at").eq("business_id",businessId).not("email_status","is",null).order("created_at",{ascending:false}).limit(20),
+          admin.from("daily_reports").select("id,business_date,created_at,email_status,email_sent_at").eq("business_id",businessId).order("created_at",{ascending:false}).limit(45),
+          admin.from("weekly_reports").select("id,week_end,created_at,email_status,email_sent_at").eq("business_id",businessId).order("week_end",{ascending:false}).limit(12),
           admin.from("sama_wa_reports").select("source,report_id,created_at,state,meta_code,retry_at").eq("business_id",businessId).order("created_at",{ascending:false}).limit(20)
         ]);
-        if(prefs.error||mail.error||wa.error)throw new Error("settings");
-        const history=[...(mail.data||[]).map(m=>({channel:"email",state:m.email_status,id:m.id,at:m.email_sent_at||m.created_at,date:m.business_date,source:"daily_reports"})),
+        if(prefs.error||mail.error||weekly.error||wa.error)throw new Error("settings");
+        const history=[...(mail.data||[]).map(m=>({channel:"email",state:m.email_sent_at?"sent":m.email_status||"unconfirmed",id:m.id,at:m.email_sent_at||m.created_at,date:m.business_date,source:"daily_reports"})),
+          ...(weekly.data||[]).map(w=>({channel:"email",state:w.email_sent_at?"sent":w.email_status||"archived",id:w.id,at:w.email_sent_at||w.created_at,date:w.week_end,source:"weekly_reports"})),
+          ...(mail.data||[]).filter(m=>new Date(m.business_date+"T12:00:00Z").getUTCDay()===0&&
+            ((weekly.data||[]).length<12||m.business_date>=weekly.data![11].week_end)&&
+            !(weekly.data||[]).some(w=>w.week_end===m.business_date)).map(m=>({channel:"email",state:"missing",id:m.id,at:m.created_at,date:m.business_date,source:"weekly_reports"})),
           ...(wa.data||[]).map(w=>({channel:"whatsapp",state:w.state,id:w.report_id,at:w.created_at,code:w.meta_code,source:w.source}))]
-          .sort((x,y)=>Date.parse(y.at)-Date.parse(x.at)).slice(0,30);
+          .sort((x,y)=>Date.parse(y.at)-Date.parse(x.at));
         result={...prefs.data,verified_phone:proof?.verified_phone??null,otpReady,reportsReady,history};
       }else if(body.operation==="retry_wa"){
         if(!reportsReady)return json({error:"Envoi WhatsApp en attente d’activation."},409);

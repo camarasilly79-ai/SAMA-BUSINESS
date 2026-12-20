@@ -869,3 +869,62 @@ test("V117.2 a stalled gateway request releases the queue and keeps the sale ref
  assert.equal(c.__samaSyncRunning,false);assert.equal(d.sync_queue.s.payload.sale_id,"s");
  assert.equal(d.sync_queue.s.status,"pending");assert.equal(c.samaOnline(),false);
 });
+
+test("V117.3 recovers missing Sunday jobs and coalesces local, remote and duplicate references",async()=>{
+ const {context:c,data:d,profile}=sandbox78("owner");profile.id="o";
+ const op=c.deferredReport("A",profile,"report_delivery","first");
+ d.sync_queue[op.id]=op;
+ const batch={business_id:"A",reports:[
+   {report_id:"first",business_date:"2026-12-12",weekly:false},
+   {report_id:"second",business_date:"2026-12-13",weekly:false},
+   {report_id:"second",business_date:"2026-12-13",weekly:false},
+   {report_id:"second",business_date:"2026-12-13",weekly:true}
+ ]};
+ c.SamaGateway.claimReports=async()=>batch;
+ const sent=[];
+ c.fakeClient={functions:{invoke:async(name,{body})=>{
+  sent.push(body.report_id||body.week_end);
+  if(body.report_id==="second")throw Error("interrupted");
+  return {data:{success:true,email_id:"ok",email_status:"sent"}};
+ }}};
+ vm.runInContext("supabaseClient=fakeClient",c);
+ await c.syncPendingOperations();
+ assert.deepEqual(sent,["first","second","2026-12-13"]);
+ assert.equal(Object.keys(d.sync_queue).length,0);
+ batch.business_id="B";await c.syncPendingOperations();assert.equal(sent.length,3);
+ batch.business_id="A";profile.role="manager";await c.syncPendingOperations();assert.equal(sent.length,3);
+});
+test("V117.3 a successful manual retry retires a blocked job only after acknowledgement",async()=>{
+ const {context:c,data:d,profile}=sandbox78("owner");
+ const row=c.deferredReport("A",profile,"report_delivery","daily");
+ row.status="blocked";d.sync_queue[row.id]=row;
+ const send=data=>c.invokeReportOnce({functions:{invoke:async()=>({data})}},"send-cash-report",{headers:{"x-sama-session":"test"},body:{report_id:"daily"}});
+ await send({success:true});assert.ok(d.sync_queue[row.id]);
+ await send({success:true,already_sent:true});assert.equal(d.sync_queue[row.id],undefined);
+ assert.equal(c.reportDeliveryState({success:true,already_exists:true,email_status:"pending"},true),"unknown");
+});
+test("V117.3 weekly retries reuse a stable snapshot and stop after acceptance",async()=>{
+ const raw=fs.readFileSync("supabase/functions/generate-weekly-report/index.ts","utf8");
+ const js=require("node:module").stripTypeScriptTypes(raw.replace(/^import .*$/gm,""));
+ let handler,archived=null,price=1500;const requests=[];
+ const shop="12345678-1234-4234-8234-123456789abc";
+ const admin={auth:{getUser:()=>({data:{user:{id:"u"}}}),admin:{getUserById:()=>({data:{user:{email:"owner@example.invalid"}}})}},
+  from(table){
+   const single=()=>({data:({business_staff_sessions:{business_id:shop,role:"owner",owner_user_id:"u",expires_at:"2099-01-01"},business_members:{user_id:"u"},cash_registers:{status:"closed"},businesses:{name:"Fixture"},weekly_reports:archived})[table]});
+   const q={select(){return q},eq(){return q},neq(){return q},gte(){return q},lte(){return q},lt(){return q},order(){return q},maybeSingle:single,single,
+    update(patch){if(table==="weekly_reports")Object.assign(archived,patch);return q},
+    upsert(draft){assert.equal(archived,null);archived={...draft,id:"w"};return q},
+    then(done){done({data:({business_members:[{user_id:"u"}],daily_reports:[{sales_total:price,payment_totals:{cash:price}}]})[table]||[]})}};
+   return q;
+  }};
+ vm.runInNewContext(js,{console,Date,Intl,TextEncoder,AbortSignal,crypto,Response,Request,
+  Deno:{env:{get:()=>"fixture"},serve:f=>handler=f},createClient:()=>admin,
+  fetch:async(_,opts)=>{requests.push(opts);return Response.json(requests.length===1?{message:"temporary"}:{id:"accepted"},{status:requests.length===1?503:200})}});
+ const call=async()=>await (await handler(new Request("https://example.invalid",{method:"POST",headers:{authorization:"Bearer test","x-sama-session":"x".repeat(43)},body:JSON.stringify({business_id:shop,week_end:"2026-12-13"})}))).json();
+ assert.equal((await call()).email_status,"failed");
+ price=2800;
+ assert.equal((await call()).email_status,"sent");
+ assert.equal(requests[0].body,requests[1].body);
+ assert.equal(requests[0].headers["Idempotency-Key"],requests[1].headers["Idempotency-Key"]);
+ assert.equal((await call()).already_exists,true);assert.equal(requests.length,2);
+});
