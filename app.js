@@ -11800,6 +11800,14 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
       return;
     }
 
+    const entry = new URL(location.href);
+    if (entry.searchParams.get("inscription")==="1" && !entry.hash &&
+        !["code","token_hash","type","access_token"].some(key=>entry.searchParams.has(key))) {
+      switchAuthMode();
+      entry.searchParams.delete("inscription");
+      history.replaceState(null,"",entry.pathname+entry.search);
+      return;
+    }
     if (data.session?.user) {
       currentUser = data.session.user;
 
@@ -11818,9 +11826,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
         );
       }
 
-    } else if (location.search === "?inscription=1" && !location.hash) {
-      history.replaceState(null, "", location.pathname);
-      switchAuthMode();
+ 
     } else {
       showAuth();
     }
