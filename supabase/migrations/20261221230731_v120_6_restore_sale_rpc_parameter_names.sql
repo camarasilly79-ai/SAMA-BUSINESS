@@ -1,0 +1,2 @@
+CREATE OR REPLACE FUNCTION public.gateway_create_sale_checked(p_token_hash text,p_sale_id uuid,p_product_id uuid,p_quantity numeric,p_payment_method text,p_occurred_at timestamptz,p_expected_price bigint) RETURNS uuid LANGUAGE sql SECURITY DEFINER SET search_path TO '' AS $$ select app_private.gateway_create_sale_checked($1,$2,$3,$4,$5,$6,$7) $$;
+NOTIFY pgrst,'reload schema';

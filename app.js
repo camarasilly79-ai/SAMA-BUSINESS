@@ -989,6 +989,7 @@ async function drainPending(manual=false){
     const operations = await all("sync_queue");
     const rank=op=>op.action==="open_register_offline"?-1:op.action==="close_register_offline"?1:0;
     operations.sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)||rank(a)-rank(b));
+    let deferredSale=false;
     const blockedOperations=operations.filter(op=>op.status==="blocked");
     for (const operation of operations) {
       if (currentBusinessId !== syncBusiness || window.SamaStaffSession.getActiveProfile() !== syncProfile) break;
@@ -1019,7 +1020,13 @@ async function drainPending(manual=false){
       if (["sale","purchase","return","credit","product","expense","cash"].includes(operation.entity) && operation.operator_id && operation.operator_id!==syncProfile.id) break;
       if (syncProfile.role==="cashier" && !["sale","return"].includes(operation.entity) &&
           !(["cash","credit"].includes(operation.entity) && operation.operator_role==="cashier" && operation.operator_id===syncProfile.id)) break;
-      if (!manual&&Date.parse(operation.nextAttemptAt)>Date.now()) break;
+      // Never cross a register boundary or reorder stock after an unconfirmed sale.
+      if(deferredSale && operation.entity==="sale") continue;
+      if(deferredSale && !["credit","expense"].includes(operation.entity)) break;
+      if (!manual&&Date.parse(operation.nextAttemptAt)>Date.now()) {
+        if(operation.entity==="sale"){deferredSale=true;continue;}
+        break;
+      }
       const supported =
         (operation.entity==="credit" && operation.action==="sync_credit" && ["owner","manager","cashier"].includes(syncProfile.role)) ||
         (operation.entity==="purchase" && operation.action==="submit_purchase" && ["owner","manager"].includes(syncProfile.role)) ||
@@ -1068,6 +1075,12 @@ async function drainPending(manual=false){
             nextAttemptAt: new Date(Date.now() + delayMs).toISOString(),
             updatedAt: new Date().toISOString()
           });
+        }
+        if(operation.entity==="sale" && !permanentFailure &&
+           ![401,402,403,429].includes(getHttpStatus(error)) &&
+           (window.samaOnline?.()??navigator.onLine)){
+          deferredSale=true;
+          continue;
         }
         console.warn("Synchronisation interrompue; opération conservée :", operation.id, error);
         break;
