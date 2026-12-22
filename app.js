@@ -2211,6 +2211,11 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
     return;
   }
 
+  const shop=currentBusinessId;
+  function checkOwner(){
+    if(currentBusinessId!==shop || window.SamaStaffSession?.getActiveProfile?.()!==profile || profile.role!=="owner")
+      throw new Error("Le commerce ou le profil a changé. Relance le paiement.");
+  }
   const originalText = button?.textContent || "Continuer";
   if (button) {
     button.disabled = true;
@@ -2229,6 +2234,8 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
     const accessToken = sessionData?.session?.access_token;
     if (!accessToken) throw new Error("Ta session a expiré. Reconnecte-toi.");
 
+    checkOwner();
+    const ownerSession=checkoutOwnerSession();
     const response = await fetch(
       SUPABASE_URL + "/functions/v1/unitechpay-create-checkout",
       {
@@ -2240,12 +2247,12 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
         },
         body: JSON.stringify({
           plan: plan,
-          business_id: currentBusinessId,
+          business_id: shop,
           billing_period: selectedPeriod || $("subscriptionBillingPeriod")?.value || "monthly",
-          owner_session: checkoutOwnerSession(),
+          owner_session: ownerSession,
           confirmed_amount: confirmedAmount
         }),
-        signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
+        signal: typeof AbortSignal.timeout==="function" ? AbortSignal.timeout(30000) : undefined
       }
     );
 
@@ -2254,6 +2261,18 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
       throw new Error(result.error || "Impossible de préparer le paiement.");
     }
 
+    checkOwner();
+    if(checkoutOwnerSession()!==ownerSession)throw new Error("Session modifiée. Relance le paiement.");
+    if(result.sandbox!==false && result.sandbox!=="false"){
+      const warning=result.sandbox===true || result.sandbox==="true"
+        ? "UnitechPay indique un mode test."
+        : "Mode de paiement non confirmé.";
+      if(!window.confirm(warning+" N’utilise pas de données de paiement réelles. Continuer vers UnitechPay ?")){
+        if(message)message.textContent="Redirection annulée.";
+        if(button){button.disabled=false;button.textContent=originalText}
+        return;
+      }
+    }
     window.location.assign(result.checkout_url);
   } catch (error) {
     console.error("Paiement UnitechPay :", error);
