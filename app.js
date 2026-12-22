@@ -2273,6 +2273,10 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
         return;
       }
     }
+    // Indication locale uniquement, jamais utilisée pour ouvrir des droits.
+    if(result.order_reference && (result.sandbox===true || result.sandbox==="true")){
+      try{sessionStorage.setItem("sama-test:"+shop+":"+result.order_reference,"1")}catch{}
+    }
     window.location.assign(result.checkout_url);
   } catch (error) {
     console.error("Paiement UnitechPay :", error);
@@ -2284,7 +2288,15 @@ async function startUnitechPayCheckout(plan, button, selectedPeriod, confirmedAm
   }
 }
 
+function paymentReturnMessage(result,shop,reference){
+  const test=result.sandbox===true || result.sandbox==="true" || result.livemode===false;
+  let marked=false;
+  try{marked=sessionStorage.getItem("sama-test:"+shop+":"+reference)==="1"}catch{}
+  if(test||marked)return "Simulation terminée. Ce test ne confirme aucun encaissement réel.";
+  return "Opération terminée. Mode de paiement non vérifié. Consulte ton abonnement.";
+}
 async function verifyUnitechPayPayment(orderReference, button) {
+  const shop=currentBusinessId;
   const message = $("subscriptionPaymentMessage");
   if (!orderReference || !currentBusinessId) {
     if (message) message.textContent = "Référence de paiement introuvable.";
@@ -2303,6 +2315,7 @@ async function verifyUnitechPayPayment(orderReference, button) {
     const accessToken = sessionData?.session?.access_token;
     if (!accessToken) throw new Error("Ta session a expiré. Reconnecte-toi.");
 
+    if(currentBusinessId!==shop)return;
     const response = await fetch(SUPABASE_URL + "/functions/v1/unitechpay-verify-payment", {
       method: "POST",
       headers: {
@@ -2321,9 +2334,11 @@ async function verifyUnitechPayPayment(orderReference, button) {
     }
 
     if (result.status === "completed") {
-      if (message) message.textContent = "Paiement confirmé par UnitechPay. Ton abonnement est activé.";
+      if(currentBusinessId!==shop)return;
       await loadSubscription();
+      if(currentBusinessId!==shop)return;
       renderSubscription();
+      if(message)message.textContent=paymentReturnMessage(result,shop,orderReference);
     } else {
       if (message) message.textContent = result.message || "Paiement pas encore confirmé. Réessaie dans quelques instants.";
     }
@@ -7157,7 +7172,8 @@ const translations = {
     "Préparation du paiement…": "Preparing payment…",
     "Impossible de préparer le paiement.": "Unable to prepare payment.",
     "Ta session a expiré. Reconnecte-toi.": "Your session has expired. Please log in again.",
-    "Paiement confirmé par UnitechPay. Ton abonnement est activé.": "Payment confirmed by UnitechPay. Your subscription is now active.",
+    "Simulation terminée. Ce test ne confirme aucun encaissement réel.": "Simulation complete. This test does not confirm a real payment.",
+    "Opération terminée. Mode de paiement non vérifié. Consulte ton abonnement.": "Operation complete. Payment mode unverified. Check your subscription.",
     "Vérification en cours…": "Verification in progress…",
     "Vérification sécurisée auprès d'UnitechPay…": "Secure verification with UnitechPay…",
     "Référence de paiement introuvable.": "Payment reference not found.",
@@ -7697,7 +7713,8 @@ const translations = {
     "Préparation du paiement…": "Mi ngi waajal fay bi…",
     "Paiement annulé. Aucun abonnement n'a été modifié.": "Fay bi taxaw na. Abonmaa bi soppeekuwul.",
     "Vérification sécurisée auprès d'UnitechPay…": "Mi ngi seet bu wóor ci UnitechPay…",
-    "Paiement confirmé par UnitechPay. Ton abonnement est activé.": "UnitechPay dëggal na fay bi. Sa abonmaa tàmbali na.",
+    "Simulation terminée. Ce test ne confirme aucun encaissement réel.": "Nattu bi jeex na. Lii du firnde ne jot nañu xaalis.",
+    "Opération terminée. Mode de paiement non vérifié. Consulte ton abonnement.": "Jeex na. Wóoragul ni ñu faye. Xoolal sa abonmaa.",
   }
 };
 
