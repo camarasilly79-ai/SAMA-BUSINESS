@@ -19,7 +19,7 @@ dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9db
 #deskNote:empty{display:none}
 @media(min-width:750px){#deskNav{grid-template-columns:repeat(7,1fr)}}
 @media(max-width:500px){main{padding:10px}header{padding:12px}.panel{padding:12px}#deskBody .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#deskBody input,#deskBody select,#deskDialog textarea{max-width:100%;min-width:0;width:100%;box-sizing:border-box}#deskBody label{display:block;margin:10px 0}#deskBody button,#deskDialog button{margin:4px 4px 4px 0;min-height:42px}#deskNav{grid-template-columns:repeat(auto-fit,minmax(98px,1fr))}</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V118.2</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+#deskBody input,#deskBody select,#deskDialog textarea{max-width:100%;min-width:0;width:100%;box-sizing:border-box}#deskBody label{display:block;margin:10px 0}#deskBody button,#deskDialog button{margin:4px 4px 4px 0;min-height:42px}#deskNav{grid-template-columns:repeat(auto-fit,minmax(98px,1fr))}.campaign details{border-top:1px solid #dbe6df;padding:12px 0}.campaign summary{font-weight:700;cursor:pointer;color:#104c39;padding:6px 0}.campaign details strong,.campaign a{display:block;margin-top:14px}.campaign a{color:#105842}.campaign .dayPlan{padding:14px;border-radius:14px;background:#edf7f0;margin:14px 0}.dayPlan strong,.dayPlan small{display:block;margin:8px 0}.campaign button{white-space:normal}.campaign p{line-height:1.45}</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V118.2</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
 <div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
 <nav id="deskNav" aria-label="Administration"></nav>
 <small id="deskDate"></small><p id="deskNote" role="status"></p>
@@ -127,6 +127,54 @@ function draft(title,text){
   try{await navigator.clipboard.writeText(area.value);info.textContent="Message copié."}catch{area.select();info.textContent="Sélectionnez Copier sur votre téléphone."}
  }),button("Ouvrir WhatsApp",()=>window.open("https://wa.me/?text="+encodeURIComponent(area.value),"_blank","noopener,noreferrer")));
 }
+function campaignPanel(){
+ const a=growth.campaign;
+ if(!a)return;
+ const panel=section("Prospection du jour");
+ panel.classList.add("campaign");
+ const left=Math.max(0,Math.min(5-a.today,25-a.week));
+ panel.append(box("p","muted","Rythme proposé sur quatre semaines · 5 contacts par jour, 5 jours par semaine. Les compteurs suivent les fiches du CRM, à l’heure de Dakar."));
+ metrics(panel,[["Ajoutés aujourd’hui",a.today+" / 5"],["Sur 7 jours",a.week+" / 25"],["Démo ou plus",a.engaged+" / 10"],["Relances dues",a.due]]);
+ panel.append(box("p","muted","Démo ou plus : fiches créées ces 7 derniers jours et actuellement en démonstration, en essai ou converties."));
+ const todo=box("div","dayPlan");
+ panel.append(todo);
+ function agenda(mode){
+  changeTab("crm");$("agendaFilter").value=mode;drawAgenda();$("agendaMetrics").scrollIntoView({block:"start"});
+ }
+ if(a.due)todo.append(button("Relances prioritaires · "+a.due,()=>agenda("due")));
+ if(a.unscheduled)todo.append(button("Planifier les suivis · "+a.unscheduled,()=>agenda("none")));
+ todo.append(el("strong",left?"Encore "+left+" contact"+(left>1?"s":"")+" pour atteindre la cible du jour":"Cible atteinte · privilégiez les démonstrations"));
+ todo.append(el("p","Choisissez une rue commerçante. Demandez aux responsables de boutiques comment ils vérifient leur caisse le soir. Proposez une démonstration de cinq minutes sur leur téléphone."));
+ const add=button("Ajouter un prospect",()=>{
+  changeTab("crm");edit(null);$("editForm").elements.follow_up.value=agendaDate(2);
+ });
+ add.className="primary";todo.append(add,box("small","muted","Relance suggérée dans deux jours, modifiable avant enregistrement."));
+ const guide=el("details");guide.append(el("summary","Plan commercial sur 4 semaines"));
+ for(const [week,step] of [
+ ["Semaine 1 · Boutiques de quartier","Rencontrez 25 responsables. Notez le problème principal et convenez d’un prochain échange avec leur accord."],
+ ["Semaine 2 · Supérettes","Ajoutez 25 contacts. Montrez la vente de plusieurs articles et le suivi du stock avec Business. Accompagnez les premiers essais Starter."],
+ ["Semaine 3 · Recommandations","Visez 25 nouveaux contacts. Demandez une mise en relation aux utilisateurs satisfaits. Attribuez chaque commerce à son parrain dans Acquisition."],
+ ["Semaine 4 · Conversion","Ajoutez 25 contacts en privilégiant le canal le plus efficace. Reprenez les essais en fin de période et proposez le forfait adapté."]]){
+ guide.append(el("strong",week),el("p",step))}
+ guide.append(box("p","muted","Pour atteindre 20 clients sur 100 prospects, il faudrait convertir 1 contact sur 5. C’est une hypothèse de travail."));
+ panel.append(guide);
+ const scripts=el("details");scripts.append(el("summary","Messages WhatsApp et démonstration"));
+ const templates=[
+ ["Boutique de quartier","Bonjour, c’est Elhadji de SAMA BUSINESS. Comme convenu, voici comment suivre vos ventes et vérifier votre caisse depuis votre téléphone. Je peux vous montrer en cinq minutes comment enregistrer une vente et retrouver le total du jour. Quel moment vous arrange ?"],
+ ["Supérette","Bonjour, c’est Elhadji de SAMA BUSINESS. Avec la formule Business à 5 000 FCFA par mois, votre caissier peut enregistrer plusieurs produits en une vente. Souhaitez-vous voir comment suivre le stock après le passage en caisse ?"],
+ ["Après la démonstration","Bonjour, avez-vous pu enregistrer votre première vente sur SAMA BUSINESS ? Si vous avez besoin d’aide pour ajouter un produit ou ouvrir la caisse, je suis disponible. L’essai Starter dure 7 jours. Le forfait coûte ensuite 3 000 FCFA par mois."],
+ ["Demander une recommandation","Bonjour, quelle fonction de SAMA BUSINESS vous aide le plus au quotidien ? Si vous connaissez un commerçant qui en aurait besoin, pourriez-vous lui transmettre notre lien ? Merci !"]
+ ];
+ scripts.append(el("p","Personnalisez le message pour un commerçant qui a accepté le contact."));
+ for(const [name,copy] of templates)scripts.append(button(name,()=>draft(name,copy+"\nhttps://sama.elcamorgroup.com/vitrine.html")));
+ const demo=el("a","Ouvrir la démo sans données réelles");demo.href="https://sama.elcamorgroup.com/demo-commerciale.html";demo.target="_blank";demo.rel="noopener noreferrer";scripts.append(demo);panel.append(scripts);
+ const src=el("details");src.append(el("summary","Résultats par origine"));
+ const labels={manual:"Saisie manuelle",website:"Site vitrine",whatsapp:"WhatsApp",referral:"Parrainage",other:"Autre"};
+ src.append(el("p","Conversions déclarées sur l’ensemble des fiches du CRM, toutes périodes confondues."));
+ for(const x of a.sources)line(src,labels[x.source]||"Autre",x.won+" / "+x.total+" · "+fmt(100*x.won/x.total)+" %");
+ if(!a.sources.length)src.append(el("p","Choisissez l’origine lors de la création de votre première fiche."));
+ panel.append(src);
+}
 function renderGrowth(d){
  if(!growth){section("Acquisition").append(button("Charger les données",()=>growthCall()));return}
  const attr=s=>growth.shops[s.id]||{},active=s=>!attr(s).internal&&Number(d.finance.accounts?.[s.id]?.monthly)>0;
@@ -135,6 +183,7 @@ function renderGrowth(d){
  const bar=el("progress");bar.max=20;bar.value=Math.min(n,20);bar.style.cssText="width:100%;accent-color:#12604b;height:21px";bar.setAttribute("aria-label","Progression vers 20 clients");
  goal.append(bar);metrics(goal,[["Clients actifs",n+" / 20"],["À conquérir",Math.max(0,20-n)]]);
  goal.append(box("p","muted","Un commerce par abonnement actif avec revenu mensuel réel. Les tests, promotions en cours et comptes internes sont exclus."),button("Actualiser",async()=>{await refreshDesk();if(authorized)await growthCall()}));
+ campaignPanel();
  const pipeline=section("Prospects et conversions");
  const total=Object.values(growth.stages).reduce((a,b)=>a+Number(b),0);
  for(const [key,name] of Object.entries(stages))line(pipeline,name,growth.stages[key]||0);
