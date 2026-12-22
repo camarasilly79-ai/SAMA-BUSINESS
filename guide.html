@@ -13,7 +13,7 @@ aside{background:#103d32;color:white;font-variant-numeric:tabular-nums}aside p{c
 footer{padding:4px 2px 24px}footer a{margin-right:12px}html.embedded #launch{display:none}a:focus-visible,select:focus-visible{outline:3px solid #cb9d37}
 </style></head><body>
 <header><div><nav><b>SAMA BUSINESS</b><select id="lang" aria-label="Langue / Language / Làkk"><option value="fr">Français</option><option value="wo">Wolof</option><option value="en">English</option></select></nav><h1 data-i="1"></h1><p data-i="2"></p></div></header>
-<main><p data-i="3"></p>
+<main><p><a id="watchDemo" target="_blank" rel="noopener" href="video.html">▶ Démo vidéo · 11 min 26 s</a></p><p data-i="3"></p>
 <section><h2><span>01</span><label data-i="4"></label></h2><p data-i="5"></p></section>
 <section><h2><span>02</span><label data-i="6"></label></h2><p data-i="7"></p><small data-i="8"></small></section>
 <section><h2><span>03</span><label data-i="9"></label></h2><p data-i="10"></p><small data-i="11"></small></section>
@@ -29,7 +29,7 @@ if(self!==top)document.documentElement.classList.add("embedded");
 const select=document.getElementById("lang");
 function renderLanguage(value){
   const lang=Object.hasOwn(copy,value)?value:"fr";
-  document.documentElement.lang=lang;select.value=lang;
+  document.documentElement.lang=lang;select.value=lang;document.getElementById("watchDemo").textContent="▶ "+({fr:"Démo vidéo",en:"Video guide (French)",wo:"Wideo bu tegtal bi (Farañse)"})[lang]+" · 11 min 26 s";
   for(const e of document.querySelectorAll("[data-i]")) e.textContent=copy[lang][Number(e.dataset.i)];
 }
 let initial=location.hash.slice(1);
