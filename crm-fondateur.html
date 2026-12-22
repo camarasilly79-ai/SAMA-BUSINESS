@@ -19,7 +19,7 @@ dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9db
 #deskNote:empty{display:none}
 @media(min-width:750px){#deskNav{grid-template-columns:repeat(7,1fr)}}
 @media(max-width:500px){main{padding:10px}header{padding:12px}.panel{padding:12px}#deskBody .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#deskBody input,#deskBody select,#deskDialog textarea{max-width:100%;min-width:0;width:100%;box-sizing:border-box}#deskBody label{display:block;margin:10px 0}#deskBody button,#deskDialog button{margin:4px 4px 4px 0;min-height:42px}#deskNav{grid-template-columns:repeat(auto-fit,minmax(98px,1fr))}.campaign details{border-top:1px solid #dbe6df;padding:12px 0}.campaign summary{font-weight:700;cursor:pointer;color:#104c39;padding:6px 0}.campaign details strong,.campaign a{display:block;margin-top:14px}.campaign a{color:#105842}.campaign .dayPlan{padding:14px;border-radius:14px;background:#edf7f0;margin:14px 0}.dayPlan strong,.dayPlan small{display:block;margin:8px 0}.campaign button{white-space:normal}.campaign p{line-height:1.45}</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V118.2</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+#deskBody input,#deskBody select,#deskDialog textarea{max-width:100%;min-width:0;width:100%;box-sizing:border-box}#deskBody label{display:block;margin:10px 0}#deskBody button,#deskDialog button{margin:4px 4px 4px 0;min-height:42px}#deskNav{grid-template-columns:repeat(auto-fit,minmax(98px,1fr))}.campaign details{border-top:1px solid #dbe6df;padding:12px 0}.campaign summary{font-weight:700;cursor:pointer;color:#104c39;padding:6px 0}.campaign details strong,.campaign a{display:block;margin-top:14px}.campaign a{color:#105842}.campaign .dayPlan{padding:14px;border-radius:14px;background:#edf7f0;margin:14px 0}.dayPlan strong,.dayPlan small{display:block;margin:8px 0}.campaign button{white-space:normal}.campaign p{line-height:1.45}#deskBody .festive input[type=checkbox]{width:20px;height:20px;vertical-align:middle}.festive textarea{width:100%;font:inherit;line-height:1.45}.festive small{display:block}.festive{border-top:4px solid #c59e4a}</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V118.2</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
 <div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
 <nav id="deskNav" aria-label="Administration"></nav>
 <small id="deskDate"></small><p id="deskNote" role="status"></p>
@@ -31,7 +31,7 @@ function agendaDate(delta=0){const d=new Date();d.setUTCDate(d.getUTCDate()+delt
 // V118.2 — session du CRM en mémoire, autorisation vérifiée par chaque RPC.
 let dashboard=null,tickets=null,tab="overview",page=0,query="",filter="all";
 const body=$("deskBody"), drawer=$("deskDialog");
-const tabs={overview:"Synthèse",growth:"Acquisition",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
+const tabs={overview:"Synthèse",growth:"Acquisition",festive:"Campagne",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
 const labels={starter:"Starter",business:"Business",premium:"Premium",active:"Actif",trial:"Essai",past_due:"Échu",cancelled:"Annulé",expired:"Expiré",paused:"Suspendu",
  grant:"Offrir un accès",extend:"Prolonger l’essai",pause:"Suspendre",resume:"Réactiver",
  normal:"Normale",high:"Haute",urgent:"Urgente",open:"Ouvert",progress:"En cours",waiting:"En attente",resolved:"Résolu",
@@ -47,7 +47,7 @@ function shopInfo(shop,at){
 }
 function resetDesk(){
  $("historyTitle").textContent="";$("email").value="";$("password").value="";
- growth=null;growthSeq++;dashboard=tickets=null;tab="overview";page=0;query="";filter="all";
+ festiveStats=null;festiveSeq++;growth=null;growthSeq++;dashboard=tickets=null;tab="overview";page=0;query="";filter="all";
  if(drawer.open)drawer.close();
  drawer.replaceChildren();body.replaceChildren();$("deskDate").textContent="";
 }
@@ -100,7 +100,7 @@ async function refreshDesk(){
  }
 }
 function changeTab(key,f="all"){
- tab=key;query="";filter=f;page=0;renderDesk();if(key==="growth")growthCall();
+ tab=key;query="";filter=f;page=0;renderDesk();if(key==="growth")growthCall();if(key==="festive")festiveCall();
 }
 let growth=null,growthSeq=0;
 async function growthCall(payload={action:"list"}){
@@ -230,6 +230,86 @@ function renderGrowth(d){
  choose.onchange();assign.append(save);
  for(const s of shops.filter(s=>attr(s).internal||attr(s).partner))line(assign,s.name,attr(s).internal?"Compte interne":attr(s).partner);
 }
+const festive=[["fb","Avant le rush des fêtes","Le 31 au soir, saurez-vous combien vous avez vendu en espèces, par Wave et par Orange Money ?","Dès aujourd’hui, notez chaque vente avec son mode de paiement dans SAMA BUSINESS. À la fermeture, consultez le détail dans le rapport du jour.","Montrez trois ventes fictives et le détail par moyen de paiement."],["ig","Le dernier carton","Un client demande un carton de jus. Vous en avez encore combien ?","Enregistrez le stock de départ et le seuil d’alerte. Chaque vente enregistrée met à jour la quantité disponible.","Carrousel : rayon de jus, fiche produit, alerte de stock."],["tt","La file du 24","Jus, lait, biscuits… trois articles pour un seul client. Vous faites comment à la caisse ?","Avec la formule Business, ajoutez les trois produits au panier, vérifiez le total et encaissez en une seule vente.","Filmez les articles, puis les trois lignes du panier sur iPhone. Terminez sur le total."],["fb","Joyeux Noël","Joyeux Noël à celles et ceux qui ont ouvert tôt pour que les familles ne manquent de rien. 🎄","À Dakar et partout au Sénégal, merci aux commerçants qui font vivre nos quartiers. Toute l’équipe SAMA BUSINESS vous souhaite une belle fête.","Photo de votre devanture décorée. Pas de bouton commercial."],["ig","Le bilan du lendemain","Vous avez beaucoup vendu hier. Qu’est-ce qu’il vous reste après les dépenses ?","Pensez à renseigner le coût d’achat des produits et les dépenses de la journée. Votre rapport vous aidera à lire le résultat.","Montrez un exemple fictif avec ventes, coûts et résultat."],["tt","Les petites dépenses","1 000 F de transport, 500 F de sachets, 1 500 F de livraison. Ça fait combien en moins ?","3 000 F. Enregistrez chaque dépense au moment où elle arrive pour la retrouver dans votre bilan.","Faites apparaître les trois montants puis le total dans Dépenses."],["fb","Dernier réassort de décembre","Quel produit manque toujours au moment où tout le monde le réclame ?","Vérifiez les alertes de stock avant de repartir chez le fournisseur. Quel article allez-vous commander en priorité cette semaine ?","Photo d’une étagère et capture des alertes de démonstration."],["ig","Inventaire du 29","Le cahier dit 24 bouteilles. Vous en comptez 21. Où sont passées les trois autres ?","Avec Business, comparez le stock enregistré aux quantités comptées. Vérifiez l’écart avant de valider l’inventaire.","Trois images : 24 attendues, 21 comptées, 3 à vérifier."],["tt","Préparer la caisse","Demain, le fond de caisse fera-t-il partie de vos ventes ?","Non. Notez les espèces présentes à l’ouverture, puis enregistrez les ventes. À la fermeture, comparez le montant attendu au montant compté.","Filmez 5 000 F fictifs à l’ouverture puis une vente de 2 000 F et distinguez les montants."],["fb","Dernière clôture de 2026","Avant de fermer ce 31 décembre, prenez deux minutes pour votre commerce.","Vérifiez les ventes, notez les dernières dépenses et comptez les espèces. Puis clôturez la caisse et gardez votre rapport du jour. Bonne fin d’année !","Publiez avant la fermeture. Montrez la liste des trois vérifications."],["ig","Bienvenue en 2027","Déwenati ! Que 2027 apporte santé, paix et prospérité à vos familles et à vos commerces. 🇸🇳","Merci à toutes les boutiques qui nous ont ouvert leurs portes. Quel est votre premier objectif pour cette nouvelle année ?","Vœux sur fond vert avec le logo officiel et une touche dorée."],["tt","Premier pas de janvier","Pas besoin de saisir toute la boutique pour découvrir SAMA BUSINESS.","Essayez avec un seul produit dans la démo. Ajoutez-le au panier, enregistrez la vente et regardez le stock évoluer.","Enregistrez l’écran de la démo sur iPhone en trois gestes."],["fb","Vos sept premiers jours","Envie de tester une nouvelle façon de gérer votre boutique en 2027 ?","Profitez de 7 jours d’essai sur Starter. Commencez par vos produits les plus vendus et suivez la caisse chaque soir. Starter coûte ensuite 3 000 FCFA par mois.","Photo d’un téléphone au comptoir avec le tarif Starter."],["ig","Un prix, deux chiffres","Acheté 700 F, vendu 1 000 F. Combien reste-t-il avant les autres dépenses ?","300 F de marge brute par unité. Renseignez le coût d’achat et le prix de vente pour suivre votre marge.","Carrousel avec la question, le calcul et la fiche produit."],["tt","Vendre à crédit","Un habitué vous doit 5 000 F et rembourse 2 000 F. Où notez-vous le reste ?","Avec Starter, enregistrez le remboursement partiel et retrouvez les 3 000 F restants sur la fiche du crédit.","Utilisez un nom fictif et montrez le reste dû."],["fb","Quand Internet coupe","La connexion coupe en pleine journée. Comment garder la trace des ventes ?","Après la configuration en ligne, les opérations compatibles restent disponibles hors connexion. Au retour du réseau, vérifiez que les ventes en attente sont synchronisées.","Montrez une vente en attente puis confirmée sur un compte de démonstration."],["ig","Choisir sa formule","Vous gérez seul, en équipe ou sur plusieurs points de vente ?","Starter à 3 000 F par mois pour le quotidien. Business à 5 000 F pour le panier multiproduit et le caissier. Premium à 10 000 F pour plusieurs boutiques.","Une carte par forfait, tarifs en FCFA par mois."],["tt","La différence en caisse","Le rapport attend 22 000 F. Vous comptez 21 500 F. On vérifie quoi ?","Il manque 500 F. Vérifiez les dépenses en espèces et les modes de paiement avant de confirmer la clôture.","Montrez le calcul avec des données fictives puis le champ du montant compté."],["fb","Première semaine complète","Quel produit a le mieux marché cette semaine ?","Consultez le rapport hebdomadaire disponible dès Starter pour préparer vos prochains achats. Quel produit vous a surpris ?","Capture anonymisée du classement des produits."],["ig","Un fournisseur, plusieurs achats","Riz, huile, sucre… tout vient du même fournisseur ?","Avec Business, regroupez les produits d’un même achat et vérifiez les quantités avant de valider.","Montrez trois lignes d’achat et le stock après validation."],["tt","Le reçu sur téléphone","Votre client vous demande un reçu et vous n’avez pas d’imprimante ?","Ouvrez le reçu de la vente dans SAMA BUSINESS et utilisez le partage depuis votre téléphone.","Filmez un reçu fictif. Arrêtez avant la liste des contacts."],["fb","Déléguer la caisse","Qui doit pouvoir vendre pendant votre absence ?","À partir de Business, utilisez un profil caissier pour les ventes et gardez votre profil propriétaire pour gérer le commerce.","Comparez les deux profils sans afficher de code PIN."],["ig","Deux boutiques","La première boutique a trop de stock. La seconde vient de vendre son dernier paquet.","Avec Premium, suivez plusieurs boutiques et enregistrez un transfert de stock entre elles.","Carrousel avant et après un transfert fictif."],["tt","Le défi du soir","Pouvez-vous retrouver le total des ventes du jour sans refaire les additions ?","Ouvrez le rapport journalier après la clôture et repérez le total des ventes puis les dépenses.","Filmez le chemin jusqu’au rapport sur un écran de démonstration."],["fb","Démonstration personnalisée","Vous tenez une boutique, une supérette ou un commerce spécialisé ?","Dites-nous quel produit vous vendez le plus. Nous vous montrerons comment enregistrer une vente et suivre ce produit sur votre téléphone.","Présentez une courte invitation face caméra."],["ig","Le bon seuil","À partir de quelle quantité faut-il recommander du riz ?","Si vous vendez deux sacs par jour et que le fournisseur livre sous trois jours, prévoyez au moins six sacs pour ce délai, plus votre marge de sécurité. Réglez votre seuil en conséquence.","Illustrez le calcul avec des sacs et la fiche produit."],["tt","Espèces ou mobile money","Vous avez enregistré 10 000 F de ventes, mais seulement 6 000 F sont en espèces ?","Si les 4 000 F restants ont été réglés par mobile money, retrouvez-les dans le détail des paiements du rapport.","Divisez l’écran entre 6 000 F en espèces et 4 000 F sur mobile."],["fb","Entre commerçants","Vous connaissez un commerçant qui aimerait mieux suivre sa caisse ?","Partagez-lui notre démonstration. Il peut essayer avec des produits fictifs avant de créer son compte.","Montrez le bouton de démo de la vitrine."],["ig","Votre routine du soir","Trois questions avant de baisser le rideau.","Combien ai-je vendu ? Combien ai-je dépensé ? Les espèces correspondent-elles au montant attendu ? Gardez ces trois questions pour votre prochaine clôture.","Carrousel de trois questions à enregistrer."],["fb","Un mois plus tard","Depuis les fêtes, qu’aimeriez-vous mieux suivre dans votre commerce ?","Les stocks, les crédits ou la caisse ? Répondez avec votre priorité. Nous vous guiderons dans SAMA BUSINESS, avec 7 jours d’essai sur Starter.","Sondage à trois choix et invitation à demander une démo."]];
+const festiveDay=i=>new Date(Date.UTC(2026,11,22+i)).toISOString().slice(0,10);
+const festiveToday=()=>Math.max(0,Math.min(29,Math.floor((Date.now()-Date.UTC(2026,11,22))/86400000)));
+let festiveIdx=festiveToday(),festiveStats=null,festiveSeq=0;
+async function festiveCall(payload={action:"list"}){
+ const g=generation,id=++festiveSeq;
+ if(!authorized)return;
+ notice("Actualisation…");
+ try{
+  const res=await callDesk("founder_fetes_1225",{payload},g);
+  if(g!==generation||id!==festiveSeq||!res)return;
+  festiveStats=res;
+  if(tab==="festive")renderDesk();
+  notice(payload.action==="save"?"Suivi enregistré.":"");
+ }catch(e){
+  if(g!==generation||id!==festiveSeq)return;
+  if(["42501","PGRST301"].includes(e.code)){clear();return}
+  notice("Suivi indisponible. Réessayez.",true);
+  if(tab==="festive")renderDesk();
+ }
+}
+function renderFestive(){
+ const labels={fb:"Facebook",ig:"Instagram",tt:"TikTok",wa:"Statut WhatsApp"};
+ const head=section("Des fêtes à la rentrée");
+ head.classList.add("festive");
+ head.append(box("p","muted","22 décembre 2026 – 20 janvier 2027 · Dakar. Chaque jour, un statut et une publication. Les horaires sont des suggestions."));
+ const stats=festiveStats||{},vals=Object.values(stats);
+ if(festiveStats)metrics(head,[["Publications cochées",vals.filter(x=>x.published).length+" / 60"],["Demandes saisies",vals.reduce((n,x)=>n+x.leads,0)]]);
+ else head.append(button("Charger le suivi",()=>festiveCall()));
+ const dates=Object.fromEntries(festive.map(([channel,title],i)=>[i,(stats[festiveDay(i)+channel]?.published&&stats[festiveDay(i)+"wa"]?.published?"✓ ":"")+new Date(festiveDay(i)).toLocaleDateString("fr-FR",{day:"numeric",month:"short",timeZone:"Africa/Dakar"})+" · "+title]));
+ const menu=selectField(head,"Calendrier",dates,String(festiveIdx));
+ const go=i=>{festiveIdx=i;renderDesk()};
+ menu.onchange=()=>go(Number(menu.value));
+ const prev=button("← Veille",()=>go(festiveIdx-1)),next=button("Lendemain →",()=>go(festiveIdx+1));
+ prev.disabled=festiveIdx===0;next.disabled=festiveIdx===29;
+ head.append(prev,button("Aujourd’hui",()=>go(festiveToday())),next);
+ const day=festiveDay(festiveIdx),[channel,title,hook,copy,visual]=festive[festiveIdx],wish=[3,10].includes(festiveIdx);
+ const base="https://sama.elcamorgroup.com/";
+ const url=base+([11,27].includes(festiveIdx)?"demo-commerciale.html":festiveIdx===12?"index.html?inscription=1":"vitrine.html");
+ const cta=wish?"":channel==="fb"?"\n\n"+url+"\nWhatsApp : https://wa.me/221709145373":"\n\nÉcrivez-nous sur WhatsApp au +221 70 914 53 73.";
+ const tags=channel==="fb"?"":"\n\n#SamaBusiness #Senegal #Commerce";
+ const status=wish?hook+"\n"+copy:hook+"\n"+([12,16].includes(festiveIdx)?copy:"Découvrez SAMA BUSINESS 👇")+"\n"+url;
+ function post(key,hour,content,tip){
+  const area=section(hour+" · "+labels[key]);area.classList.add("festive");
+  area.append(el("strong",title),box("p","muted",tip));
+  const field=el("textarea");field.rows=key==="wa"?6:10;field.value=content;field.setAttribute("aria-label","Texte "+labels[key]);
+  const hint=box("small","muted","Copiez le texte avant de changer de jour. Les modifications du texte sont temporaires.");
+  area.append(field,button("Copier le texte",async()=>{try{await navigator.clipboard.writeText(field.value);hint.textContent="Texte copié."}catch{field.select();hint.textContent="Sélectionnez Copier sur votre téléphone."}}),hint);
+  const row=stats[day+key]||{},check=el("input");check.type="checkbox";check.checked=!!row.published;
+  const label=el("label"," Publication effectuée");label.prepend(check);
+  const leads=el("input");leads.type="number";leads.min="0";leads.max="1000000";leads.value=String(row.leads||0);
+  const l=el("label","Demandes reçues");l.append(leads);
+  const save=button("Enregistrer le suivi",async()=>{
+   if(!leads.value||!leads.reportValidity())return;
+   save.disabled=true;
+   const g=generation;
+   try{
+    const res=await callDesk("founder_fetes_1225",{payload:{action:"save",jour:day,canal:key,publie:check.checked,demandes:Number(leads.value)}},g);
+    if(!res||g!==generation)return;
+    festiveStats=res;updateReport(res);hint.textContent="Suivi enregistré. Aucun contenu envoyé.";
+    const totals=head.querySelectorAll(".metric strong");
+    if(totals.length===2){totals[0].textContent=Object.values(res).filter(x=>x.published).length+" / 60";totals[1].textContent=Object.values(res).reduce((n,x)=>n+x.leads,0)}
+    menu.options[festiveIdx].textContent=(res[day+channel]?.published&&res[day+"wa"]?.published?"✓ ":"")+dates[festiveIdx].replace(/^✓ /,"");
+   }catch(e){if(g===generation){if(["42501","PGRST301"].includes(e.code))clear();else hint.textContent="Enregistrement impossible. Réessayez."}}finally{save.disabled=false}
+  });
+  save.disabled=!festiveStats;area.append(label,l,save);
+ }
+ post(channel,festiveIdx===9?"16 h":festiveIdx===0?"19 h 45":"19 h",hook+"\n\n"+copy+cta+tags,visual);
+ post("wa",festiveIdx===0?"20 h":"9 h",status,"À placer dans votre statut WhatsApp Business. Utilisez uniquement des visuels sans données de clients.");
+ const report=section("Bilan par canal");
+ function updateReport(snapshot){
+ report.replaceChildren(el("h2","Bilan par canal"));
+ for(const [k,v] of Object.entries(labels)){
+  const items=Object.entries(snapshot).filter(([id])=>id.endsWith(k)).map(([,x])=>x);
+  line(report,v,items.filter(x=>x.published).length+" en ligne · "+items.reduce((n,x)=>n+x.leads,0)+" demandes");
+ }
+ report.append(box("p","muted","Une demande n’est pas un client payant. Créez une seule fiche par prospect et indiquez le canal dans les notes. Aucun envoi automatique."),button("Ajouter un prospect",()=>{changeTab("crm");edit(null);$("editForm").elements.follow_up.value=agendaDate(2)}));
+ }
+ updateReport(stats);
+}
 function renderDesk(){
  const crm=tab==="crm";
  $("crmArea").hidden=!crm;body.hidden=crm;body.replaceChildren();
@@ -237,6 +317,7 @@ function renderDesk(){
  $("deskDate").textContent=dashboard?"Données du "+date(dashboard.at,true)+" · Dakar":"";
  if(crm||!dashboard)return;
  const d=dashboard,f=d.finance,p=d.pay;
+ if(tab==="festive"){renderFestive();return}
  if(tab==="growth"){renderGrowth(d);return}
  if(tab==="overview"){
   const top=section("Activité des commerces");
