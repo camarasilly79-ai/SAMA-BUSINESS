@@ -17,9 +17,9 @@ dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9db
 #deskDialog summary{padding:12px;background:#e8f3ea;font-weight:700;cursor:pointer}
 #deskDialog>button:first-child{position:sticky;top:0;z-index:1}
 #deskNote:empty{display:none}
-@media(min-width:750px){#deskNav{grid-template-columns:repeat(6,1fr)}}
+@media(min-width:750px){#deskNav{grid-template-columns:repeat(7,1fr)}}
 @media(max-width:500px){main{padding:10px}header{padding:12px}.panel{padding:12px}#deskBody .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V118.2</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+#deskBody input,#deskBody select,#deskDialog textarea{max-width:100%;min-width:0;width:100%;box-sizing:border-box}#deskBody label{display:block;margin:10px 0}#deskBody button,#deskDialog button{margin:4px 4px 4px 0;min-height:42px}#deskNav{grid-template-columns:repeat(auto-fit,minmax(98px,1fr))}</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V118.2</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
 <div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
 <nav id="deskNav" aria-label="Administration"></nav>
 <small id="deskDate"></small><p id="deskNote" role="status"></p>
@@ -31,7 +31,7 @@ function agendaDate(delta=0){const d=new Date();d.setUTCDate(d.getUTCDate()+delt
 // V118.2 — session du CRM en mémoire, autorisation vérifiée par chaque RPC.
 let dashboard=null,tickets=null,tab="overview",page=0,query="",filter="all";
 const body=$("deskBody"), drawer=$("deskDialog");
-const tabs={overview:"Synthèse",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
+const tabs={overview:"Synthèse",growth:"Acquisition",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
 const labels={starter:"Starter",business:"Business",premium:"Premium",active:"Actif",trial:"Essai",past_due:"Échu",cancelled:"Annulé",expired:"Expiré",paused:"Suspendu",
  grant:"Offrir un accès",extend:"Prolonger l’essai",pause:"Suspendre",resume:"Réactiver",
  normal:"Normale",high:"Haute",urgent:"Urgente",open:"Ouvert",progress:"En cours",waiting:"En attente",resolved:"Résolu",
@@ -47,7 +47,7 @@ function shopInfo(shop,at){
 }
 function resetDesk(){
  $("historyTitle").textContent="";$("email").value="";$("password").value="";
- dashboard=tickets=null;tab="overview";page=0;query="";filter="all";
+ growth=null;growthSeq++;dashboard=tickets=null;tab="overview";page=0;query="";filter="all";
  if(drawer.open)drawer.close();
  drawer.replaceChildren();body.replaceChildren();$("deskDate").textContent="";
 }
@@ -100,7 +100,86 @@ async function refreshDesk(){
  }
 }
 function changeTab(key,f="all"){
- tab=key;query="";filter=f;page=0;renderDesk();
+ tab=key;query="";filter=f;page=0;renderDesk();if(key==="growth")growthCall();
+}
+let growth=null,growthSeq=0;
+async function growthCall(payload={action:"list"}){
+ const g=generation,id=++growthSeq;
+ if(!authorized)return;
+ notice("Actualisation…");
+ try{
+  const data=await callDesk("founder_growth_1223",{payload},g);
+  if(!data||g!==generation||id!==growthSeq)return;
+  growth=data;
+  if(tab==="growth")renderDesk();
+  notice(payload.action==="list"?"":"Modification enregistrée.");
+ }catch(e){
+  if(g!==generation||id!==growthSeq)return;
+  if(["42501","PGRST301"].includes(e.code)){clear();return}
+  notice(e.code==="23505"?"Ce code existe déjà.":"Enregistrement ou chargement impossible. Réessayez.",true);
+ }
+}
+function draft(title,text){
+ modal(title);
+ const area=el("textarea");area.rows=7;area.value=text;area.setAttribute("aria-label","Message à personnaliser");
+ const info=box("p","muted","Vérifiez le destinataire et son accord avant envoi. Aucun envoi automatique.");
+ drawer.append(area,info,button("Copier",async()=>{
+  try{await navigator.clipboard.writeText(area.value);info.textContent="Message copié."}catch{area.select();info.textContent="Sélectionnez Copier sur votre téléphone."}
+ }),button("Ouvrir WhatsApp",()=>window.open("https://wa.me/?text="+encodeURIComponent(area.value),"_blank","noopener,noreferrer")));
+}
+function renderGrowth(d){
+ if(!growth){section("Acquisition").append(button("Charger les données",()=>growthCall()));return}
+ const attr=s=>growth.shops[s.id]||{},active=s=>!attr(s).internal&&Number(d.finance.accounts?.[s.id]?.monthly)>0;
+ const shops=d.stores,n=shops.filter(active).length;
+ const goal=section("Objectif · 20 commerces payants");
+ const bar=el("progress");bar.max=20;bar.value=Math.min(n,20);bar.style.cssText="width:100%;accent-color:#12604b;height:21px";bar.setAttribute("aria-label","Progression vers 20 clients");
+ goal.append(bar);metrics(goal,[["Clients actifs",n+" / 20"],["À conquérir",Math.max(0,20-n)]]);
+ goal.append(box("p","muted","Un commerce par abonnement actif avec revenu mensuel réel. Les tests, promotions en cours et comptes internes sont exclus."),button("Actualiser",async()=>{await refreshDesk();if(authorized)await growthCall()}));
+ const pipeline=section("Prospects et conversions");
+ const total=Object.values(growth.stages).reduce((a,b)=>a+Number(b),0);
+ for(const [key,name] of Object.entries(stages))line(pipeline,name,growth.stages[key]||0);
+ line(pipeline,"Conversion déclarée dans le CRM",total?fmt((growth.stages.converted||0)*100/total)+" %":"—");
+ pipeline.append(button("Gérer les prospects",()=>changeTab("crm")));
+ const due=section("Essais à relancer");
+ const list=shops.filter(s=>{
+  const x=s.state||{},diff=Date.parse(x.trial)-Date.parse(d.at);
+  return !attr(s).internal&&!x.paused&&!(d.finance.accounts?.[s.id]?.mode==="live")&&
+   ((x.status==="trial"&&diff>0&&diff<=72*3600000)||(["trial","past_due"].includes(x.status)&&diff<=0&&diff>=-7*86400000));
+ }).sort((a,b)=>Date.parse(a.state.trial)-Date.parse(b.state.trial));
+ due.append(box("p","muted","Essais qui se terminent dans les 72 h ou terminés depuis 7 jours au plus. "+list.length+" commerce(s)."));
+ for(const s of list){
+  const expired=Date.parse(s.state.trial)<=Date.parse(d.at),end=date(s.state.trial,true);
+  const item=box("article","prospect");
+  item.append(el("strong",s.name),el("p",(expired?"Terminé le ":"Échéance le ")+end));
+  if(attr(s).reminded)item.append(el("p","Dernière relance · "+date(attr(s).reminded,true)));
+  item.append(button("Préparer le message",()=>draft("Relance · "+s.name,"Bonjour, votre essai SAMA BUSINESS pour "+s.name+(expired?" a pris fin le ":" se termine le ")+end+" (Dakar). Souhaitez-vous de l’aide pour choisir votre forfait ? Starter est disponible à 3 000 FCFA par mois. https://sama.elcamorgroup.com/")),
+   button("Marquer comme relancé",()=>{if(confirm("Confirmer que vous avez contacté "+s.name+" ?"))growthCall({action:"remind",shop:s.id})}));
+  due.append(item);
+ }
+ const partners=section("Parrainage et affiliation");
+ partners.append(box("p","muted","Partagez le code puis attribuez le commerce inscrit à son apporteur. Attribution manuelle, sans remise ni commission automatique."));
+ const kind=selectField(partners,"Type",{referral:"Parrain",affiliate:"Affilié"},"referral");
+ const field=(title,max)=>{const l=el("label",title),i=el("input");i.maxLength=max;l.append(i);partners.append(l);return i};
+ const title=field("Nom du partenaire",70),code=field("Code unique · 3 à 24 caractères",24);
+ partners.append(button("Créer le code",()=>{
+  const k=code.value.trim().toUpperCase();
+  if(!/^[A-Z0-9_-]{3,24}$/.test(k)||title.value.trim().length<2)return notice("Nom requis et code de 3 à 24 lettres sans accent, chiffres ou tirets.",true);
+  growthCall({action:"create",kind:kind.value,title:title.value.trim(),code:k});
+ }));
+ for(const p of growth.partners){
+  const linked=shops.filter(s=>attr(s).partner===p.code),paid=linked.filter(active);
+  const item=box("article","prospect");
+  item.append(el("strong",p.title+" · "+p.code),el("p",(p.kind==="affiliate"?"Affilié":"Parrain")+" · "+linked.length+" inscrit(s) · "+paid.length+" payant(s)"),
+   button("Partager le code",()=>draft("Invitation","Découvrez SAMA BUSINESS et ses 7 jours d’essai sur https://sama.elcamorgroup.com/vitrine.html. Pour indiquer qui vous a recommandé, envoyez votre nom de commerce et le code "+p.code+" au https://wa.me/221709145373?text="+encodeURIComponent("Code "+p.code+" • Mon commerce : "))));
+  partners.append(item);
+ }
+ const assign=section("Attribution des commerces");
+ const choose=selectField(assign,"Commerce",Object.fromEntries([["","Sélectionnez un commerce"],...shops.map(s=>[s.id,s.name+" · "+(s.city||date(s.created_at))+" · "+s.id.slice(0,6)])]),"");
+ const dest=selectField(assign,"Origine",Object.fromEntries([["","Direct"],["!","Compte interne"],...growth.partners.map(p=>[p.code,p.title+" · "+p.code])]),"");
+ const save=button("Enregistrer l’attribution",()=>{if(choose.value&&confirm("Appliquer cette attribution à "+choose.selectedOptions[0].text+" ?"))growthCall({action:"assign",shop:choose.value,code:dest.value==="!"?"":dest.value,internal:dest.value==="!"})});
+ choose.onchange=()=>{const a=growth.shops[choose.value];dest.value=a?.internal?"!":a?.partner||"";save.disabled=dest.disabled=!choose.value};
+ choose.onchange();assign.append(save);
+ for(const s of shops.filter(s=>attr(s).internal||attr(s).partner))line(assign,s.name,attr(s).internal?"Compte interne":attr(s).partner);
 }
 function renderDesk(){
  const crm=tab==="crm";
@@ -109,6 +188,7 @@ function renderDesk(){
  $("deskDate").textContent=dashboard?"Données du "+date(dashboard.at,true)+" · Dakar":"";
  if(crm||!dashboard)return;
  const d=dashboard,f=d.finance,p=d.pay;
+ if(tab==="growth"){renderGrowth(d);return}
  if(tab==="overview"){
   const top=section("Activité des commerces");
   metrics(top,[["Inscrits",d.shops],["Avec vente · 30 j",d.selling],["Utilisateurs connectés · 30 j",d.users],["Abonnés payants",f.paying],["Revenu mensuel estimé",money(f.mrr)],["Essais en cours",d.plans.trials]]);
