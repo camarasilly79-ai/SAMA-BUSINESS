@@ -123,7 +123,9 @@ function renderDesk(){
   alerts.append(box("p","muted","Le serveur ne voit pas les opérations encore hors connexion sur les téléphones. Les erreurs enregistrées peuvent être anciennes."));
  }else if(tab==="finance"){
   const fin=section("Paiements réels");
-  metrics(fin,[["Encaissements cumulés",money(p.gross)],["Abonnés payants",f.paying],["Revenu mensuel estimé",money(f.mrr)],["Paiements réussis",p.success],["Échecs",p.failed]]);
+  metrics(fin,[["Encaissements cumulés",money(p.gross)],["Commissions d’encaissement",p.fees==null?"—":money(p.fees)],["Net avant retrait",p.net==null?"—":money(p.net)],["Abonnés payants",f.paying],["Revenu mensuel estimé",money(f.mrr)],["Paiements réussis",p.success],["Échecs",p.failed]]);
+  fin.append(box("p","muted","Les simulations et les paiements de mode inconnu sont exclus. Le net correspond aux montants communiqués par UnitechPay avant les éventuels frais de retrait."));
+  if(p.missing) line(fin,"Paiements avec commission ou net manquant",p.missing+" · totaux partiels");
   line(fin,"Essais convertis en paiements réels",f.trials?f.converted+" / "+f.trials+" · "+Math.round(f.converted*100/f.trials)+" %":"—");
   fin.append(box("p","muted","Conversion sur les essais terminés ou déjà convertis. Le revenu mensuel estimé exclut les tests et les promotions en cours."));
   const months=section("Six derniers mois");
@@ -131,7 +133,7 @@ function renderDesk(){
   const plans=section("Formules actives, tests compris");
   for(const k of ["starter","business","premium"])line(plans,label(k),d.plans[k]);
   const more=section("Contrôle des paiements");
-  line(more,"Tests",p.test);line(more,"Mode indéterminé",p.unknown);
+  line(more,"Simulations · tous statuts",p.test);line(more,"Mode indéterminé",p.unknown);
   line(more,"En attente · tous modes",p.pending);line(more,"Expirés · tous modes",p.expired);
  }else if(tab==="history"){
   const history=section("200 dernières actions pilotes");
