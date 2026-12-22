@@ -953,11 +953,23 @@ async function withSyncLock(business,run){
  const timer=setInterval(()=>lease("renew").catch(()=>{}),30000);
  try{return await run()}finally{clearInterval(timer);await lease("release")}
 }
-let syncFlight=null;
+let syncFlight=null, syncFollowUp=null;
 function syncPendingOperations(manual=false){
  const business=currentBusinessId,profile=window.SamaStaffSession?.getActiveProfile?.();
  if(!db||!business||!profile)return Promise.resolve();
- if(syncFlight)return syncFlight;
+ if(syncFlight){
+  if(manual!==true)return syncFlight;
+  const flight=syncFlight;
+  if(syncFollowUp?.flight===flight&&syncFollowUp.business===business&&syncFollowUp.profile===profile)return syncFollowUp.promise;
+  // Regrouper les appuis sur Reprendre sans changer de profil en cours de route.
+  const promise=flight.then(()=>{
+   if(currentBusinessId===business&&window.SamaStaffSession?.getActiveProfile?.()===profile&&
+      window.SamaStaffSession?.getSessionToken?.()&&(window.samaOnline?.()??navigator.onLine))
+    return syncPendingOperations(true);
+  }).finally(()=>{if(syncFollowUp?.promise===promise)syncFollowUp=null});
+  syncFollowUp={flight,business,profile,promise};
+  return promise;
+ }
  syncFlight=withSyncLock(business,async()=>{
   await restorePending(business);
   if(currentBusinessId===business&&profile===window.SamaStaffSession?.getActiveProfile?.())await drainPending(manual===true);
@@ -992,7 +1004,8 @@ async function drainPending(manual=false){
     let deferredSale=false;
     const blockedOperations=operations.filter(op=>op.status==="blocked");
     for (const operation of operations) {
-      if (currentBusinessId !== syncBusiness || window.SamaStaffSession.getActiveProfile() !== syncProfile) break;
+      if (currentBusinessId !== syncBusiness || window.SamaStaffSession?.getActiveProfile?.() !== syncProfile ||
+          !window.SamaStaffSession?.getSessionToken?.() || !(window.samaOnline?.()??navigator.onLine)) break;
       if (operation?.business_id === syncBusiness && operation?.payload && operation.action === "close_register_offline") {
         const day = operation.business_date||getDakarDateKey(new Date(operation.payload.occurred_at));
         if (blockedOperations.some(op => blocksClosing(op,syncBusiness,day,true))) break;
