@@ -2126,7 +2126,8 @@ function renderSubscription() {
 
     if (sub.status === "trial" && sub.trial_ends_at && new Date(sub.trial_ends_at).getTime() > now) {
       if (statusCard) statusCard.dataset.state = "trial";
-      target.textContent = "Ton essai gratuit de 7 jours est en cours. Il se termine le " +
+      const trialDays=Math.round((Date.parse(sub.trial_ends_at)-Date.parse(sub.trial_started_at))/86400000);
+      target.textContent = (trialDays>0?"Ton essai gratuit de "+trialDays+" jours est en cours. Il se termine le ":"Fin de l’essai le ") +
         new Date(sub.trial_ends_at).toLocaleDateString("fr-FR") + ".";
     } else if (promoIsActive) {
       if (statusCard) statusCard.dataset.state = "active";
@@ -9931,7 +9932,7 @@ function translateSubscriptionStatus(source, code) {
   if (code !== "en" && code !== "wo") return source;
   const en = code === "en";
   return source
-    .replace(/^Ton essai gratuit de 7 jours est en cours\. Il se termine le (.+)\.$/, (_, date) => en ? "Your 7-day free trial is active until " + date + "." : "Sa 7 fan yu amul fay yi ñu ngi dox ba " + date + ".")
+    .replace(/^Ton essai gratuit de (\d+) jours est en cours\. Il se termine le (.+)\.$/, (_, days, date) => en ? "Your "+days+"-day free trial is active until " + date + "." : "Sa "+days+" fan yu amul fay yi ñu ngi dox ba " + date + ".")
     .replace(/^Promotion gratuite active : forfait (Starter|Business|Premium) jusqu'au ([^.]+)\./, (_, plan, date) => en ? "Free promotion: " + plan + " until " + date + "." : "Abonmaa bu amul fay: " + plan + " ba " + date + ".")
     .replace(/^Abonnement (Starter|Business|Premium) actif jusqu'au ([^.]+)\./, (_, plan, date) => en ? plan + " subscription active until " + date + "." : "Abonmaa " + plan + " mi ngi dox ba " + date + ".")
     .replace(/ Passage à un forfait supérieur possible jusqu’au (.+?) avec calcul au prorata\./, (_, date) => en ? " Prorated upgrade available until " + date + "." : " Mën nga dem ci abonmaa bu gën a kaw ba " + date + " ak xaymab diir bi des.")
@@ -12864,3 +12865,5 @@ if (document.readyState === "loading") {
 
 
 
+
+;(()=>{const el=document.getElementById("fetes1226");if(!el)return;function update(){el.hidden=!(Date.now()>=Date.UTC(2026,11,25)&&Date.now()<Date.UTC(2027,0,11))}update();window.addEventListener("pageshow",update);document.addEventListener("visibilitychange",update);setInterval(update,60000)})();
