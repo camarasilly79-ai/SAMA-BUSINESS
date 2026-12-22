@@ -28,8 +28,8 @@ Deno.serve(async (req: Request) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const apiKey = Deno.env.get("UNITECHPAY_API_KEY");
-    if (!apiKey) return json({ error: "Secret UNITECHPAY_API_KEY absent." }, 500);
+    const apiKey = Deno.env.get("unitpayapikey");
+    if (!apiKey) return json({ error: "Secret unitpayapikey absent." }, 500);
 
     const authHeader = req.headers.get("Authorization") || "";
     const token = authHeader.replace(/^Bearer\s+/i, "");
