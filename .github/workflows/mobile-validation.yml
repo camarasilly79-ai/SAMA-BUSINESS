@@ -24,9 +24,16 @@ jobs:
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME"
-          sdkmanager --list_installed
+          manager="$(command -v sdkmanager || true)"
+          if [ -z "$manager" ]; then
+            manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -executable | sort -V | tail -1)"
+          fi
+          test -x "$manager"
+          echo "$(dirname "$manager")" >> "$GITHUB_PATH"
+          "$manager" --list_installed
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: node --test tests/validation-1249.test.cjs tests/reliability-1247.test.cjs
       - run: npx cap add android
       - run: npx cap sync android
       - run: bash gradlew assembleDebug
