@@ -25,7 +25,7 @@ dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9db
 .segList h3{margin:0 0 6px}.segList strong{margin-bottom:10px}.segList button{margin-top:auto;background:#104c39;color:white}
 .segTag{align-self:flex-start;border-radius:8px;padding:5px 9px;background:#ffedbe;color:#704900;font-weight:bold;margin-bottom:10px}
 #deskDialog select{max-width:100%}#deskDialog .deskLine{flex-wrap:wrap;overflow-wrap:anywhere}
-</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V124.5</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V124.6</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
 <div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
 <details class="panel" id="usage124"><summary style="cursor:pointer;font-weight:800;padding:12px 0">SAMA Analytics · V124.0</summary>
 <div class="actions"><select aria-label="Période de mesure" id="usageDays"><option value="1">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select><button type="button" id="usageReload">Actualiser les mesures</button></div>
@@ -41,7 +41,7 @@ function agendaDate(delta=0){const d=new Date();d.setUTCDate(d.getUTCDate()+delt
 // V118.2 — session du CRM en mémoire, autorisation vérifiée par chaque RPC.
 let dashboard=null,tickets=null,tab="overview",page=0,query="",filter="all";
 const body=$("deskBody"), drawer=$("deskDialog");
-const tabs={overview:"Synthèse",reminders:"Relances",segments:"Segments",growth:"Acquisition",festive:"Campagne",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
+const tabs={overview:"Synthèse",security:"Sécurité",reminders:"Relances",segments:"Segments",growth:"Acquisition",festive:"Campagne",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
 const labels={starter:"Starter",business:"Business",premium:"Premium",active:"Actif",trial:"Essai",past_due:"Échu",cancelled:"Annulé",expired:"Expiré",paused:"Suspendu",
  grant:"Offrir un accès",extend:"Prolonger l’essai",pause:"Suspendre",resume:"Réactiver",
  normal:"Normale",high:"Haute",urgent:"Urgente",open:"Ouvert",progress:"En cours",waiting:"En attente",resolved:"Résolu",
@@ -574,6 +574,30 @@ async function getReminders(){
  }catch(e){if(g!==generation||id!==reminderSeq||tab!=="reminders")return;if(["42501","PGRST301"].includes(e.code)){clear();return}body.replaceChildren(button("Réessayer le chargement",getReminders))}
 }
 
+async function security1246(){
+ const g=generation,root=section("Sécurité · Permissions de la base");
+ const status=el("p","Vérification en cours…");
+ status.setAttribute("role","status");
+ root.append(status);
+ const rows=[["rls_missing","Tables sans protection par ligne"],["direct","Tables ou vues avec des droits inattendus"],["routines","Fonctions publiques dont les droits ont changé"],["paths","Fonctions privilégiées dont le chemin de recherche est à vérifier"],["cash","Fonctions de caisse accessibles directement"]];
+ try{
+ const r=await callDesk("founder_security_1246",{},g);
+ if(!root.isConnected||g!==generation)return;
+ if(!r||!Number.isInteger(r.tables)||r.tables<1||!Date.parse(r.checked)||rows.some(([k])=>!Number.isInteger(r[k])||r[k]<0))throw Error();
+ const alert=rows.some(([k])=>r[k]>0);
+ status.classList.toggle("danger",alert);
+ status.textContent=alert?"Écarts à examiner avant la prochaine publication.":"Aucun écart détecté sur les contrôles ci-dessous.";
+ root.append(el("p",r.tables+" tables vérifiées · "+date(r.checked,true)+" · Dakar"));
+ for(const [k,title] of rows)line(root,title,r[k]);
+ root.append(el("p","Ces contrôles comparent les droits aux règles de la V124.6. Ils ne testent pas les sessions sur les appareils ni le contenu de chaque règle d’accès."));
+ }catch(e){
+ if(!root.isConnected||g!==generation)return;
+ if(["42501","PGRST301"].includes(e.code)){clear();return}
+ status.textContent="Contrôle indisponible. Réessayez une fois connecté.";
+ status.classList.add("danger");
+ }
+ root.append(button("Vérifier à nouveau",()=>changeTab("security")));
+}
 function renderDesk(){
  const crm=tab==="crm";
  $("crmArea").hidden=!crm;body.hidden=crm;body.replaceChildren();
@@ -581,6 +605,7 @@ function renderDesk(){
  $("deskDate").textContent=dashboard?"Données du "+date(dashboard.at,true)+" · Dakar":"";
  if(crm||!dashboard)return;
  const d=dashboard,f=d.finance,p=d.pay;
+ if(tab==="security"){security1246();return}
  if(tab==="reminders"){getReminders();return}
  if(tab==="segments"){renderSegments();return}
  if(tab==="festive"){renderFestive();return}
