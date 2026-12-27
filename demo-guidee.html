@@ -500,7 +500,7 @@ function position(){
  if(!target||!target.isConnected)return;
  const r=target.getBoundingClientRect(),vv=window.visualViewport;
  const y=vv?.offsetTop||0,h=vv?.height||innerHeight,w=vv?.width||innerWidth;
- const above=r.top-y>h/2;
+ const above=r.top-y+r.height/2>h/2;
  const gap=7;
  coach.style.top=(above?y+gap:y+h-coach.offsetHeight-gap)+"px";
  finger.textContent=above?"👇":"👆";
@@ -542,7 +542,7 @@ document.addEventListener("input",e=>{
  if(match()){
   const last=target;
   if(last.id==="saleProductSearch")$("saleProductResults").hidden=false;
-  last.blur();proceed();
+  last.blur();last.readOnly=true;proceed();
  }else{hint.textContent=caption;coach.classList.remove("bad")}
 });
 document.addEventListener("keydown",e=>{
@@ -563,7 +563,7 @@ document.addEventListener("click",e=>{
 },true);
 $("demoSound").onclick=()=>{read=!read;$("demoSound").textContent=read?"🔇":"🔊";if(read)say(caption);else window.speechSynthesis?.cancel()};
 $("demoExit").textContent=embedded?(cfg.has("required")?t("Profil","Profile","Profil"):t("Quitter","Exit","Génn")):t("Rejouer","Restart","Tàmbaliwaat");
-$("demoExit").onclick=()=>{if(embedded)send("exit");else location.replace(location.pathname+"?restart="+Date.now()+"#lang="+lang)};
+$("demoExit").onclick=()=>{if(embedded)send("exit");else location.reload()};
 $("demoFocus").onclick=reveal;
 function view(k){
  for(const v of document.querySelectorAll("main.main-content>.view")){
@@ -577,7 +577,7 @@ const fields=(list,after)=>{
  const next=()=>{
   if(!list.length){after();return}
   const [id,text,value]=list.shift(),n=$(id);
-  n.value="";n.autocomplete="off";n.placeholder=value;
+  n.readOnly=false;n.value="";n.autocomplete="off";n.placeholder=value;
   teach(n,text,next,value);
  };next();
 };
@@ -638,7 +638,7 @@ function guide(){
 function sale(){
  fields([["saleProductSearch",t("Recherche Lait.","Search for Milk.","Seetal Meew."),milk]],()=>{
   const b=document.createElement("button");b.type="button";b.className="record sale-product-option";b.textContent=milk+" · 500 F · Stock 10";$("saleProductResults").replaceChildren(b);
-  tap(b,()=>{b.hidden=true;teach(one("#saleForm button"),t("Vérifie la quantité 1 et Espèces, puis enregistre la vente.","Check quantity 1 and Cash, then save the sale.","Seetal lim bi 1 ak Xaalis, ba noppi nga denc njaay mi."),()=>checkpoint(3))});
+  tap(b,()=>{b.hidden=true;teach(one("#saleForm button[type=submit]"),t("Vérifie la quantité 1 et Espèces, puis enregistre la vente.","Check quantity 1 and Cash, then save the sale.","Seetal lim bi 1 ak Xaalis, ba noppi nga denc njaay mi."),()=>checkpoint(3))});
  })
 }
 function quick(){
@@ -699,7 +699,7 @@ function report(){
  }
  const end=document.createElement("button");end.id="demoFinish";end.textContent=t("Terminer la démo","Finish demo","Jeexal misaal bi");recap.append(end);$("reportsLatestActions").replaceChildren(recap);
  teach(end,t("Bravo ! Vérifie le rapport et termine. Ta vraie caisse reste intacte.","Check the report and finish. Your real register is unchanged.","Seetal rapoor bi te jeexal. Sa kees soppeekuwul."),()=>{
-  if(embedded){send("finish");return}
+  if(embedded&&!cfg.has("preview")){send("finish");return}
   coach.hidden=finger.hidden=true;target=null;end.textContent=t("Recommencer","Restart","Tàmbaliwaat");moving=false;target=end;advance=()=>location.reload()
  })
 }
@@ -924,4 +924,16 @@ for(const f of document.forms){f.setAttribute("autocomplete","off");f.reset()}
 stage=Math.min(5,Math.max(0,parseInt(cfg.get("step"),10)||0));
 totals();view("dashboard");guide();window.addEventListener("load",reveal);
 
+if(!embedded&&!mobile()){
+ const preview=document.createElement("button");preview.textContent=t("Mobile","Mobile","Telefon");
+ preview.onclick=()=>{
+  const shell=document.createElement("dialog");shell.id="previewFrame";shell.style.cssText="border:0;padding:0;width:min(390px,100%);height:min(844px,96dvh);border-radius:18px;overflow:hidden;max-height:96dvh;max-width:100vw";
+  const phone=document.createElement("iframe");phone.title=t("Aperçu téléphone","Phone preview","Telefon");phone.style.cssText="width:100%;height:100%;border:0;display:block";phone.setAttribute("sandbox","allow-scripts");phone.src=location.pathname+"?mobile=1#preview&lang="+lang;
+  const receive=e=>{if(e.source===phone.contentWindow&&e.data?.tour==="sama12431"&&e.data.event==="exit")shell.close()};
+  window.addEventListener("message",receive);
+  shell.onclose=()=>{window.removeEventListener("message",receive);shell.remove()};
+  document.body.append(shell);shell.append(phone);shell.showModal()
+ };
+ $("demoExit").before(preview)
+}
 send("ready");</script></body></html>
