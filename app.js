@@ -251,6 +251,22 @@ function openDB() {
 
 // One transaction for the local effect, its outgoing request and recovery copy.
 function savePending(tx,op){
+ // Une vente peut être validée après la lecture de la file par une synchronisation en cours.
+ // Ne relancer qu’après validation IndexedDB, jamais pour une reprogrammation.
+ if(op.status==="pending"&&!op.attempts&&typeof syncFlight!=="undefined"&&syncFlight&&
+    op.business_id===currentBusinessId&&typeof tx.addEventListener==="function"){
+   const flight=syncFlight,profile=window.SamaStaffSession?.getActiveProfile?.();
+   tx.addEventListener("complete",()=>{
+     if(!profile||savePending.following===flight)return;
+     savePending.following=flight;
+     void flight.then(()=>{
+       if(savePending.following===flight)savePending.following=null;
+       if(currentBusinessId===op.business_id&&window.SamaStaffSession?.getActiveProfile?.()===profile&&
+          window.SamaStaffSession?.getSessionToken?.()&&(window.samaOnline?.()??navigator.onLine))
+         return syncPendingOperations();
+     }).catch(()=>{});
+   },{once:true});
+ }
  const context=tx.objectStore("app_context");
  tx.objectStore("sync_queue").put(op);
  context.put({id:"outbox:"+op.business_id+":"+op.id,operation:op});
@@ -770,10 +786,18 @@ async function refreshConnectionStatus() {
 window.addEventListener("offline",()=>refreshConnectionStatus());
 window.addEventListener("online",()=>refreshConnectionStatus());
 let syncRetryRunning=false;
-setInterval(async()=>{refreshConnectionStatus(); if(!(window.samaOnline?.()??navigator.onLine) || !currentBusinessId || !window.SamaStaffSession?.getActiveProfile?.() || syncRetryRunning) return; syncRetryRunning=true; try {
+async function retryQueue1247(){
+  if(syncRetryRunning||document.hidden)return;
+  if(!(window.samaOnline?.()??navigator.onLine)||!currentBusinessId||!window.SamaStaffSession?.getActiveProfile?.()){
+    if(currentBusinessId)await refreshConnectionStatus().catch(()=>{});
+    return;
+  }
+  syncRetryRunning=true; try {
   if(!window.SamaStaffSession.getSessionToken())await resumeProfileSync();
   else await syncPendingOperations();
-} catch(error){console.warn("Reconnexion différée",error);} finally{syncRetryRunning=false;}},15000);
+} catch(error){console.warn("Reconnexion différée",error);} finally{syncRetryRunning=false;}
+}
+setInterval(retryQueue1247,15000);
 function canOperateRegister(role, plan = getEffectiveSubscriptionPlan()) {
   return ["owner","manager"].includes(role) ||
     (role === "cashier" && ["business","premium"].includes(plan));
@@ -802,6 +826,9 @@ function guardRegisterAction(handler, messageId, sale = false) {
       if ((window.samaOnline?.()??navigator.onLine) && !window.SamaStaffSession.getSessionToken()) throw new Error("Session expirée. Rouvrez votre profil.");
       if (sale) {
         const register = await window.SamaFeatures.getTodayRegister();
+        if(register?.status==="open" && register.business_date && register.business_date!==getDakarDateKey()){
+          throw Error(offlineCopy("Clôturez la caisse précédente et ouvrez celle du jour avant de vendre.","Close the previous register and open today’s before selling.","Tëjal kees bu démb bi, nga ubbi keesu tey bi bala ngay jaay."));
+        }
         if (register?.status !== "open" ||
             (register.business_id && register.business_id !== business)) {
           throw new Error("Ouvrez la caisse du jour avant de vendre.");
@@ -1252,7 +1279,10 @@ window.addEventListener("pageshow",event=>{
 });
 document.addEventListener("visibilitychange",()=>{
   const session=window.SamaStaffSession;
-  if(!document.hidden && (window.samaOnline?.()??navigator.onLine) && session?.getActiveProfile() && !session.getSessionToken())resumeProfileSync();
+  if(!document.hidden && (window.samaOnline?.()??navigator.onLine) && session?.getActiveProfile()){
+    if(!session.getSessionToken())resumeProfileSync();
+    else void retryQueue1247();
+  }
 });
 
 /* ============================================================
@@ -12671,8 +12701,16 @@ window.SamaGateway = (function () {
       if(shop!==currentBusinessId||window.SamaStaffSession.getActiveProfile()?.role!=="owner")return;
       const now=Date.now(),last=checkedReports.get(shop);
       if(!manual&&last<=now&&now-last<180000)return;
+      // Réserver le contrôle pendant la requête. Une panne ne doit pas imposer trois minutes d’attente.
       checkedReports.set(shop,now);
-      return call("claim_reports");
+      try{
+        const batch=await call("claim_reports");
+        if(batch?.business_id!==shop||!Array.isArray(batch.reports))throw Error("Réponse de suivi des rapports incomplète.");
+        return batch;
+      }catch(error){
+        if(checkedReports.get(shop)===now)checkedReports.delete(shop);
+        throw error;
+      }
     },
 
     getProducts: function () {
