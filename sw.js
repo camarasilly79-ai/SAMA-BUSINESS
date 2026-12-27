@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-mobile-v124.2";
+const CACHE = "sama-business-shell-mobile-v124.2.1";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -8,7 +8,7 @@ const CORE_FILES = [
   "./index.html",
   "./help.html",
   "./guide.html",
-  "./pilot.js?v=124.2",
+  "./pilot.js?v=124.2.1",
   "./terms.html",
   "./privacy.html",
   "./install.js?v=75",
