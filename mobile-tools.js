@@ -75,6 +75,7 @@
     const old=context;context=null;
     if(modal.open)modal.close();
     for(const n of modal.querySelectorAll(".mt-skip"))n.classList.remove("mt-skip");
+    if(old.catalogEntry)old.catalogEntry.marker.replaceWith(old.catalogEntry.node);
     for(const {node,marker} of old.slots){
       node.classList.remove("mt-inactive");
       node.removeAttribute("data-sheet");
@@ -131,6 +132,13 @@
         tabs.append(tab);
       }
       slots.push({key,node,marker,tab});
+    }
+    // Le catalogue intelligent doit rester accessible dans la feuille mobile.
+    if(kind==="products"&&manager&&$("catalogEntry1249")){
+      window.SamaCatalog1243?.refresh();
+      const node=$("catalogEntry1249"),marker=document.createComment("catalogue");
+      node.before(marker);context.catalogEntry={node,marker};
+      modal.querySelector("#catalogSearch").before(node);
     }
     if(kind==="products"&&manager&&purchaseAllowed()){
       const orders=document.createElement("button");

@@ -19,7 +19,7 @@
 <script src="pilot.js?v=124.3.1" defer></script>
 <script src="acquisition1245.js?v=124.5" defer></script>
 <script src="app.js?v=124.7" defer></script>
-<script src="catalog1243.js" defer></script>
+<script src="catalog1243.js?v=124.9" defer></script>
 <script src="usage124.js" defer></script>
 <script src="retention1248.js?v=124.8" defer></script>
 <script src="relances1244.js?v=124.4" defer></script>
@@ -28,7 +28,7 @@
 <script src="quick-sale.js?v=118.2.1" defer></script>
 <link rel="stylesheet" href="mobile-tools.css?v=116.4">
 <script src="sale-receipt.js?v=116.4" defer></script>
-<script src="mobile-tools.js?v=116.4" defer></script>
+<script src="mobile-tools.js?v=124.9" defer></script>
 <style>
 .sb-tools{margin:12px 0;overflow-wrap:anywhere}
 .sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
@@ -840,7 +840,7 @@ html:has(#practice114.fullTour[open]){overflow:hidden}
           </div>
         </div>
 
-        <div data-sama-user-text><button type="button" id="catOpen" hidden>＋ Catalogue intelligent</button><p id="catFeedback" role="status"></p></div>
+        <div id="catalogEntry1249" data-sama-user-text><button type="button" id="catOpen" hidden>＋ Catalogue intelligent</button><p id="catFeedback" role="status"></p></div>
         <section id="purchaseHub" class="reports-surface" hidden><div class="reports-section-heading"><h2>Accès rapide</h2></div><div class="reports-shortcuts"><button type="button" data-product-jump="productForm">＋ <span>Ajouter un produit</span></button><button type="button" id="purchaseOpen">＋ <span>Réapprovisionnement</span></button><button type="button" data-product-jump="inventoryCountList">▤ <span>Inventaire physique</span></button><button type="button" data-product-jump="supplierDebtPanel">▤ <span>Dettes fournisseurs</span></button><button type="button" data-product-jump="inventoryMovements">↻ <span>Historique des mouvements</span></button></div></section>
         <details id="supplierOrders" class="inventory-section" hidden data-sama-user-text><summary></summary><div class="inventory-body"></div></details>
         <section id="purchasePanel" class="panel" hidden><h2>Bon d’approvisionnement</h2><form id="purchaseForm"><label for="purchaseSupplier">Fournisseur</label><input id="purchaseSupplier" maxlength="120" required list="purchaseSuppliers"><datalist id="purchaseSuppliers"></datalist><label for="purchaseInvoice">Référence de facture (facultatif)</label><input id="purchaseInvoice" maxlength="100"><div id="purchaseLines"></div><button type="button" id="purchaseAdd" class="button secondary">Ajouter une marchandise</button><label for="purchasePayment">Mode de paiement</label><select id="purchasePayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autre</option><option value="credit">Achat à crédit fournisseur</option></select><div class="purchase-total"><span>Montant total</span><strong id="purchaseTotal">0 FCFA</strong></div><button type="button" class="button secondary" data-sama-user-text id="orderSave"></button><button type="submit" id="purchaseSubmit">Valider l’approvisionnement</button><p id="purchaseStatus" role="status"></p></form><button type="button" id="purchaseCancel" class="button secondary">Fermer</button></section>

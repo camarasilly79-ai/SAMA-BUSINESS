@@ -15,6 +15,8 @@ const t=(fr,en,wo)=>({en,wo}[lang()]||fr);
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const group=s=>{
  const n=norm(s);if(!n)return -1;
+ const exact=sectors.findIndex(row=>row.slice(0,3).some(title=>norm(title)===n));
+ if(exact>=0)return exact;
  return [/boutique|aliment|epicer|grocery|bitiku/,/superette|supermarche|mini market|siperet/,/cosmet|beaut|parfum/,/habill|vetement|pret a porter|clothing|mode|yere/,/telephon|phone|gsm/,/quincaill|hardware/,/restaur|fast food|cafe|traiteur|food service/].findIndex(r=>r.test(n));
 };
 const items=new Map();
@@ -149,7 +151,8 @@ async function saveBatch(c){
 }
 async function open(){
  const p=actor(),shop=currentBusinessId;
- if(!shop||!permitted(p)||dialog.open||busy||document.querySelector("dialog[open]"))return;
+ const sheet=launcher.closest("dialog#mobileTools[open]");
+ if(!shop||!permitted(p)||dialog.open||busy||Array.from(document.querySelectorAll("dialog[open]")).some(n=>n!==sheet))return;
  const c=ctx={p,shop,rows:new Map(),known:new Set(),title:node("h2"),guide:node("p"),body:node("div",null,"catBody"),list:node("div",null,"catList"),filter:node("select"),search:node("input"),footer:node("footer"),note:node("p"),next:button("",()=>edit(c)),close:button(t("Fermer","Close","Tëj"),()=>{if(!busy)dialog.close()})};
  c.title.id="catTitle";c.note.setAttribute("role","status");c.note.tabIndex=-1;
  const head=node("header");head.append(c.title,c.close);
