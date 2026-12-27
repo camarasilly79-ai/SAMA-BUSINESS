@@ -47,7 +47,7 @@
   document.body.append(modal);
   const t=(fr,en,wo)=>({en,wo}[el("language")?.value]||fr);
   const money=n=>n.toLocaleString("fr-FR")+" F";
-  const demoLabel=()=>t("Démo guidée","Guided demo","Jàngal ak misaal");
+  const demoLabel=()=>mandatory?t("Guide · 4 étapes","Guide · 4 steps","Tegtal · 4 jéego"):t("Démo complète · 6 étapes","Full demo · 6 steps","Misaal bu mat · 6 jéego");
   function pref(name,value){
     const k="sb114:"+JSON.stringify([state.business,state.profile.id,name]);
     if(value!==undefined){
@@ -189,14 +189,14 @@
         mandatory=false;stop();draw();return;
       }
       if(!data.sector)return pickSector();
-      stage=Math.max(0,Math.min(5,parseInt(pref("tour12431"),10)||0));paintDemo();
+      stage=Math.max(0,Math.min(3,parseInt(pref("tour12431"),10)||0));paintDemo();
     }catch{if(currentRun(id))checkpoint1250(finish?"confirm_error":"check_error");retry(id,finish)}
   }
   function pickSector(){
     checkpoint1250("sector");
     const id=++runId;
     header(t("Bienvenue","Welcome","Dalal ak jàmm")+" · "+currentBusinessName);
-    create(modal,"p",t("Choisis ton secteur puis réalise la démo obligatoire. Les opérations d’essai restent fictives.","Choose a sector and complete the required practice. No real transactions are made.","Tànnal sa liggéey te def misaal bi ngir tàmbali. Misaal rekk la."));
+    create(modal,"p",t("Choisis ton activité, puis suis les 4 étapes pour découvrir ton bénéfice. Tu vas t’entraîner sans toucher à ta vraie boutique.","Choose your sector and follow 4 steps to see your profit. Your real shop stays unchanged.","Tànnal sa liggéey, topp 4 jéego yi ngir gis sa njariñ. Misaal rekk la."));
     const l=create(modal,"label",t("Secteur d’activité","Business sector","Sa liggéey"));
     const select=create(l,"select");select.add(new Option(t("Choisir","Choose","Tànn"),""));
     sectors.forEach((v,i)=>select.add(new Option(t(...v),String(i))));
@@ -237,7 +237,7 @@
     const frame=create(modal,"iframe");frame.title=demoLabel();
     frame.setAttribute("sandbox","allow-scripts");
     const params=new URLSearchParams({lang:el("language").value,step:String(stage)});
-    if(mandatory)params.set("required","1");
+    if(mandatory){params.set("required","1");params.set("express","1")}
     demoWindow={frame,id};checkpoint1250("loading");
     frame.src="demo-guidee.html#"+params.toString();
     const fallback=create(modal,"button",t("Recharger la démo","Reload demo","Yeesal misaal bi"));
@@ -248,12 +248,12 @@
     const w=demoWindow,d=e.data;
     if(!w||!w.frame.isConnected||e.source!==w.frame.contentWindow||d?.tour!=="sama12431"||!currentRun(w.id))return;
     if(d.event==="shown"&&typeof d.value==="string"&&d.value.startsWith("d"+stage)){checkpoint1250(d.value);return}
-    if(d.event==="ready"){w.ready=true;return}
-    if(d.event==="progress"&&Number.isInteger(d.value)&&d.value===stage+1&&d.value<=5){
+    if(d.event==="ready"){w.ready=true;w.last=mandatory&&d.value===4?3:5;return}
+    if(d.event==="progress"&&Number.isInteger(d.value)&&w.ready&&d.value===stage+1&&d.value<=w.last){
       stage=d.value;if(mandatory)pref("tour12431",String(stage));return;
     }
     if(d.event==="exit"){if(mandatory)void logout();else stop();return}
-    if(d.event==="finish"&&stage===5){
+    if(d.event==="finish"&&w.ready&&stage===w.last){
       if(mandatory)void checkGuide(true);else{pref("choice","done");stop()}
     }
   });

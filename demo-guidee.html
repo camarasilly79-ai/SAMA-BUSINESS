@@ -179,7 +179,12 @@ body [data-sb-pulse][hidden]{display:none!important}
 #demoCoach[hidden],#demoFinger[hidden]{display:none!important}
 #reportsLatestActions .recap{width:100%;display:grid;gap:9px;text-align:left}
 .recap div{display:flex;justify-content:space-between;gap:8px;padding:8px;border-bottom:1px solid #dde9e2}
-#demoFinish{min-height:48px;background:#104c39;color:white;border:none;border-radius:12px;font-weight:700;font-size:16px}
+#result1251{background:#eff9f2;color:#103f32;border:1px solid #96c9b3;border-radius:16px;padding:14px;margin:12px 0;line-height:1.4}
+#appShell #view-dashboard #result1251{display:block}
+#result1251 p{margin:6px 0 12px}
+#profitFinish{width:100%}
+#appShell .profit1251{outline:3px solid #dfb654;outline-offset:-2px}
+#profitFinish,#demoFinish{min-height:48px;background:#104c39;color:white;border:none;border-radius:12px;font-weight:700;font-size:16px}
 #appShell .cn-home{margin-bottom:14px}
 @media(max-height:465px){#demoCoach{padding:6px 9px;display:flex;align-items:center;gap:8px}#demoCoach .tools b{display:none}#demoCoach #hint{font-size:14px}#demoCoach .tools{margin:0}}
 </style></head><body><div id="appShell" class="app-shell">
@@ -480,6 +485,7 @@ const $=id=>document.getElementById(id),one=q=>document.querySelector(q);
 const activeDemo={role:"owner"},currentBusinessId="practice",purchaseAllowed=()=>false;
 window.SamaStaffSession={getActiveProfile:()=>activeDemo};
 const cfg=new URLSearchParams(location.hash.slice(1)),embedded=parent!==window;
+const express=cfg.get("express")==="1";
 const lang=["en","wo"].includes(cfg.get("lang"))?cfg.get("lang"):"fr";
 document.documentElement.lang=$("language").value=lang;
 const t=(fr,en,wo)=>({en,wo}[lang]||fr),label=()=>t("Vente rapide","Quick sale","Jaay léegi");
@@ -519,7 +525,7 @@ window.visualViewport?.addEventListener("resize",()=>{reposition();setTimeout(re
 window.visualViewport?.addEventListener("scroll",reposition);
 function teach(n,text,fn,value=null){
  if(embedded&&cfg.has("required")){
-  const code=n.matches("[data-view]")?"":n.matches("#mobileTools header button")?"_back":
+  const code=n.id==="profitFinish"?"_profit":n.matches("[data-view]")?"":n.matches("#mobileTools header button")?"_back":
    n.matches("#mobileTools nav button")?"_add":
    value!==null?"_"+n.id:stage===2&&n.id!=="qsPay"&&!n.matches('#saleForm button[type="submit"]')?"_pick":"_save";
   send("shown","d"+stage+code);
@@ -529,7 +535,7 @@ function teach(n,text,fn,value=null){
  const root=n.closest("dialog[open]")||document.body;
  root.append(coach,finger);
  n.classList.add("teachTarget");n.setAttribute("aria-describedby","hint");
- $("demoCount").textContent=t("DÉMO","DEMO","MISAAL")+" · "+(stage+1)+"/6";
+ $("demoCount").textContent=t("DÉMO","DEMO","MISAAL")+" · "+(stage+1)+(express?"/4":"/6");
  coach.classList.remove("bad");hint.textContent=text;
  reveal();if(read)say(text);
 }
@@ -610,8 +616,22 @@ function checkpoint(n){
  stage=n;send("progress",n);totals();guide();
 }
 function guide(){
+ if(express&&stage===3){showProfit();return}
  const openProduct=()=>{
-  const fill=()=>fields([
+  const fill=()=>{
+   if(express){
+    for(const [id,v] of [["productCost","350"],["productStock","10"]]){
+     $(id).value=v;$(id).readOnly=true;
+    }
+    fields([["productName",t("Écris Lait dans Nom du produit.","Type Milk in Product name.","Bindal Meew ci turu njay bi."),milk],
+      ["productPrice",t("Saisis 500 comme prix de vente.","Enter 500 as the sale price.","Bindal 500 ci njëgu jaay bi."),"500"]],()=>{
+      teach($("productSubmit"),t("Coût 350 F, stock 10. Appuie sur Enregistrer le produit.","Cost 350 F, stock 10. Tap Save product.","Njëgu jënd bi 350 F, stok bi 10. Bësal Denc njay bi."),()=>{
+       status("productMessage",milk+" × 10");back(()=>checkpoint(1))
+      });
+    });
+    return;
+   }
+   fields([
     ["productName",t("Écris Lait dans Nom du produit.","Type Milk in Product name.","Bindal Meew ci turu njay bi."),milk],
     ["productPrice",t("Saisis 500 comme prix de vente.","Enter 500 as the sale price.","Bindal 500 ci njëgu jaay bi."),"500"],
     ["productCost",t("Saisis 350 comme prix d’achat.","Enter 350 as the purchase cost.","Bindal 350 ci njëgu jënd bi."),"350"],
@@ -620,6 +640,7 @@ function guide(){
     status("productMessage",t("Produit ajouté","Product added","Yokk nañu ko")+" · "+milk+" × 10");
     back(()=>checkpoint(1))
   }));
+  };
   const add=one("#mobileTools[open] nav button:nth-child(2)");if(add)tap(add,fill);else fill();
  };
  if(stage===0)teach(nav("products"),t("Appuie sur Produits pour ajouter du lait. Les données sont fictives.","Tap Products to add milk. This is a practice shop.","Bësal Mbir yi ngir yokk meew. Misaal rekk la."),openProduct);
@@ -697,6 +718,23 @@ function quick(){
    document.body.append(coach,finger);dlg.close();checkpoint(3)
   })
  })
+}
+function showProfit(){
+ view("dashboard");
+ const metric=$("profit").closest("article");
+ metric.classList.add("profit1251");
+ $("profit").previousElementSibling.textContent=t("Bénéfice net","Net profit","Njariñ li des");
+ const wrap=document.createElement("section");wrap.id="result1251";
+ const title=document.createElement("strong"),text=document.createElement("p"),end=document.createElement("button");
+ title.textContent=t("Ton bénéfice sur ce lait","Your profit on this milk","Sa njariñ ci meew mi");
+ text.textContent=t("Vendu 500 F − acheté 350 F = 150 F de bénéfice. Il reste 9 unités.","Sold for 500 F − cost 350 F = 150 F profit. 9 units left.","Jaay nga ko 500 F, jënd ko 350 F. Sa njariñ mooy 150 F. 9 des na.");
+ end.type="button";end.id="profitFinish";
+ end.textContent=embedded&&!cfg.has("preview")?t("Accéder à ma boutique","Open my shop","Dugg ci sama bitig"):t("Terminer la démo","Finish demo","Jeexal misaal bi");
+ wrap.append(title,text,end);metric.closest(".dashboard-grid").after(wrap);
+ teach(end,t("Bravo ! Tu as gagné 150 F dans l’exercice. Ta boutique reste intacte.","Well done! You earned 150 F in practice. Your shop is unchanged.","Ndokkale ! Am nga 150 F ci misaal bi. Sa bitig soppeekuwul."),()=>{
+  if(embedded){send(cfg.has("preview")?"exit":"finish");return}
+  location.reload();
+ });
 }
 function report(){
  const recap=document.createElement("div");recap.className="recap";
@@ -927,14 +965,14 @@ for(const [id,en,wo] of [["productForm","Save product","Denc njay bi"],["openCas
  const b=one("#"+id+' [type="submit"]');b.textContent=t(b.textContent,en,wo)
 }
 for(const f of document.forms){f.setAttribute("autocomplete","off");f.reset()}
-stage=Math.min(5,Math.max(0,parseInt(cfg.get("step"),10)||0));
+stage=Math.min(express?3:5,Math.max(0,parseInt(cfg.get("step"),10)||0));
 totals();view("dashboard");guide();window.addEventListener("load",reveal);
 
 if(!embedded&&!mobile()){
  const preview=document.createElement("button");preview.textContent=t("Mobile","Mobile","Telefon");
  preview.onclick=()=>{
   const shell=document.createElement("dialog");shell.id="previewFrame";shell.style.cssText="border:0;padding:0;width:min(390px,100%);height:min(844px,96dvh);border-radius:18px;overflow:hidden;max-height:96dvh;max-width:100vw";
-  const phone=document.createElement("iframe");phone.title=t("Aperçu téléphone","Phone preview","Telefon");phone.style.cssText="width:100%;height:100%;border:0;display:block";phone.setAttribute("sandbox","allow-scripts");phone.src=location.pathname+"?mobile=1#preview&lang="+lang;
+  const phone=document.createElement("iframe");phone.title=t("Aperçu téléphone","Phone preview","Telefon");phone.style.cssText="width:100%;height:100%;border:0;display:block";phone.setAttribute("sandbox","allow-scripts");phone.src=location.pathname+"?mobile=1#preview&lang="+lang+(express?"&express=1":"");
   const receive=e=>{if(e.source===phone.contentWindow&&e.data?.tour==="sama12431"&&e.data.event==="exit")shell.close()};
   window.addEventListener("message",receive);
   shell.onclose=()=>{window.removeEventListener("message",receive);shell.remove()};
@@ -942,4 +980,4 @@ if(!embedded&&!mobile()){
  };
  $("demoExit").before(preview)
 }
-send("ready");</script></body></html>
+send("ready",express?4:6);</script></body></html>

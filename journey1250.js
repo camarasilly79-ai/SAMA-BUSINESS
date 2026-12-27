@@ -1,7 +1,7 @@
 // Only fixed checkpoint codes. No values, amounts, free text or session tokens in storage.
 (()=>{
  "use strict";
- const allowed=new Set(["check","check_error","sector","sector_error","loading","timeout","confirm","confirm_error","d0","d0_add","d0_productName","d0_productPrice","d0_productCost","d0_productStock","d0_save","d0_back","d1","d1_openingAmount","d1_save","d1_back","d2","d2_saleProductSearch","d2_pick","d2_save","d3","d3_expenseName","d3_expenseAmount","d3_save","d3_back","d4","d4_countedAmount","d4_save","d4_back","d5","d5_save","products","catalog","product_form","product_submit","cash","cash_submit","sales","sale_submit","sale_local"]),prefix="sama.path1250.";
+ const allowed=new Set(["check","check_error","sector","sector_error","loading","timeout","confirm","confirm_error","d0","d0_add","d0_productName","d0_productPrice","d0_productCost","d0_productStock","d0_save","d0_back","d1","d1_openingAmount","d1_save","d1_back","d2","d2_saleProductSearch","d2_pick","d2_save","d3","d3_profit","d3_expenseName","d3_expenseAmount","d3_save","d3_back","d4","d4_countedAmount","d4_save","d4_back","d5","d5_save","products","catalog","product_form","product_submit","cash","cash_submit","sales","sale_submit","sale_local"]),prefix="sama.path1250.";
  const memory=new Map(),ttl=7*86400000;
  let busy=false,timer,previous="",last=0,completed="";
  function context(){
