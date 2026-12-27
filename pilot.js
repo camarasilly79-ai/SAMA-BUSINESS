@@ -495,7 +495,7 @@
     button.click();
     const section=el("view-"+target);
     if(section&&!section.hidden){
-      const field=target==="products"&&state.products===0?el("productName"):target==="cash"&&state.status==="none"?el("openingAmount"):target==="sales"&&!state.sold?(el("posHub")?.hidden?el("saleProductSearch"):el("posSearch")):null;
+      const field=target==="products"&&state.products===0?(el("catOpen")?.hidden===false?el("catOpen"):el("productName")):target==="cash"&&state.status==="none"?el("openingAmount"):target==="sales"&&!state.sold?(el("posHub")?.hidden?el("saleProductSearch"):el("posSearch")):null;
       const destination=field?.getClientRects?.().length?field.closest("form")||field:section;
       destination.tabIndex=-1;destination.focus({preventScroll:true});destination.scrollIntoView({block:"start"});
     }
@@ -508,8 +508,10 @@
     state.finished=true;state.sold=true;draw();
   });
   window.SamaPilot={
+    sector(){if(!state||!live(state))return "";const value=state.sector||pref("sector124");return value==="-"?"":value||""},
     inventory(b,p,products,sales){
       if(!ensure(b,p))return;
+      window.SamaCatalog1243?.refresh();
       const first=!state.ready;
       state.ready=true;state.products=products.filter(item=>item.is_active!==false&&item.sync_status!=="rejected").length;
       state.stock=products.some(item=>Number(item.stock)>0 && item.is_active!==false && item.sync_status!=="rejected");
