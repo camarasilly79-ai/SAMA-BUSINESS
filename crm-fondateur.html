@@ -25,7 +25,7 @@ dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9db
 .segList h3{margin:0 0 6px}.segList strong{margin-bottom:10px}.segList button{margin-top:auto;background:#104c39;color:white}
 .segTag{align-self:flex-start;border-radius:8px;padding:5px 9px;background:#ffedbe;color:#704900;font-weight:bold;margin-bottom:10px}
 #deskDialog select{max-width:100%}#deskDialog .deskLine{flex-wrap:wrap;overflow-wrap:anywhere}
-</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V124.6</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V124.8</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
 <div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
 <details class="panel" id="usage124"><summary style="cursor:pointer;font-weight:800;padding:12px 0">SAMA Analytics · V124.0</summary>
 <div class="actions"><select aria-label="Période de mesure" id="usageDays"><option value="1">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select><button type="button" id="usageReload">Actualiser les mesures</button></div>
@@ -41,7 +41,7 @@ function agendaDate(delta=0){const d=new Date();d.setUTCDate(d.getUTCDate()+delt
 // V118.2 — session du CRM en mémoire, autorisation vérifiée par chaque RPC.
 let dashboard=null,tickets=null,tab="overview",page=0,query="",filter="all";
 const body=$("deskBody"), drawer=$("deskDialog");
-const tabs={overview:"Synthèse",security:"Sécurité",reminders:"Relances",segments:"Segments",growth:"Acquisition",festive:"Campagne",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
+const tabs={overview:"Synthèse",retention:"Fidélisation",security:"Sécurité",reminders:"Relances",segments:"Segments",growth:"Acquisition",festive:"Campagne",stores:"Commerces",finance:"Finances",support:"Assistance",history:"Journal",crm:"Prospects"};
 const labels={starter:"Starter",business:"Business",premium:"Premium",active:"Actif",trial:"Essai",past_due:"Échu",cancelled:"Annulé",expired:"Expiré",paused:"Suspendu",
  grant:"Offrir un accès",extend:"Prolonger l’essai",pause:"Suspendre",resume:"Réactiver",
  normal:"Normale",high:"Haute",urgent:"Urgente",open:"Ouvert",progress:"En cours",waiting:"En attente",resolved:"Résolu",
@@ -574,6 +574,52 @@ async function getReminders(){
  }catch(e){if(g!==generation||id!==reminderSeq||tab!=="reminders")return;if(["42501","PGRST301"].includes(e.code)){clear();return}body.replaceChildren(button("Réessayer le chargement",getReminders))}
 }
 
+function retention1248(){
+ const g=generation,root=section("Fidélisation des commerces");
+ const days=selectField(root,"Comparer deux périodes complètes",{7:"7 jours",30:"30 jours"},"7");
+ const result=el("div");let seq=0;
+ root.append(button("Actualiser",refresh),result);
+ async function refresh(){
+ const id=++seq,n=Number(days.value);
+ result.replaceChildren(el("p","Chargement…"));
+ try{
+ const data=await callDesk("founder_retention_1248",{days:n},g);
+ if(!root.isConnected||id!==seq||g!==generation)return;
+ const all=data.items,prior=all.filter(r=>r.prior>0),kept=prior.filter(r=>r.recent>0),rated=all.filter(r=>r.score);
+ const help=r=>r.ticket||r.score>0&&r.score<=2, risk=r=>r.idle>=7, loyal=r=>r.freq>=10;
+ const counts=fn=>all.filter(fn).length;
+ result.replaceChildren();
+ const day=offset=>new Date(Date.parse(data.today+"T12:00:00Z")-offset*86400000).toLocaleDateString("fr-FR",{timeZone:"Africa/Dakar"});
+ result.append(el("p","Du "+day(2*n)+" au "+day(n+1)+" puis du "+day(n)+" au "+day(1)+" · Dakar"));
+ metrics(result,[["Rétention des vendeurs",prior.length?Math.round(kept.length*100/prior.length)+" %":"—"],["Ont vendu à nouveau",kept.length+" / "+prior.length],["À accompagner",counts(help)],["Sans activité depuis 7 j ou plus",counts(risk)],["Réguliers",counts(loyal)],["Satisfaction · 30 j",rated.length?(rated.reduce((a,r)=>a+r.score,0)/rated.length).toLocaleString("fr-FR",{maximumFractionDigits:1})+"/5 ("+rated.length+")":"Aucun avis"]]);
+ result.append(el("p","La rétention mesure la part des commerces ayant vendu en première période qui ont aussi vendu en seconde période. Les comptes marqués test, internes ou suspendus sont exclus."));
+ result.append(el("p","Régulier dès 10 jours de vente sur 30. L’inactivité repose sur les ventes et les sessions actives reçues. Une utilisation hors ligne peut manquer. Seule la dernière note de chaque boutique sur 30 jours est comptée."));
+ const modes={help:"À accompagner",risk:"Inactivité ≥ 7 jours",lost:"Vente en première période seulement",loyal:"Réguliers",kept:"Ventes sur les deux périodes",none:"Aucune activité connue",all:"Tous les commerces"};
+ const filter=selectField(result,"Afficher",modes,"all"),list=el("div");result.append(list);
+ function draw(){
+ list.replaceChildren();
+ const matches=all.filter(r=>({help:help(r),risk:risk(r),lost:r.prior&&!r.recent,loyal:loyal(r),kept:r.prior&&r.recent,none:r.idle==null,all:true})[filter.value]);
+ const priority=r=>help(r)?0:risk(r)?1:2;
+ matches.sort((a,b)=>priority(a)-priority(b)||(b.idle||0)-(a.idle||0));
+ if(!matches.length)list.append(el("p","Aucun commerce dans cette sélection."));
+ for(const r of matches){
+ const row=el("details");
+ const flags=[r.ticket?"Demande en cours":"",r.score?"Note "+r.score+"/5":"",r.idle==null?"Activité inconnue":r.idle===0?"Actif aujourd’hui":"Dernière activité il y a "+r.idle+" j",loyal(r)?"Régulier":""].filter(Boolean);
+ row.append(el("summary",(r.name||"Commerce")+" · "+flags.join(" · ")));
+ line(row,"Jours de vente · période précédente",r.prior);line(row,"Jours de vente · période récente",r.recent);
+ line(row,"Jours de vente sur 30",r.freq);
+ line(row,"Dernière vente",r.last_sale?date(r.last_sale):"—");line(row,"Dernière session active",r.last_visit?date(r.last_visit):"—");
+ if(r.ticket)row.append(button("Ouvrir l’assistance",()=>changeTab("support")));
+ const s=dashboard.stores.find(x=>x.id===r.id);
+ if(s)row.append(button("Fiche du commerce",()=>showShop(s,dashboard.finance.failures.find(x=>x.business_id===r.id)?.n||0)));
+ list.append(row);
+ }
+ }
+ filter.onchange=draw;draw();
+ }catch(e){if(g!==generation||id!==seq||!root.isConnected)return;if(["42501","PGRST301"].includes(e.code)){clear();return}result.replaceChildren(el("p","Données indisponibles. Réessayez."))}
+ }
+ days.onchange=refresh;refresh();
+}
 async function security1246(){
  const g=generation,root=section("Sécurité · Permissions de la base");
  const status=el("p","Vérification en cours…");
@@ -605,6 +651,7 @@ function renderDesk(){
  $("deskDate").textContent=dashboard?"Données du "+date(dashboard.at,true)+" · Dakar":"";
  if(crm||!dashboard)return;
  const d=dashboard,f=d.finance,p=d.pay;
+ if(tab==="retention"){retention1248();return}
  if(tab==="security"){security1246();return}
  if(tab==="reminders"){getReminders();return}
  if(tab==="segments"){renderSegments();return}
