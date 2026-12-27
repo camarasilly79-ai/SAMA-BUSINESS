@@ -399,9 +399,11 @@
       t("Connexion nécessaire pour enregistrer l’activité. Tu peux passer cette étape et la compléter dans Paramètres.","Connect to save your sector, or skip and complete it in Settings.","Jokkul ci internet ngir aar sa liggéey, walla nga kontine te mottali ko ci Paramètres."):s.reading?t("Vérification…","Checking…","Seet gi…"):"";
     const [title,tip,label]=done?[t("Vente enregistrée","Sale recorded","Njaay bi bind na"),t("Retrouve le détail dans les ventes. Hors ligne, la synchronisation se fera à la reconnexion.","View the details in Sales. Offline sales sync when you reconnect.","Seetal ci Njaay yi. Soo jokkoowaat, dina yónnee sa njaay."),t("Voir les ventes","View sales","Seet njaay yi")]:
       choose?[t("Que vends-tu ?","What do you sell?","Lan ngay jaay ?"),t("Choisis ton activité principale. Tu pourras la modifier dans Paramètres.","Select your main activity. You can change it in Settings.","Tànnal sa liggéey bu ëpp solo. Mën nga koo soppi ci Paramètres."),t("Enregistrer et continuer","Save and continue","Aar te kontine")]:words[step];
-    el("pilotTitle").textContent=title;el("pilotTip").textContent=tip;
+    const firstBatch=step===5&&!!window.SamaCatalog1243?.start;
+    el("pilotTitle").textContent=firstBatch?t("Tes premiers produits","Your first products","Sa njay yu jëkk yi"):title;
+    el("pilotTip").textContent=firstBatch?t("Sélectionne plusieurs articles, indique tes prix et ton stock, puis valide une seule fois.","Pick items, enter prices and stock, then save once.","Tànnal ay njay, bind seeni njëg ak stok bi, ba noppi nga denc lépp."):tip;
     next.disabled=!!(choose&&(s.reading||s.busy||navigator.onLine===false));
-    next.textContent=s.busy?t("Enregistrement…","Saving…","Aar gi…"):label;
+    next.textContent=s.busy?t("Enregistrement…","Saving…","Aar gi…"):firstBatch?t("Créer mon catalogue","Create my catalogue","Sos sama kàttalog"):label;
     later.textContent=done?t("Terminer","Finish","Jeexal"):words[2];
     next.dataset.target=done?"sales":choose?"sector":["products","cash","sales","reports","cash","products","subscription"][step-5];
     if(!choose&&allowed&&step!==8)for(const {view,bar,hint,go} of hints){
@@ -426,6 +428,7 @@
     if(el("sbPilot").hidden||el("pilotBody").hidden||!eligible())return;
     const target=el("pilotNext").dataset.target;
     if(target==="sector"){void saveSector();return}
+    if(target==="products"&&state.products===0&&window.SamaCatalog1243?.start?.())return;
     const button=document.querySelector('[data-view="'+target+'"]');
     if(!button||button.hidden||button.disabled)return;
     button.click();

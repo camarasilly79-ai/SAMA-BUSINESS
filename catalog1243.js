@@ -27,9 +27,9 @@ const actor=()=>window.SamaStaffSession?.getActiveProfile?.();
 const permitted=p=>p&&["owner","manager"].includes(p.role)&&subscriptionAllowsNewWrites(currentSubscription);
 const dialog=node("dialog");dialog.id="catalog1243";dialog.setAttribute("data-sama-user-text","");dialog.setAttribute("aria-labelledby","catTitle");document.body.append(dialog);
 const launcher=by("catOpen"),notice=by("catFeedback");
-let ctx=null,busy=false,lastBatch=null;
+let ctx=null,busy=false,lastBatch=null,draft=null;
 const valid=c=>!!c&&ctx===c&&currentBusinessId===c.shop&&actor()===c.p&&permitted(c.p)&&dialog.open;
-function reset(){lastBatch=null;ctx=null;if(dialog.open)dialog.close();dialog.replaceChildren();notice.textContent="";launcher.hidden=true}
+function reset(){draft=null;by("pilotStock1252").textContent="";lastBatch=null;ctx=null;if(dialog.open)dialog.close();dialog.replaceChildren();notice.textContent="";launcher.hidden=true}
 function refresh(){
  launcher.hidden=!currentBusinessId||!permitted(actor());
  launcher.textContent=t("＋ Catalogue intelligent","＋ Smart catalogue","＋ Kàttalogu njay yi");
@@ -39,56 +39,117 @@ window.addEventListener("sama:profile-changed",reset);
 by("language")?.addEventListener("change",refresh);
 document.querySelectorAll('[data-view="products"]').forEach(b=>b.addEventListener("click",refresh));
 dialog.oncancel=e=>{if(busy)e.preventDefault()};
-dialog.onclose=()=>{if(!dialog.open){ctx=null;dialog.replaceChildren()}};
+dialog.onclose=()=>{if(!dialog.open){
+ draft=ctx?.rows.size&&ctx.shop===currentBusinessId&&ctx.p===actor()?{shop:ctx.shop,p:ctx.p,rows:ctx.rows,sector:ctx.filter.value,editing:ctx.editing}:null;
+ ctx=null;dialog.replaceChildren();
+}};
 function issue(c,msg){c.note.textContent=msg;c.note.focus()}
+function addRow(c,name){
+ const key=norm(name);
+ if(!key||c.known.has(key)||c.rows.has(name)||[...c.rows.values()].some(r=>norm(r.name)===key))return;
+ c.rows.set(name,{name,price:"",cost:"",stock:""});
+}
 function renderList(c){
- c.list.replaceChildren();
- const q=norm(c.search.value),k=Number(c.filter.value);
+ c.list.replaceChildren();c.tools.replaceChildren();
+ const query=c.search.value.trim(),q=norm(query),k=Number(c.filter.value),available=[];
  for(const [name,groups] of items){
   if(k>=0&&!groups.includes(k)||!norm(name).includes(q))continue;
   const exists=c.known.has(norm(name)),picked=c.rows.has(name);
-  const b=button((exists?"✓ ":picked?"− ":"＋ ")+name,()=>{
+  if(!exists&&!picked)available.push(name);
+  const b=button((exists||picked?"✓ ":"＋ ")+name,()=>{
     if(!valid(c)||busy)return;
-    if(c.rows.has(name))c.rows.delete(name);
-    else c.rows.set(name,{name,price:"",cost:"",stock:""});
+    if(c.rows.has(name))c.rows.delete(name);else addRow(c,name);
     renderList(c);
   });
   b.disabled=exists;b.setAttribute("aria-pressed",String(picked));
   if(exists)b.textContent+=" · "+t("Déjà ajouté","Already added","Denc na");
   c.list.append(b);
  }
- if(!c.list.children.length)c.list.append(node("p",t("Aucun résultat. Essaie un autre mot ou utilise l’ajout manuel.","No match. Try another word or add manually.","Amul. Seetal beneen baat walla nga yokk ko sa bopp.")));
+ const bulk=(names,label)=>{
+  c.tools.append(button(label,()=>{
+   if(!valid(c)||busy)return;
+   names.forEach(name=>addRow(c,name));renderList(c);
+  }));
+ };
+ if(q&&!c.known.has(q)&&![...c.rows.values()].some(r=>norm(r.name)===q)&&!available.some(n=>norm(n)===q))
+  bulk([query],t("＋ Ajouter « ","＋ Add “","＋ Yokk « ")+query+t(" »","”"," »"));
+ if((k>=0||q)&&available.length){
+  if(available.length>5)bulk(available.slice(0,5),t("＋ Les 5 premiers","＋ First 5","＋ 5 yu jëkk yi"));
+  bulk(available,t("＋ Tous","＋ All","＋ Yépp")+" ("+available.length+")");
+ }
+ if(q&&[...c.rows.values()].some(r=>norm(r.name)===q)&&!c.list.children.length)c.list.append(node("p",t("Déjà sélectionné","Already selected","Tànn nga ko")));
+ if(!c.list.children.length&&!c.tools.children.length)c.list.append(node("p",t("Aucun autre produit. Modifie ta recherche.","No more items. Change your search.","Amul beneen njay. Soppil sa seet.")));
+
  c.next.disabled=!c.rows.size;
- c.next.textContent=t("Configurer la sélection","Set prices and stock","Dugal njëg ak stok")+" · "+c.rows.size;
+ c.next.textContent=t("Prix et stock","Prices and stock","Njëg ak stok")+" · "+c.rows.size;
 }
 function pick(c){
- c.note.textContent="";c.body.replaceChildren(c.filter,c.search,c.list);c.footer.replaceChildren(c.next);renderList(c);
- c.title.textContent=t("Catalogue intelligent","Smart catalogue","Kàttalogu njay yi");
- c.guide.textContent=t("Choisis tes produits dans un ou plusieurs secteurs. Les noms sont modifiables.","Pick products from one or more sectors. Names are editable.","Tànnal sa njay yi. Mën nga soppi seeni tur.");
+ c.editing=false;c.note.textContent="";c.body.replaceChildren(c.filter,c.search,c.tools,c.list);c.footer.replaceChildren(c.next);renderList(c);
+ c.title.textContent=t("Mon catalogue","My catalogue","Sama kàttalog");
+ c.guide.textContent=t("Sélectionne tes produits ou écris un nouveau nom. Tu peux changer de secteur sans perdre ta sélection.","Pick products or type a new name. Switching sectors keeps your selection.","Tànnal sa njay yi walla nga bind tur wu bees. Soo soppee liggéey, li nga tànn du réer.");
  c.body.scrollTop=0;
+}
+function fillStock(rows,value){
+ if(!/^\d+$/.test(value)||!Number.isSafeInteger(+value))return false;
+ for(const r of rows)if(r.stock==="")r.stock=value;
+ return true;
+}
+function firstProblem(rows,known){
+ const names=new Set(known);
+ for(const r of rows){
+  const key=norm(r.name);
+  if(!key||r.name.trim().length>100||names.has(key))return [r,"name"];
+  names.add(key);
+  for(const k of ["price","cost","stock"])if(!/^\d+$/.test(r[k])||!Number.isSafeInteger(+r[k])||(k==="price"&&+r[k]<1))return [r,k];
+ }
 }
 function edit(c){
  if(!valid(c)||busy)return;
- c.note.textContent="";c.body.replaceChildren();c.body.scrollTop=0;
+ if(!c.editing)window.SamaJourney1250?.mark("product_form");
+ c.editing=true;c.note.textContent="";c.body.replaceChildren();c.body.scrollTop=0;
  c.title.textContent=t("Prix et stock","Prices and stock","Njëg ak stok");
- c.guide.textContent=t("En FCFA, par unité indiquée. Saisis 0 si le stock ou le coût est nul.","In FCFA per listed unit. Enter 0 for no stock or zero cost.","Ci FCFA, ci benn. Bindal 0 su stok bi walla njëgu jënd bi di 0.");
+ c.guide.textContent=t("Prix unitaires en FCFA. Mets 0 uniquement si le coût ou le stock est nul.","Unit prices in FCFA. Enter 0 only for zero cost or stock.","Njëgu benn ci FCFA. Bindal 0 su njëgu jënd bi walla stok bi di 0.");
+ c.inputs=new Map();const order=[];
+ const save=button("",()=>saveBatch(c));
+ function count(){
+  const ready=[...c.rows.values()].filter(r=>!firstProblem([r],c.known)).length;
+  save.textContent=t("Ajouter au stock","Add to stock","Yokk ci stok")+" · "+ready+"/"+c.rows.size;
+ }
+ if(c.rows.size>1){
+  const bar=node("div",null,"catTools"),qty=node("input");
+  qty.type="number";qty.inputMode="numeric";qty.min="0";qty.step="1";
+  qty.placeholder=t("Stock commun","Shared quantity","Stok bu ñu bokk");qty.setAttribute("aria-label",qty.placeholder);
+  const apply=button(t("Remplir les vides","Fill blanks","Mottali yi féex"),()=>{
+   if(!valid(c)||busy)return;
+   if(!fillStock(c.rows.values(),qty.value)){qty.focus();return}
+   for(const [row,inputs] of c.inputs)inputs.stock.value=row.stock;
+   c.note.textContent="";count();
+  });
+  bar.append(qty,apply);c.body.append(bar);
+ }
  for(const [key,row] of c.rows){
-  const card=node("fieldset"),legend=node("legend",key);
-  card.append(legend);
+  const card=node("fieldset"),legend=node("legend",key),inputs={};
+  c.inputs.set(row,inputs);card.append(legend);
   for(const [field,title] of [["name",t("Nom du produit","Product name","Tur")],["price",t("Vente","Sale","Jaay")],["cost",t("Achat","Cost","Jënd")],["stock",t("Stock","Stock","Stok")]]){
-   const l=node("label",title),input=node("input");
-   input.value=row[field];input.required=true;
+   const l=node("label",title),input=node("input");inputs[field]=input;
+   input.required=true;
    if(field==="name")input.maxLength=100;
-   else{input.type="number";input.inputMode="numeric";input.step="1";input.min=field==="price"?"1":"0"}
-   input.oninput=()=>{row[field]=input.value;c.note.textContent=""};
+   else{input.type="number";input.inputMode="numeric";input.step="1";input.min=field==="price"?"1":"0";order.push(input)}
+   input.value=row[field];input.enterKeyHint="next";
+   input.oninput=()=>{row[field]=input.value;c.note.textContent="";count()};
+   input.onkeydown=e=>{
+    if(e.key!=="Enter")return;e.preventDefault();
+    const next=field==="name"?inputs.price:order.slice(order.indexOf(input)+1).find(i=>!i.value);
+    (next||save).focus();
+   };
    l.append(input);card.append(l);
   }
-  const remove=button(t("Retirer","Remove","Dindi"),()=>{if(!busy){c.rows.delete(key);if(c.rows.size)edit(c);else pick(c)}});
+  const remove=button(t("Retirer","Remove","Dindi"),()=>{if(!busy&&valid(c)){c.rows.delete(key);if(c.rows.size)edit(c);else pick(c)}});
+  remove.setAttribute("aria-label",remove.textContent+" · "+key);
   card.append(remove);c.body.append(card);
  }
  const back=button(t("Retour","Back","Dellu"),()=>{if(!busy)pick(c)});
- const save=button(t("Ajouter au stock","Add to stock","Yokk ci stok bi")+" · "+c.rows.size,()=>saveBatch(c));
- c.footer.replaceChildren(back,save);
+ c.footer.replaceChildren(back,save);count();
 }
 function validate(rows,known){
  const names=new Set(known);
@@ -104,7 +165,13 @@ function validate(rows,known){
 async function saveBatch(c){
  if(!valid(c)||busy||!c.rows.size)return;
  const ids=new Set(),rows=Array.from(c.rows.values(),r=>({...r}));
- let error=validate(rows,c.known);if(error)return issue(c,error);
+ let error=validate(rows,c.known);
+ if(error){
+  const [r,k]=firstProblem(c.rows.values(),c.known)||[];
+  const input=c.inputs.get(r)?.[k];
+  issue(c,error);if(input){input.focus();input.scrollIntoView({block:"center"})}return;
+ }
+ window.SamaJourney1250?.mark("product_submit");
  busy=true;c.body.inert=c.footer.inert=true;c.close.disabled=true;
  try{
   await recoveryTransaction(["products"],tx=>{
@@ -130,8 +197,10 @@ async function saveBatch(c){
   return;
  }finally{busy=false;c.body.inert=c.footer.inert=false;c.close.disabled=false}
  if(!valid(c))return;
- lastBatch=ids;c.rows.clear();dialog.close();
- notice.textContent=rows.length+t(" produit(s) enregistré(s) sur cet appareil. Synchronisation en attente."," product(s) saved locally. Sync pending."," njay yi denc nañu leen fii. Yónnee gi des na.");
+ lastBatch=ids;draft=null;c.rows.clear();dialog.close();
+ const mirror=by("pilotStock1252");
+ const update=msg=>{notice.textContent=msg;if(mirror)mirror.textContent=c.start?msg:""};
+ update(rows.length+t(" produit(s) enregistré(s) sur cet appareil. Synchronisation en attente."," product(s) saved locally. Sync pending."," njay yi denc nañu leen fii. Yónnee gi des na."));
  try{await render()}catch{}
  if(c.shop===currentBusinessId&&actor()===c.p&&(window.samaOnline?.()??navigator.onLine)){
   try{
@@ -142,31 +211,36 @@ async function saveBatch(c){
    if(lastBatch===ids){
     const pending=queue.filter(op=>op.business_id===c.shop&&ids.has(op.payload?.product_id));
     if(pending.some(op=>op.status==="blocked")||products.filter(p=>ids.has(p.id)&&p.sync_status!=="rejected").length!==ids.size)
-     notice.textContent=t("Certains produits sont à vérifier dans le suivi de synchronisation.","Check the sync status of these products.","Seetal yónneeb njay yi.");
-    else if(!pending.length)notice.textContent=rows.length+t(" produit(s) synchronisé(s)."," product(s) synced."," njay yi yegg nañu.");
+     update(t("Certains produits sont à vérifier dans le suivi de synchronisation.","Check the sync status of these products.","Seetal yónneeb njay yi."));
+    else if(!pending.length)update(rows.length+t(" produit(s) synchronisé(s)."," product(s) synced."," njay yi yegg nañu."));
    }
    await render();
   }catch{}
  }
 }
-async function open(){
+async function open(start=false){
  const p=actor(),shop=currentBusinessId;
  const sheet=launcher.closest("dialog#mobileTools[open]");
  if(!shop||!permitted(p)||dialog.open||busy||Array.from(document.querySelectorAll("dialog[open]")).some(n=>n!==sheet))return;
- const c=ctx={p,shop,rows:new Map(),known:new Set(),title:node("h2"),guide:node("p"),body:node("div",null,"catBody"),list:node("div",null,"catList"),filter:node("select"),search:node("input"),footer:node("footer"),note:node("p"),next:button("",()=>edit(c)),close:button(t("Fermer","Close","Tëj"),()=>{if(!busy)dialog.close()})};
+ const c=ctx={p,shop,start:start===true,tools:node("div",null,"catTools"),rows:new Map(),known:new Set(),title:node("h2"),guide:node("p"),body:node("div",null,"catBody"),list:node("div",null,"catList"),filter:node("select"),search:node("input"),footer:node("footer"),note:node("p"),next:button("",()=>edit(c)),close:button(t("Fermer","Close","Tëj"),()=>{if(!busy)dialog.close()})};
  c.title.id="catTitle";c.note.setAttribute("role","status");c.note.tabIndex=-1;
  const head=node("header");head.append(c.title,c.close);
  c.filter.setAttribute("aria-label",t("Secteur","Sector","Liggéey"));c.filter.add(new Option(t("Tous les secteurs","All sectors","Liggéey yépp"),"-1"));
  sectors.forEach((s,i)=>c.filter.add(new Option(t(...s),String(i))));
  let touched=false;
  c.filter.onchange=c.search.oninput=()=>{touched=true;renderList(c)};
- c.search.type="search";c.search.placeholder=t("Rechercher un produit","Find a product","Seet njay");c.search.setAttribute("aria-label",c.search.placeholder);
+ c.search.type="search";c.search.maxLength=100;c.search.placeholder=t("Chercher ou créer un produit","Find or create a product","Seet walla sos njay");c.search.setAttribute("aria-label",c.search.placeholder);
  dialog.replaceChildren(head,c.guide,c.body,c.note,c.footer);dialog.showModal();
  c.guide.textContent=t("Chargement…","Loading…","Yebbi…");
  try{
   const products=await all("products");if(!valid(c))return;
   c.known=new Set(products.filter(r=>r.business_id===shop).map(r=>norm(r.name)));
-  c.filter.value=String(group(window.SamaPilot?.sector?.()||""));pick(c);
+  if(draft&&draft.shop===shop&&draft.p===p){
+   c.filter.value=draft.sector;c.rows=draft.rows;
+   if(draft.editing)edit(c);else pick(c);
+   draft=null;return;
+  }
+  draft=null;c.filter.value=String(group(window.SamaPilot?.sector?.()||""));pick(c);
   if(p.role==="owner"&&navigator.onLine){
    try{
     const res=await window.SamaStaff.getBusinessProfile();
@@ -177,6 +251,9 @@ async function open(){
   }
  }catch{if(valid(c))issue(c,t("Stock indisponible. Ferme puis réessaie.","Stock unavailable. Close and retry.","Stok bi jotuwul. Tëjal te jéemaat."))}
 }
-launcher.onclick=open;
-window.SamaCatalog1243={refresh};
+launcher.onclick=()=>open();
+window.SamaCatalog1243={refresh,start(){
+ if(!permitted(actor())||!currentBusinessId||busy||document.querySelector("dialog[open]"))return false;
+ window.SamaJourney1250?.mark("catalog");void open(true);return true;
+}};
 })();
