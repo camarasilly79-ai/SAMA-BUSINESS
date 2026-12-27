@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-mobile-v124.3";
+const CACHE = "sama-business-shell-mobile-v124.3.1";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -8,7 +8,8 @@ const CORE_FILES = [
   "./index.html",
   "./help.html",
   "./guide.html",
-  "./pilot.js?v=124.3",
+  "./pilot.js?v=124.3.1",
+  "./demo-guidee.html",
   "./terms.html",
   "./privacy.html",
   "./install.js?v=75",
@@ -59,7 +60,7 @@ async function installShell(){
    try{
     const response=await fetch(request);
     if(!response.ok||response.redirected)throw Error("Invalid shell asset");
-    if(url!==shell&&/^text\/html/i.test(response.headers.get("Content-Type")||""))throw Error("Unexpected HTML asset");
+    if(url!==shell&&url!==new URL("./demo-guidee.html",BASE).href&&/^text\/html/i.test(response.headers.get("Content-Type")||""))throw Error("Unexpected HTML asset");
     if(url===shell){
      const html=await response.clone().text();
      if(![...files].filter(f=>f.includes(".js?v=")||f.includes(".css?v=")).every(f=>html.includes(f.slice(BASE.length))))throw Error("Inconsistent release");

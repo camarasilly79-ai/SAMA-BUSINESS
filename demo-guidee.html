@@ -1,0 +1,927 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; script-src 'unsafe-inline'"><title>Démo guidée · SAMA BUSINESS</title><link rel="stylesheet" href="styles.css?v=release88">
+<link rel="stylesheet" href="quick-sale.css?v=116.6">
+<link rel="stylesheet" href="mobile-tools.css?v=116.4">
+<style>
+.sb-tools{margin:12px 0;overflow-wrap:anywhere}
+.sb-tools summary{cursor:pointer;font-weight:750;color:#104c3a;padding:10px}
+.sb-tools form,.sb-tools article,.sb-tools label{display:grid;gap:8px;margin:12px 0;min-width:0}
+.sb-tools article{border-top:1px solid #cee3da;padding:12px 0}
+.sb-tools button,.sb-document button{min-height:44px;max-width:100%;white-space:normal;margin:4px 0;padding:10px;border-radius:12px}
+.sb-document{width:min(92vw,420px);border:none;border-radius:16px;color:#134c39}
+.sb-document::backdrop{background:#00261ca8}
+.sb-document pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.sb-document button{display:block;width:100%}
+.subscription-plan-card .subscription-plan-top{padding:18px;border-radius:16px;background:#edf3f7;color:#131e22}
+.subscription-plan-business .subscription-plan-top{background:#104c39;color:white}
+.subscription-plan-premium .subscription-plan-top{background:#252d28;color:#edca76}
+.subscription-plan-card .subscription-plan-top :is(h3,p){color:inherit!important}
+@media print{body:has(dialog.sb-document[open])>:not(dialog.sb-document),.sb-document button{display:none!important}.sb-document[open]{position:static;max-height:none;overflow:visible}}
+</style>
+<link rel="stylesheet" href="support.css?v=7">
+<link rel="stylesheet" href="announcements.css?v=8">
+<style>
+.sb-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 16px;padding:6px 0;flex-basis:100%;font:500 14px/1.4 system-ui,sans-serif}
+.sb-links a{display:inline-flex;align-items:center;min-height:40px;color:#10513f;text-decoration:underline;text-underline-offset:3px}
+.app-footer .sb-links a{color:inherit}
+#sbDocs{border:none;padding:0;width:min(92vw,820px);max-width:96vw;height:86vh;height:86dvh;border-radius:18px;background:white;color:#123c32;overflow:hidden;margin:auto}
+#sbDocs[open]{display:flex;flex-direction:column}
+#sbDocs::backdrop{background:#062d25a8}
+#sbDocs>div{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;font-size:13px}
+#sbDocs button{width:auto;min-height:42px;padding:8px 14px;border-radius:10px;background:#104637;color:white;border:0;cursor:pointer;font-size:15px}
+#sbDocs iframe{border:none;width:100%;min-height:0;flex:1}
+</style>
+<style>
+#view-reports .sb-report-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;padding:14px;background:#eff7f3;border:1px solid #d6e6de;border-radius:14px;margin:12px 0}
+#view-reports .sb-report-filters label{display:grid;gap:6px;flex:1 1 170px;min-width:0;color:#123c32;font-size:14px;font-weight:600;margin:0}
+#view-reports .sb-report-filters :is(select,input,button){box-sizing:border-box;min-width:0;width:100%;min-height:44px;margin:0;font-size:16px}
+#view-reports .sb-report-filters button{flex:0 1 auto;width:auto}
+</style>
+<style>
+#shopPicker[hidden],#outletPanel[hidden]{display:none!important}
+#shopPicker,#outletPanel{margin:12px 0 20px;padding:16px;border:1px solid #c4dfd5;border-radius:16px;background:#f4fbf8;color:#104f42;min-width:0;overflow-wrap:anywhere;text-align:left}
+#outletPanel h3{margin:0 0 8px;color:#075343}
+#outletPanel p,#outletPanel small{font-size:14px;line-height:1.5;color:#365e54}
+#outletBody form,#outletBody p{display:grid;gap:10px;border-top:1px solid #c4dfd5;padding:12px 0;grid-template-columns:minmax(0,1fr)}
+#shopPicker select,#outletBody input,#outletBody button{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:10px;border:1px solid #97bdb0;border-radius:10px;background:white;color:#133f35;font-size:16px;margin-top:6px}
+#outletBody button{background:#075343;color:white;font-weight:650}
+#groupReport[hidden]{display:none!important}
+#groupReport{border-top:4px solid #c79d48;overflow-wrap:anywhere}
+#groupReport p{font-size:14px;line-height:1.5;color:#415d54}
+.groupGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.groupGrid>div{background:#eaf6ef;color:#064e3b;padding:13px;border-radius:14px}
+.groupGrid>div:first-child{background:#084b39;color:white}
+.groupGrid strong,#groupReport summary strong{display:block;margin-top:5px;font-size:16px}
+#groupReport details{border-top:1px solid #c5ddd5;padding:14px 0;color:#124838}
+#groupReport summary{cursor:pointer;font-weight:600;min-height:44px}
+@media(max-width:620px){.groupGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.groupGrid>div{padding:10px}}
+#transferBox[hidden]{display:none!important}
+#transferBox{border-top:4px solid #c59a4a;color:#184b3a;overflow-wrap:anywhere}
+#transferBox details{border-top:1px solid #cee5db;padding:12px 0}
+#transferBox summary{font-weight:700;min-height:44px;padding:10px 0;cursor:pointer}
+#transferBox fieldset,#transferBox form{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px;margin:10px 0}
+#transferBox fieldset{border:1px solid #b5d9ca;border-radius:14px;background:#f3faf6;padding:12px}
+#transferBox :is(select,textarea,input,button){display:block;min-height:46px;font-size:16px;box-sizing:border-box;min-width:0;max-width:100%;width:100%;border-radius:10px;padding:9px;margin-top:5px;border:1px solid #91b9aa;color:#123f33;background:white}
+#transferBox button{background:#075343;color:white;font-weight:650}
+#transferBox fieldset button{background:white;color:#93382f}
+#transferBox p{font-size:14px;line-height:1.5}
+#transferBox button:disabled{opacity:.6}
+</style>
+<link rel="stylesheet" href="network-team.css?v=95">
+<link rel="stylesheet" href="performance.css?v=97">
+<style>
+#view-settings .rd-box{border:1px solid #dce8e3;border-radius:18px;padding:clamp(12px,3vw,22px);background:white;color:#153e32;margin:12px 0;overflow-wrap:anywhere;min-width:0}
+.rd-box fieldset{border:0;min-width:0;padding:0;margin:0}
+.rd-box [hidden]{display:none!important}
+.rd-box :is(input:not([type=checkbox]),select,button){box-sizing:border-box;width:100%;max-width:100%;min-height:44px;margin:5px 0 10px;font-size:16px;white-space:normal}
+#view-settings .rd-box .rd-minor{background:#eef7f3;color:#07553e;border:1px solid #c0ded2;border-radius:12px;padding:9px 12px;font-weight:600}
+.rd-box button:disabled{opacity:.6}
+.rd-box .rd-auto{display:flex;align-items:center;gap:10px;margin:16px 0}
+#view-settings .rd-auto input{width:20px;height:20px;flex:none;accent-color:#08664a}
+.rd-box p,.rd-box small{font-size:14px;line-height:1.5}
+.rd-note{background:#fff7e2;color:#674409;padding:10px;border-radius:10px}
+.rd-row{border-top:1px solid #e3eee8;padding:14px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px}
+.rd-row small{display:block;width:100%;color:#526a63}
+.rd-row span,#rdProof{font-weight:600;font-size:14px;color:#765507}
+.rd-row [data-tone=ok],#rdProof[data-tone=ok]{color:#076147}
+.rd-row [data-tone=bad]{color:#a22e26}
+</style>
+<link rel="stylesheet" href="compact-nav.css?v=118.1">
+<style>
+#shopPulse,#mobileTools [data-sb-pulse],#quickSale [data-sb-pulse]{border:0;border-radius:0;background:#d8f3e5;color:#064633;font:700 13px/1.1 system-ui;padding:0 4px;height:28px;min-height:0;width:100%;white-space:nowrap;cursor:pointer}
+#shopPulse{position:sticky;top:0;z-index:95;display:block}
+#appShell:has(#shopPulse:not([hidden])) .main-navigation{top:28px}
+#mobileTools [data-sb-pulse]{flex:0 0 26px;border-radius:10px}
+#quickSale .qs-pages>div{flex:1;text-align:center;font-size:14px}
+#quickSale .qs-pages [data-sb-pulse]{display:block;width:100%;height:22px;font-size:12px;border-radius:7px}
+#quickSale.compact .qs-pages [data-sb-pulse]{height:16px;font-size:11px}
+#quickSale.compact #qsPage{font-size:11px;line-height:12px;display:block}
+body [data-sb-pulse][data-warn=true]{color:#673900!important;background:#ffe5a3!important}
+body [data-sb-pulse][hidden]{display:none!important}
+@media print{body [data-sb-pulse]{display:none!important}}
+</style>
+<style>
+#practiceHelp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+#practiceHelp>*{display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px;border:1px solid #95b9ac;background:white;border-radius:14px;font:700 15px system-ui;text-align:center;color:#084c39}
+#practiceHelp #demoLaunch{background:#07583f;color:white}
+#practice114{box-sizing:border-box;width:min(94vw,425px);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:23px;background:#f6faf7;color:#113b30;padding:clamp(14px,4vw,22px);font:500 16px/1.38 system-ui}
+#practice114::backdrop{background:#07271ee6}
+#practice114 h2{margin:6px 0;color:#093d2e;font-size:25px}
+#practice114 small{font-weight:800;color:#735311;letter-spacing:.04em}
+#practice114 p{margin:10px 0}
+#practice114 .safe{font-size:14px;color:#405c50}
+#practice114 progress{width:100%;accent-color:#086445;height:10px}
+#practice114 section{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;background:#e3f2e9;border-radius:13px;padding:12px;margin:10px 0}
+#practice114 .hint{font-size:19px;font-weight:750}
+#practice114 button{display:block;width:100%;min-height:48px;padding:10px;margin-top:10px;border:1px solid #bfd5cb;border-radius:14px;background:white;color:#104739;font:bold 16px system-ui;white-space:normal}
+#practice114 button.go{background:#07533f;border:3px solid #e6b849;color:white;font-size:18px;min-height:58px}
+#practice114 button:disabled{background:#e7ebe9;color:#56635e;opacity:1}
+#practice114 .practiceAudio{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#practice114 .practiceAudio button{margin:0;min-height:44px;flex:1;width:auto;padding:6px;font-size:15px;background:#e1f3eb}
+#practice114 .practiceAudio button[hidden]{display:none}
+#practice114 .practiceAudio span{font-size:13px;color:#405c50}
+#practice114 .practiceAudio span:empty{display:none}
+#practice114 button.go:has(.practiceHand){position:relative;padding-inline:42px}
+#practice114 .practiceHand{position:absolute;left:10px;top:50%;font-size:25px;line-height:1;transform:translateY(-50%);pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ #practice114 .practiceHand{animation:practiceTap 1.1s ease-in-out 4}
+}
+@keyframes practiceTap{0%,100%{transform:translateY(-35%)}50%{transform:translateY(-65%) scale(.91)}}
+#practice114 button:focus-visible{outline:3px solid #926400;outline-offset:2px}
+</style>
+<style>#waAccountSection [hidden]{display:none!important}#waLogin,#waSignup,#waAccountSubmit{width:100%;min-height:46px;color:white;background:#115b44;border-radius:12px;margin:10px 0;padding:10px;font-weight:700}</style>
+<style>
+#catOpen{background:#0b513e;color:white;border:0;border-radius:12px;padding:13px 18px;font-weight:750;font-size:16px;min-height:46px;margin:4px 0 12px;width:100%}
+#catOpen[hidden],#catFeedback:empty,#catalog1243 p:empty{display:none!important}
+#catFeedback{padding:10px;color:#124533;background:#edf8f1;border-radius:10px}
+#catalog1243,#catalog1243 *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#catalog1243[open]{display:flex;flex-direction:column;gap:10px;width:min(96vw,690px);max-width:none;max-height:94vh;max-height:94dvh;padding:16px;border:none;border-radius:20px;color:#103f32;background:#fff;overflow:auto}
+#catalog1243::backdrop{background:#052d26cb}
+#catalog1243 header,#catalog1243 footer{display:flex;align-items:center;justify-content:space-between;gap:8px;position:static;background:white;padding:0}
+#catalog1243 h2{margin:0;font-size:20px;color:#104c39}
+#catalog1243 p{margin:0;font-size:14px;line-height:1.4}
+#catalog1243 p[role=status]{color:#8b360f;font-weight:700}
+#catalog1243 .catBody{overflow:auto;overscroll-behavior:contain;min-height:115px;display:flex;flex-direction:column;gap:10px;padding:3px}
+#catalog1243 .catBody>*{flex-shrink:0}
+#catalog1243 button,#catalog1243 input,#catalog1243 select{font:inherit;font-size:16px;min-height:46px;padding:10px;border:1px solid #aac9ba;border-radius:11px;color:#123e31;background:white;width:100%;white-space:normal}
+#catalog1243 button{font-size:14px;cursor:pointer;font-weight:700}
+#catalog1243 header button,#catalog1243 footer button:first-child:not(:last-child){width:auto}
+#catalog1243 .catList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px}
+#catalog1243 .catList button{text-align:left}
+#catalog1243 button[aria-pressed=true]{background:#e2f4e8;box-shadow:inset 0 0 0 2px #106548}
+#catalog1243 footer button:last-child{background:#104c39;color:white}
+#catalog1243 button:disabled{opacity:.55;cursor:default}
+#catalog1243 fieldset{margin:0 0 8px;padding:10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-radius:12px;border:1px solid #d0e2d9}
+#catalog1243 fieldset label:first-of-type,#catalog1243 fieldset button{grid-column:1/-1}
+#catalog1243 fieldset button{color:#96321c;border:0;justify-self:end;width:auto}
+#catalog1243 fieldset input{padding:7px;margin-top:4px}
+#catalog1243 label,#catalog1243 legend{font-weight:700;font-size:14px}
+#catalog1243 :focus-visible{outline:3px solid #c89d4d;outline-offset:0}
+@media(max-width:380px){#catalog1243 fieldset label{grid-column:1/-1}}
+</style><style>html{scroll-behavior:auto!important}body{margin:0}#appShell [hidden]{display:none!important}
+#appShell .main-navigation{position:static!important}
+#appShell .view{padding-bottom:125px}
+#appShell input,#mobileTools input,#quickSale input{font-size:16px!important}
+#mobileTools main,#mobileTools .panel{scroll-padding:85px 0}
+#quickSale #qsGrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(82px,140px)}
+#demoCoach,#demoFinger{position:fixed!important;display:block;z-index:2147483646;box-sizing:border-box}
+#demoCoach{left:50%;transform:translateX(-50%);width:min(96vw,510px);border-radius:16px;box-shadow:0 4px 25px #08271f44;border:1px solid #bbd8c9;padding:9px 12px;background:#fff;color:#103d30;font:650 16px/1.28 system-ui;text-align:left}
+#demoCoach .tools{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+#demoCoach .tools b{flex:1;font:800 12px/1.1 system-ui;letter-spacing:.3px;color:#7d5812}
+#demoCoach .tools button{width:auto!important;height:auto!important;min-height:36px!important;min-width:39px!important;background:#eef6f1!important;color:#104735!important;border:0!important;box-shadow:none!important;margin:0!important;font:650 13px/1.1 system-ui!important;border-radius:10px!important;padding:7px!important}
+#demoCoach .tools button:disabled{opacity:.45}
+#demoCoach #hint{display:block;font:650 16px/1.26 system-ui;color:#103d30;white-space:normal}
+#demoFinger{pointer-events:none!important;font:36px/1 'Apple Color Emoji','Segoe UI Emoji',sans-serif;filter:drop-shadow(0 2px 2px #4326);width:42px;height:42px;text-align:center;animation:teachTap .95s ease-in-out infinite}
+@keyframes teachTap{50%{translate:0 6px}}
+@media(prefers-reduced-motion:reduce){#demoFinger{animation:none}}
+#appShell .teachTarget,#quickSale .teachTarget,#mobileTools .teachTarget{outline:3px solid #ecaa20!important;outline-offset:1px!important;box-shadow:0 0 0 5px #f7d97970!important;scroll-margin-block:100px}
+#mobileTools .panel{overflow-y:auto}
+#demoCoach.bad{border-color:#bf481c;color:#872c0f}
+#demoCoach[hidden],#demoFinger[hidden]{display:none!important}
+#reportsLatestActions .recap{width:100%;display:grid;gap:9px;text-align:left}
+.recap div{display:flex;justify-content:space-between;gap:8px;padding:8px;border-bottom:1px solid #dde9e2}
+#demoFinish{min-height:48px;background:#104c39;color:white;border:none;border-radius:12px;font-weight:700;font-size:16px}
+#appShell .cn-home{margin-bottom:14px}
+@media(max-height:465px){#demoCoach{padding:6px 9px;display:flex;align-items:center;gap:8px}#demoCoach .tools b{display:none}#demoCoach #hint{font-size:14px}#demoCoach .tools{margin:0}}
+</style></head><body><div id="appShell" class="app-shell">
+    <button id="shopPulse" type="button" data-sb-pulse data-sama-user-text hidden></button>
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img class="brand-logo-image topbar-logo-image" src="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png" alt="SAMA BUSINESS — Votre commerce, mieux organisé.">
+        <div>
+          <strong>SAMA BUSINESS</strong>
+          <small id="businessLabel" data-sama-user-text>Votre commerce</small><small id="samaConnectionStatus" role="status" aria-live="polite">En ligne</small><button type="button" id="retryConnection" hidden style="min-height:40px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit;padding:4px 10px">↻ Vérifier</button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" hidden id="navVoice" data-sama-user-text aria-pressed="false" aria-label="Écouter les rubriques"><span aria-hidden="true">🔈</span></button>
+        <span id="connection" class="connection-status">Connexion</span>
+        <select id="language" aria-label="Langue">
+          <option value="fr">Français</option>
+          <option value="wo">Wolof</option>
+          <option value="en">English</option>
+        </select>
+        <div class="active-profile-wrap">
+          <button id="activeProfileButton" class="active-profile-button" type="button"
+                  aria-expanded="false" aria-controls="activeProfilePanel">
+            <span class="active-profile-avatar" aria-hidden="true">●</span>
+            <span class="active-profile-button-label">Profil</span>
+            <span class="active-profile-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div id="activeProfilePanel" class="active-profile-panel hidden" aria-live="polite">
+            <strong id="activeProfileName">Profil actif</strong>
+            <small id="activeProfileRole"></small>
+          </div>
+        </div>
+        <button id="logoutButton" type="button">Déconnexion</button>
+      </div>
+    </header>
+
+    <section id="quickShop" hidden style="padding:8px 12px;background:#f4fbf8;color:#104f42"><label for="quickShopSelect">Changer de boutique</label><select id="quickShopSelect" data-sama-user-text aria-label="Changer de boutique" style="width:100%;min-height:44px;font-size:16px;border:1px solid #97bdb0;border-radius:10px;background:white;color:#133f35"></select><small id="quickShopMessage" role="status"></small></section>
+    <nav class="main-navigation" aria-label="Navigation principale">
+      <button type="button" data-view="dashboard" class="active"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg><span>Accueil</span></button>
+      <button type="button" data-view="sales"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2 11h12l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>Ventes</span></button>
+      <button type="button" data-view="products"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg><span>Produits</span></button>
+      <button type="button" data-view="expenses"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M15 15h3"/></svg><span>Dépenses</span></button>
+      <button type="button" data-view="cash"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8V4h10v4M7 12h10M8 16h1m3 0h1m3 0h1"/></svg><span>Caisse</span></button>
+      <button type="button" data-view="reports"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v17h17M8 15v-4m5 4V6m5 9v-7"/></svg><span>Rapports</span></button>
+      <button type="button" data-view="subscription" id="subscriptionTab" class="hidden"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 5 5 4-8 4 8 5-5-2 12H5z"/></svg><span>Forfaits</span></button>
+      <button type="button" data-view="settings" id="reportSettingsTab" class="hidden"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-3 3 3 2v3l-1 3 4 2 3-2 3 2 4-2-1-3v-3l3-2-3-3-3-1-1-3z"/></svg><span>Paramètres</span></button>
+    </nav>
+
+    <main class="main-content">
+      <details id="tradePending" hidden class="panel" style="margin:10px 0;overflow-wrap:anywhere"></details>
+      <section id="view-dashboard" class="view active">
+        <small id="pin102Status" role="status" style="display:block;margin:6px 0;color:#176247"></small>
+        <div class="page-heading">
+          <div>
+            <div class="sama-hero-kicker"><span class="sama-hero-dot"></span><span>VOTRE ESPACE COMMERCIAL</span></div>
+            <h1>Tableau de bord</h1>
+            <p id="samaWelcome">Bienvenue dans votre espace de gestion.</p>
+            <small id="samaDashboardDate" class="sama-dashboard-date"></small>
+          </div>
+          <button id="refresh" type="button"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 14-2M19 16a8 8 0 0 1-14 2"/></svg><span>Actualiser</span></button>
+        </div>
+        <div class="dashboard-grid">
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 10 10l4 4 7-9M15 5h6v6"/></svg></div>
+            <span>Chiffre d'affaires</span>
+            <strong id="revenue">0 FCFA</strong>
+          </article>
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M15 15h3"/></svg></div>
+            <span>Dépenses</span>
+            <strong id="expenses">0 FCFA</strong>
+          </article>
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18M5 15l5-5 4 3 6-8"/></svg></div>
+            <span>Bénéfice net</span>
+            <strong id="profit">0 FCFA</strong>
+          </article>
+          <article class="metric-card"><div class="sama-metric-icon"><svg class="sama-ui-icon" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg></div>
+            <span>Produits en stock</span>
+            <strong id="stockCount">0</strong>
+          </article>
+        </div></section><section id="view-sales" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Ventes</h1>
+            <p>Enregistrer et suivre les ventes</p>
+          </div>
+        </div>
+
+        <section id="posHub" hidden><header class="reports-hero"><div><h1>Point de vente</h1><p>Rapide, simple et sécurisé</p></div></header><div class="reports-shortcuts"><button type="button" id="posNew">Nouvelle vente</button><button type="button" id="posHistory">Historique</button></div><div class="pos-layout"><section class="panel"><h2>Sélection des produits</h2><input id="posSearch" type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit"><div id="posProducts" class="pos-products"></div></section><section class="panel" id="posBasket"><h2>Panier</h2><div id="posLines"></div><div class="purchase-total"><span>Total à payer</span><strong id="posTotal">0 FCFA</strong></div><form id="posForm"><label for="posPayment">Mode de paiement</label><select id="posPayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autres moyens</option></select><div id="posCash"><label for="posReceived">Montant reçu du client</label><input id="posReceived" placeholder="Montant exact si vide" type="number" min="0" step="1" inputmode="numeric"><p id="posShortfall" role="status" style="color:#a12c18" hidden>Le montant reçu est insuffisant ou invalide.</p><p><span>Monnaie à rendre</span> : <strong id="posChange">0 FCFA</strong></p></div><button id="posSubmit" type="submit">Encaisser la vente</button><p id="posStatus" role="status"></p></form><button type="button" id="posLastTicket" class="button secondary" hidden>Imprimer le ticket</button></section></div></section>
+        <div class="panel" id="simpleSalePanel">
+          <h2>Nouvelle vente</h2>
+          <form id="saleForm">
+            <label for="saleProductSearch">Rechercher un produit</label>
+            <input id="saleProductSearch" type="search" placeholder="Nom du produit">
+
+            <div id="saleProductResults"></div>
+            <input id="saleProduct" type="hidden">
+
+            <div class="field-pair"><div><label for="saleQty">Quantité</label>
+            <input id="saleQty" type="number" min="1" step="1" value="1" required></div>
+            <div><label for="salePayment">Mode de paiement</label>
+            <select id="salePayment" required>
+              <option value="cash">Espèces</option>
+              <option value="wave">Wave</option>
+              <option value="orange_money">Orange Money</option>
+              <option value="other">Autres moyens</option>
+            </select></div></div>
+
+            <button type="submit">Enregistrer la vente</button>
+            <p id="saleMessage" class="message" aria-live="polite"></p>
+          </form>
+        </div>
+
+        <details class="panel" id="posHistoryPanel">
+          <summary>Historique des ventes</summary>
+          <div id="salesList"></div>
+        </details>
+      </section>
+
+      <!-- PRODUITS -->
+      <section id="view-products" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Produits &amp; stocks</h1>
+            <p>Gérer les articles de votre commerce</p>
+          </div>
+        </div>
+
+        <div data-sama-user-text><button type="button" id="catOpen" hidden>＋ Catalogue intelligent</button><p id="catFeedback" role="status"></p></div>
+        <section id="purchaseHub" class="reports-surface" hidden><div class="reports-section-heading"><h2>Accès rapide</h2></div><div class="reports-shortcuts"><button type="button" data-product-jump="productForm">＋ <span>Ajouter un produit</span></button><button type="button" id="purchaseOpen">＋ <span>Réapprovisionnement</span></button><button type="button" data-product-jump="inventoryCountList">▤ <span>Inventaire physique</span></button><button type="button" data-product-jump="supplierDebtPanel">▤ <span>Dettes fournisseurs</span></button><button type="button" data-product-jump="inventoryMovements">↻ <span>Historique des mouvements</span></button></div></section>
+        <details id="supplierOrders" class="inventory-section" hidden data-sama-user-text><summary></summary><div class="inventory-body"></div></details>
+        <section id="purchasePanel" class="panel" hidden><h2>Bon d’approvisionnement</h2><form id="purchaseForm"><label for="purchaseSupplier">Fournisseur</label><input id="purchaseSupplier" maxlength="120" required list="purchaseSuppliers"><datalist id="purchaseSuppliers"></datalist><label for="purchaseInvoice">Référence de facture (facultatif)</label><input id="purchaseInvoice" maxlength="100"><div id="purchaseLines"></div><button type="button" id="purchaseAdd" class="button secondary">Ajouter une marchandise</button><label for="purchasePayment">Mode de paiement</label><select id="purchasePayment"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option><option value="other">Autre</option><option value="credit">Achat à crédit fournisseur</option></select><div class="purchase-total"><span>Montant total</span><strong id="purchaseTotal">0 FCFA</strong></div><button type="button" class="button secondary" data-sama-user-text id="orderSave"></button><button type="submit" id="purchaseSubmit">Valider l’approvisionnement</button><p id="purchaseStatus" role="status"></p></form><button type="button" id="purchaseCancel" class="button secondary">Fermer</button></section>
+        <section id="supplierDebtPanel" class="panel" hidden><h2>Dettes fournisseurs</h2><div class="purchase-total"><span>Reste à payer</span><strong id="supplierDebtTotal">0 FCFA</strong></div><button type="button" id="supplierDebtRefresh" class="button secondary">Actualiser</button><p id="supplierDebtStatus" role="status"></p><div id="supplierDebtList"></div></section><details id="purchaseHistory" class="panel" hidden><summary>Historique des approvisionnements</summary><button type="button" id="purchaseRefresh" class="button secondary">Actualiser</button><div id="purchaseHistoryList"></div></details>
+        <div class="panel">
+          <h2>Ajouter un produit</h2>
+          <form id="productForm">
+            <label for="productName">Nom du produit</label>
+            <input enterkeyhint="next" id="productName" type="text" required>
+
+            <div class="field-pair"><div><label for="productPrice">Prix de vente (FCFA)</label>
+            <div class="product-step"><input enterkeyhint="next" id="productPrice" type="number" min="1" required><button type="button" data-advance="productPrice" aria-label="Suivant">→</button></div></div>
+            <div><label for="productCost">Prix d'achat (FCFA)</label>
+            <div class="product-step"><input enterkeyhint="next" id="productCost" type="number" min="0" required><button type="button" data-advance="productCost" aria-label="Suivant">→</button></div></div></div>
+
+            <label for="productStock">Quantité en stock</label>
+            <div class="product-step"><input enterkeyhint="next" id="productStock" type="number" min="0" required><button type="button" data-advance="productStock" aria-label="Suivant">→</button></div>
+
+            <div id="barcodeGroup" hidden data-sama-user-text>
+              <label id="barcodeLabel" for="productBarcode"></label>
+              <div style="display:flex;gap:6px;align-items:center"><input enterkeyhint="done" id="productBarcode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" style="min-width:0;flex:1"><button id="captureBarcode" type="button" class="button secondary" style="width:auto"></button></div>
+              <small id="barcodeHint"></small>
+            </div>
+            <button id="productSubmit" type="submit">Enregistrer le produit</button>
+            <p id="productMessage" class="message" aria-live="polite"></p>
+          </form>
+        </div>
+
+        <section id="transferBox" class="business-analytics" hidden>
+<header class="business-analytics-header"><div><span class="business-analytics-kicker">PREMIUM · STOCK</span><h2>Transferts entre boutiques</h2></div><button type="button" id="transferOpen">Ouvrir / actualiser</button></header>
+<p id="transferStatus" role="status"></p><div id="transferContent"></div>
+</section>
+<details id="restockBox" class="inventory-section" data-sama-user-text hidden></details>
+<section id="advancedInventory" class="business-analytics" hidden>
+          <header class="business-analytics-header"><div><span class="business-analytics-kicker">BUSINESS / PREMIUM</span><h2>Gestion avancée du stock</h2><p>Inventaire physique et mouvements confirmés</p></div><button type="button" class="secondary-button" id="inventoryRefresh">Actualiser</button></header>
+          <div class="inventory-body"><p id="inventoryStatus" role="status" class="muted"></p><div id="inventoryContent" hidden>
+          <div id="inventoryMetrics" class="business-analytics-metrics"></div>
+          <details class="inventory-section"><summary>Inventaire physique</summary><p class="muted">Renseignez uniquement les produits comptés. Les champs vides ne modifient pas le stock.</p>
+            <p class="muted" id="inventoryHelp" data-sama-user-text></p><label for="inventorySearch">Rechercher un produit</label><input id="inventorySearch" type="search" autocomplete="off">
+            <div id="inventoryCountList" class="inventory-count-list"></div>
+            <p id="countNotice" role="status" data-sama-user-text></p><div id="inventoryPreview" role="status" data-sama-user-text style="white-space:pre-line;font-weight:600;line-height:1.6"></div><label for="inventoryReason">Motif obligatoire</label><input id="inventoryReason" maxlength="200" minlength="5" placeholder="Ex. : inventaire physique, perte, casse...">
+            <button type="button" id="inventorySubmit" class="button primary">Valider le comptage</button><p class="muted">Renseignez les quantités réellement comptées pour actualiser votre stock.</p>
+          </details>
+          <details class="inventory-section"><summary>Historique des mouvements</summary><p class="muted">100 derniers mouvements confirmés</p><div id="inventoryMovements"></div></details>
+          </div></div>
+        </section>
+        <div class="panel">
+          <h2>Catalogue des produits</h2><input id="catalogSearch" type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit">
+          <div id="productsList"></div>
+        </div>
+      </section>
+
+      <!-- DÉPENSES -->
+      <section id="view-expenses" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Dépenses</h1>
+            <p>Suivre les charges de votre commerce</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Nouvelle dépense</h2>
+          <form id="expenseForm">
+            <label for="expenseName">Description</label>
+            <input id="expenseName" type="text" required>
+
+            <div class="field-pair"><div><label for="expenseAmount">Montant (FCFA)</label>
+            <input id="expenseAmount" type="number" min="1" required></div>
+            <div><label for="expensePayment">Mode de paiement</label>
+            <select id="expensePayment" required>
+              <option value="cash">Espèces</option>
+              <option value="wave">Wave</option>
+              <option value="orange_money">Orange Money</option>
+              <option value="other">Autres moyens</option>
+            </select></div></div>
+
+            <button type="submit">Enregistrer la dépense</button>
+            <p id="expenseMessage" class="message" aria-live="polite"></p>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Historique des dépenses</h2>
+          <div id="expensesList"></div>
+        </div>
+      </section>
+
+      <!-- CAISSE -->
+      <section id="view-cash" class="view hidden">
+        <div class="page-heading">
+          <div>
+            <h1>Gestion de la caisse</h1>
+            <p>Ouverture, suivi et clôture journalière</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div id="cashStatus" aria-live="polite"></div>
+          <p id="cashMessage" class="message" aria-live="polite"></p>
+        </div>
+
+        <div class="panel">
+          <h2>Ouvrir la caisse</h2>
+          <form id="openCashForm">
+            <label for="openingAmount">Montant initial (FCFA)</label>
+            <input id="openingAmount" type="number" min="0" step="1" required>
+            <button type="submit">Ouvrir la caisse</button>
+          </form>
+        </div>
+
+        <details class="panel" id="cashMovePanel" hidden>
+          <summary><strong>Entrée ou sortie de caisse</strong></summary>
+          <p class="muted">Pour un apport, un retrait ou un dépôt. Les ventes, dépenses et règlements fournisseurs sont déjà comptés.</p>
+          <form id="cashMoveForm">
+            <label for="cashMoveType">Mouvement</label>
+            <select id="cashMoveType" required>
+              <option value="">Choisir</option>
+              <option value="in">＋ Entrée d’espèces</option>
+              <option value="out">− Sortie d’espèces</option>
+            </select>
+            <label for="cashMoveAmount">Montant (FCFA)</label>
+            <input id="cashMoveAmount" type="number" min="1" step="1" inputmode="numeric" required>
+            <label for="cashMoveReason">Motif obligatoire</label>
+            <input id="cashMoveReason" maxlength="200" required list="cashReasons" placeholder="Choisir ou écrire un motif">
+            <datalist id="cashReasons"></datalist>
+            <button type="submit">Enregistrer le mouvement</button>
+          </form>
+          <p id="cashMoveMessage" role="status"></p>
+          <div id="cashMoveHistory"></div>
+        </details>
+
+        <div class="panel">
+          <h2>Clôturer la caisse</h2>
+          <p>Vérifiez le montant réellement présent dans la caisse avant la clôture.</p>
+
+          <div class="cash-summary">
+            <div>
+              <span>Montant théorique</span>
+              <strong id="expectedCash">0 FCFA</strong>
+            </div>
+            <div>
+              <span>Écart</span>
+              <strong id="cashDifference">0 FCFA</strong>
+            </div>
+          </div>
+
+          <form id="closeCashForm">
+            <label for="countedAmount">Montant compté (FCFA)</label>
+            <input id="countedAmount" type="number" min="0" step="1" required>
+            <button type="submit">Clôturer la caisse</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- RAPPORTS -->
+      <section id="view-reports" class="view hidden">
+        <header class="reports-hero"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M8 15v-4m5 4V6m5 9v-7"/></svg></span><div><h1>Rapports</h1><p>Analysez et gérez vos données</p></div><svg class="reports-hero-decoration" viewBox="0 0 100 70" aria-hidden="true"><rect x="7" y="43" width="17" height="27" rx="5"/><rect x="32" y="29" width="17" height="41" rx="5"/><rect x="57" y="15" width="17" height="55" rx="5"/><rect x="82" y="0" width="17" height="70" rx="5"/></svg></header>
+        <details id="cashAudit" hidden style="padding:12px;background:#fff1c6;color:#593700;border-radius:12px;overflow-wrap:anywhere"><summary></summary><div></div></details>
+        <button id="pendingCashReport" class="button secondary" type="button" hidden style="width:100%;white-space:normal;min-height:48px;background:#fff1c6;color:#593700"></button>
+        <p id="reportsMessage" class="message" aria-live="polite"></p>
+        <section id="reportsLatestCard" class="reports-surface">
+          <div class="reports-section-heading"><span class="reports-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><div><h2>Rapport du jour</h2><p id="reportsLatestDescription">Synthèse des ventes et de la caisse</p></div></div>
+          <div id="reportsLatestActions" class="reports-latest-actions"></div>
+        </section></section></main></div>
+<dialog id="quickSale" aria-label="Vente rapide"></dialog>
+<aside id="demoCoach"><div class="tools"><b id="demoCount"></b><button id="demoFocus" aria-label="Recentrer">◎</button><button id="demoSound" aria-label="Écouter">🔊</button><button id="demoExit"></button></div><span id="hint" role="status"></span></aside><span id="demoFinger" aria-hidden="true">👆</span>
+<script>"use strict";
+const $=id=>document.getElementById(id),one=q=>document.querySelector(q);
+const activeDemo={role:"owner"},currentBusinessId="practice",purchaseAllowed=()=>false;
+window.SamaStaffSession={getActiveProfile:()=>activeDemo};
+const cfg=new URLSearchParams(location.hash.slice(1)),embedded=parent!==window;
+const lang=["en","wo"].includes(cfg.get("lang"))?cfg.get("lang"):"fr";
+document.documentElement.lang=$("language").value=lang;
+const t=(fr,en,wo)=>({en,wo}[lang]||fr),label=()=>t("Vente rapide","Quick sale","Jaay léegi");
+const nav=k=>one('[data-view="'+k+'"]');
+const send=(event,value)=>{if(embedded)parent.postMessage({tour:"sama12431",event,value},"*")};
+const mobile=()=>matchMedia("(max-width:900px), (pointer:coarse)").matches;
+const coach=$("demoCoach"),finger=$("demoFinger"),hint=$("hint");
+const milk=t("Lait","Milk","Meew"),transport=t("Transport","Transport","Yoon");
+const amount=n=>Number(n).toLocaleString("fr-FR")+" F";
+const say=(text)=>{
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+ speechSynthesis.cancel();const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.split("-")[0]===lang);
+ if(!voice){hint.textContent=text+" · "+t("Voix locale indisponible","No local voice","Baat amul");return}
+ const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.lang=voice.lang;u.rate=.92;speechSynthesis.speak(u);
+};
+let target=null,expected=null,advance=null,caption="",moving=false,read=false,stage=0,raf=0;
+function position(){
+ if(!target||!target.isConnected)return;
+ const r=target.getBoundingClientRect(),vv=window.visualViewport;
+ const y=vv?.offsetTop||0,h=vv?.height||innerHeight,w=vv?.width||innerWidth;
+ const above=r.top-y>h/2;
+ const gap=7;
+ coach.style.top=(above?y+gap:y+h-coach.offsetHeight-gap)+"px";
+ finger.textContent=above?"👇":"👆";
+ finger.style.left=Math.max(2,Math.min(w-45,r.left+r.width*(r.width>145?.82:.5)-20))+"px";
+ finger.style.top=(above?r.top-37:r.bottom-4)+"px";
+ finger.hidden=r.bottom<y||r.top>y+h||r.width===0;
+}
+function reposition(){cancelAnimationFrame(raf);raf=requestAnimationFrame(position)}
+function reveal(){
+ if(!target)return;
+ target.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+ position();reposition();
+}
+window.addEventListener("scroll",reposition,true);window.addEventListener("resize",reposition);
+window.visualViewport?.addEventListener("resize",()=>{reposition();setTimeout(reveal,150)});
+window.visualViewport?.addEventListener("scroll",reposition);
+function teach(n,text,fn,value=null){
+ target?.classList.remove("teachTarget");
+ target=n;expected=value;advance=fn;caption=text;moving=false;
+ const root=n.closest("dialog[open]")||document.body;
+ root.append(coach,finger);
+ n.classList.add("teachTarget");n.setAttribute("aria-describedby","hint");
+ $("demoCount").textContent=t("DÉMO","DEMO","MISAAL")+" · "+(stage+1)+"/6";
+ coach.classList.remove("bad");hint.textContent=text;
+ reveal();if(read)say(text);
+}
+function wrong(){
+ coach.classList.add("bad");hint.textContent=caption;
+ reveal();if(expected!==null)target.focus({preventScroll:true});
+}
+function proceed(){
+ if(moving||!advance)return;
+ moving=true;const fn=advance;target?.classList.remove("teachTarget");
+ fn();
+}
+const match=()=>target.value.trim().toLocaleLowerCase()===String(expected).toLocaleLowerCase();
+document.addEventListener("input",e=>{
+ if(expected===null||e.target!==target)return;
+ if(match()){
+  const last=target;
+  if(last.id==="saleProductSearch")$("saleProductResults").hidden=false;
+  last.blur();proceed();
+ }else{hint.textContent=caption;coach.classList.remove("bad")}
+});
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"){e.preventDefault();reveal()}
+ if(e.key==="Enter"&&expected!==null){e.preventDefault();if(match())proceed();else wrong()}
+},true);
+document.addEventListener("submit",e=>e.preventDefault(),true);
+document.addEventListener("click",e=>{
+ if(coach.contains(e.target))return;
+ const ok=target&&target.contains(e.target);
+ if(!ok||moving){e.preventDefault();e.stopImmediatePropagation();wrong();return}
+ if(expected!==null)return;
+ e.preventDefault();
+ if(target.matches("[data-view]")||target.matches("#mobileTools nav button,#mobileTools header button")){
+  const prev=target;moving=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(target===prev){moving=false;proceed()}}));return;
+ }
+ e.stopImmediatePropagation();proceed();
+},true);
+$("demoSound").onclick=()=>{read=!read;$("demoSound").textContent=read?"🔇":"🔊";if(read)say(caption);else window.speechSynthesis?.cancel()};
+$("demoExit").textContent=embedded?(cfg.has("required")?t("Profil","Profile","Profil"):t("Quitter","Exit","Génn")):t("Rejouer","Restart","Tàmbaliwaat");
+$("demoExit").onclick=()=>{if(embedded)send("exit");else location.replace(location.pathname+"?restart="+Date.now()+"#lang="+lang)};
+$("demoFocus").onclick=reveal;
+function view(k){
+ for(const v of document.querySelectorAll("main.main-content>.view")){
+  const on=v.id==="view-"+k;v.hidden=!on;v.classList.toggle("active",on);v.classList.toggle("hidden",!on);
+ }
+ for(const b of document.querySelectorAll(".main-navigation button"))b.classList.toggle("active",b.dataset.view===k);
+ window.scrollTo(0,0);
+}
+for(const b of document.querySelectorAll(".main-navigation button"))b.addEventListener("click",()=>view(b.dataset.view));
+const fields=(list,after)=>{
+ const next=()=>{
+  if(!list.length){after();return}
+  const [id,text,value]=list.shift(),n=$(id);
+  n.value="";n.autocomplete="off";n.placeholder=value;
+  teach(n,text,next,value);
+ };next();
+};
+const tap=(n,fn)=>teach(n,t("Appuie sur « ","Tap “","Bësal « ")+n.textContent.trim()+(lang==="en"?"”.":" »."),fn);
+function back(fn){
+ const btn=one("#mobileTools[open] header button");
+ if(!btn)return fn();
+ teach(btn,t("Appuie sur ‹ Menu pour revenir.","Tap ‹ Menu to go back.","Bësal ‹ Menu ngir dellu."),fn);
+}
+const status=(id,txt)=>{$(id).textContent=txt;$(id).hidden=false};
+function totals(){
+ $("stockCount").textContent=stage>=1?"1":"0";
+ $("revenue").textContent=amount(stage>=3?500:0);
+ $("expenses").textContent=amount(stage>=4?200:0);
+ $("profit").textContent=amount((stage>=3?150:0)-(stage>=4?200:0));
+ $("openCashForm").hidden=stage>=2;$("closeCashForm").hidden=stage<2||stage>=5;
+ $("expectedCash").textContent=stage>=4?"5 300 FCFA":stage>=3?"5 500 FCFA":stage>=2?"5 000 FCFA":"—";
+ if(stage>=1)status("productsList",milk+" · 500 F · Stock "+(stage>=3?9:10));
+ if(stage>=2)status("cashStatus",stage>=5?t("Caisse clôturée","Register closed","Kees bi tëj na"):t("Caisse ouverte","Register open","Kees bi ubbeeku na")+" · "+$("expectedCash").textContent);
+ if(stage>=3)status("salesList",milk+" × 1 · 500 F");
+ if(stage>=4)status("expensesList",transport+" · 200 F");
+}
+function checkpoint(n){
+ stage=n;send("progress",n);totals();guide();
+}
+function guide(){
+ const openProduct=()=>{
+  const fill=()=>fields([
+    ["productName",t("Écris Lait dans Nom du produit.","Type Milk in Product name.","Bindal Meew ci turu njay bi."),milk],
+    ["productPrice",t("Saisis 500 comme prix de vente.","Enter 500 as the sale price.","Bindal 500 ci njëgu jaay bi."),"500"],
+    ["productCost",t("Saisis 350 comme prix d’achat.","Enter 350 as the purchase cost.","Bindal 350 ci njëgu jënd bi."),"350"],
+    ["productStock",t("Saisis 10 pour les dix unités en stock.","Enter 10 units in stock.","Bindal 10 ci stok bi."),"10"]
+  ],()=>tap($("productSubmit"),()=>{
+    status("productMessage",t("Produit ajouté","Product added","Yokk nañu ko")+" · "+milk+" × 10");
+    back(()=>checkpoint(1))
+  }));
+  const add=one("#mobileTools[open] nav button:nth-child(2)");if(add)tap(add,fill);else fill();
+ };
+ if(stage===0)teach(nav("products"),t("Appuie sur Produits pour ajouter du lait. Les données sont fictives.","Tap Products to add milk. This is a practice shop.","Bësal Mbir yi ngir yokk meew. Misaal rekk la."),openProduct);
+ if(stage===1)teach(nav("cash"),t("10 unités ajoutées. Appuie sur Caisse.","10 units added. Tap Register.","10 yokku na. Bësal Kees."),()=>{
+  fields([["openingAmount",t("Saisis 5000 comme fond de caisse.","Enter 5000 as opening cash.","Bindal 5000 ci kees bi."),"5000"]],()=>tap(one("#openCashForm button"),()=>{
+   status("cashStatus",t("Caisse ouverte","Register open","Kees bi ubbeeku na")+" · 5 000 F");back(()=>checkpoint(2))
+  }))
+ });
+ if(stage===2)teach(nav("sales"),t("Caisse ouverte. Appuie sur Ventes.","Register open. Tap Sales.","Kees bi ubbeeku na. Bësal Njaay."),()=>mobile()?quick():sale());
+ if(stage===3)teach(nav("expenses"),t("Vente de 500 F enregistrée. Appuie sur Dépenses.","500 F sale recorded. Tap Expenses.","Jaay nga 500 F. Bësal Génne."),()=>{
+  fields([["expenseName",t("Écris Transport dans Description.","Type Transport in Description.","Bindal Yoon ci xët wi."),transport],["expenseAmount",t("Saisis 200 pour le transport.","Enter 200 for transport.","Bindal 200 ci yoon wi."),"200"]],()=>tap(one("#expenseForm button"),()=>{
+   status("expenseMessage",transport+" · 200 F");back(()=>checkpoint(4))
+  }))
+ });
+ if(stage===4)teach(nav("cash"),t("Appuie sur Caisse pour terminer la journée.","Tap Register to close the day.","Bësal Kees ngir tëj bés bi."),()=>{
+  fields([["countedAmount",t("5 000 + 500 − 200 = 5 300 F. Saisis 5300.","5,000 + 500 − 200 = 5,300 F. Enter 5300.","5 000 + 500 − 200 = 5 300 F. Bindal 5300."),"5300"]],()=>tap(one("#closeCashForm button"),()=>{
+   status("cashStatus",t("Caisse clôturée · Écart 0 F","Register closed · Difference 0 F","Kees bi tëj na · Wuute 0 F"));back(()=>checkpoint(5))
+  }))
+ });
+ if(stage===5)teach(nav("reports"),t("Caisse clôturée. Appuie sur Rapports.","Register closed. Tap Reports.","Kees bi tëj na. Bësal Rapoor yi."),report);
+}
+function sale(){
+ fields([["saleProductSearch",t("Recherche Lait.","Search for Milk.","Seetal Meew."),milk]],()=>{
+  const b=document.createElement("button");b.type="button";b.className="record sale-product-option";b.textContent=milk+" · 500 F · Stock 10";$("saleProductResults").replaceChildren(b);
+  tap(b,()=>{b.hidden=true;teach(one("#saleForm button"),t("Vérifie la quantité 1 et Espèces, puis enregistre la vente.","Check quantity 1 and Cash, then save the sale.","Seetal lim bi 1 ak Xaalis, ba noppi nga denc njaay mi."),()=>checkpoint(3))});
+ })
+}
+function quick(){
+ const dlg=$("quickSale");dlg.innerHTML=`
+      <header>
+        <button type="button" id="qsExit" autofocus>‹ ${t("Menu","Menu","Menu")}</button>
+        <b>${label()}</b>
+        <button type="button" id="qsFavorite" aria-label="${t("Favoris","Favorites","Yi ma gën a bëgg")}">⭐</button>
+        <button type="button" id="qsVoice" aria-pressed="false" aria-label="${t("Écouter","Listen","Déglu")}">🔊</button>
+      </header>
+      <div class="qs-row">
+        <button id="qsBack" type="button" aria-label="Menu">‹</button>
+        <input type="search" id="qsQuery" autocomplete="off" enterkeyhint="search"
+          aria-label="${t("Chercher un produit","Find product","Seet mbir")}" placeholder="🔍  ${t("Chercher","Search","Seet")}">
+        <button type="button" id="qsScan" aria-label="${t("Scanner un code-barres","Scan a barcode","Jël kood bi")}"><span aria-hidden="true">📷</span> ${t("Scan","Scan","Skan")}</button>
+        <button type="button" id="qsCart" aria-label="${t("Panier ou produits","Cart or products","Panier walla mbir yi")}"></button>
+      </div>
+      <div id="qsGrid"></div>
+      <div class="qs-row qs-pages">
+        <button type="button" id="qsPrev" aria-label="${t("Précédent","Previous","Bi jiitu")}">‹</button>
+        <div><b id="qsPage"></b><button type="button" data-sb-pulse data-sama-user-text hidden></button></div>
+        <button type="button" id="qsNext" aria-label="${t("Suivant","Next","Bi ci topp")}">›</button>
+      </div>
+      <div class="qs-row qs-line">
+        <b id="qsTitle"></b>
+        <button type="button" id="qsMinus" aria-label="${t("Retirer un","Remove one","Wàññi")}">−</button>
+        <input id="qsQty" inputmode="numeric" type="number" min="0" max="1000000" aria-label="${t("Quantité","Quantity","Lim")}">
+        <button type="button" id="qsPlus" aria-label="${t("Ajouter un","Add one","Yokk")}">+</button>
+      </div>
+      <div class="qs-row qs-payment">
+        <select id="qsMethod" aria-label="${t("Paiement","Payment","Fey")}">
+          <option value="cash">💵 ${t("Espèces","Cash","Xaalis")}</option>
+          <option value="wave">🔵 Wave</option><option value="orange_money">🟠 Orange Money</option>
+          <option value="other">${t("Autre","Other","Yeneen")}</option>
+        </select>
+        <div id="qsCash">
+          <input id="qsReceived" type="number" min="0" inputmode="numeric" placeholder="${t("Reçu","Paid","Jot")}" aria-label="${t("Reçu, vide si exact","Cash, blank if exact","Xaalis bi nga jot")}">
+          <output id="qsChange" aria-label="${t("Monnaie","Change","Weccit")}"></output>
+        </div>
+      </div>
+      <button type="button" id="qsMessage" role="status" aria-live="polite"></button>
+      <button type="button" id="qsPay"><b></b><strong></strong></button>`;dlg.showModal();
+ const fit=()=>{const h=window.visualViewport?.height||innerHeight;dlg.style.setProperty("--height",h+"px");dlg.classList.toggle("compact",h<555);dlg.classList.toggle("tiny",h<360)};
+ fit();window.addEventListener("resize",fit);
+ const b=document.createElement("button");b.type="button";b.innerHTML="<span>🥛</span><b></b><strong>500 F</strong><small>Stock 10</small>";b.querySelector("b").textContent=milk;$("qsGrid").append(b);
+ $("qsPage").textContent="1 / 1";$("qsQty").value=0;$("qsCart").textContent="🛒 0";$("qsPay").firstElementChild.textContent=t("Encaisser","Charge","Fey");
+ teach(b,t("Touche le lait pour l’ajouter au panier.","Tap milk to add it to the cart.","Bësal ci meew mi ngir yokk ko ci pañe bi."),()=>{
+  b.setAttribute("aria-pressed","true");$("qsTitle").textContent=milk;$("qsQty").value=1;$("qsCart").textContent="🛒 1";$("qsPay").lastElementChild.textContent="500 F";
+  teach($("qsPay"),t("Une unité, 500 F en espèces. Appuie sur Encaisser.","One unit, 500 F in cash. Tap Charge.","Benn, 500 F ci xaalis. Bësal Fey."),()=>{
+   document.body.append(coach,finger);dlg.close();checkpoint(3)
+  })
+ })
+}
+function report(){
+ const recap=document.createElement("div");recap.className="recap";
+ for(const [key,val] of [[t("Fond initial","Opening cash","Xaalisu njàlbéen"),"5 000 F"],[t("Ventes","Sales","Njaay"),"+500 F"],[t("Dépenses","Expenses","Génne"),"−200 F"],[t("Espèces comptées","Counted cash","Xaalis bi"),"5 300 F"],[t("Écart","Difference","Wuute"),"0 F"],[milk+" · Stock","9"]]){
+  const row=document.createElement("div"),b=document.createElement("b");row.textContent=key;b.textContent=val;row.append(b);recap.append(row)
+ }
+ const end=document.createElement("button");end.id="demoFinish";end.textContent=t("Terminer la démo","Finish demo","Jeexal misaal bi");recap.append(end);$("reportsLatestActions").replaceChildren(recap);
+ teach(end,t("Bravo ! Vérifie le rapport et termine. Ta vraie caisse reste intacte.","Check the report and finish. Your real register is unchanged.","Seetal rapoor bi te jeexal. Sa kees soppeekuwul."),()=>{
+  if(embedded){send("finish");return}
+  coach.hidden=finger.hidden=true;target=null;end.textContent=t("Recommencer","Restart","Tàmbaliwaat");moving=false;target=end;advance=()=>location.reload()
+ })
+}
+
+"use strict";
+(()=>{
+  const tr=(fr,en,wo)=>({en,wo}[$("language")?.value]||fr);
+  const profile=()=>window.SamaStaffSession?.getActiveProfile?.();
+  const labels={
+    products:()=>tr("Produits","Products","Mbir yi"),
+    expenses:()=>tr("Dépenses","Expenses","Génne"),
+    cash:()=>tr("Caisse","Register","Kese"),
+    catalog:()=>tr("Chercher","Search","Seet"),
+    create:()=>tr("Ajouter","Add","Yokk"),
+    history:()=>tr("Historique","History","Jaar-jaar"),
+    expense:()=>tr("Dépense","Expense","Génne")
+  };
+  function filters(){
+    const f=$("compactFilters");
+    if(!f)return;
+    const count=[...f.querySelectorAll("input,select")].filter(n=>n.value).length;
+    f.querySelector("summary").textContent="🔎 "+tr("Filtres","Filters","Tànn")+(count?" · "+count:"");
+  }
+  $("compactFilters")?.addEventListener("input",filters);
+  $("clearReportFilters")?.addEventListener("click",()=>setTimeout(filters,0));
+  $("language")?.addEventListener("change",filters);
+  document.querySelector('[data-view="reports"]')?.addEventListener("click",filters);
+  filters();
+  if(!window.HTMLDialogElement?.prototype.showModal)return;
+  const modal=document.createElement("dialog");
+  modal.id="mobileTools";
+  const panel=id=>$(id).closest(".panel");
+  const controls={
+    products:[["catalog","🔍",panel("catalogSearch")],["create","＋",panel("productForm")]],
+    expenses:[["expense","💸",panel("expenseForm")],["history","🕘",panel("expensesList")]],
+    cash:[["status","",panel("cashStatus")],["opening","",panel("openCashForm")],["closing","",panel("closeCashForm")]]
+  };
+  let context=null;
+  const formIcons={productName:"📦",productPrice:"🏷️",productCost:"🛍️",productStock:"🔢",expenseName:"📝",expenseAmount:"💵",expensePayment:"💳",openingAmount:"💵",countedAmount:"💰"};
+  for(const [id,icon] of Object.entries(formIcons)){
+    const input=$(id),label=document.querySelector('label[for="'+id+'"]');
+    if(input.type==="number")input.inputMode="numeric";
+    if(label)label.dataset.symbol=icon;
+  }
+  function paginate(reset=false){
+    if(!context?.pager)return;
+    const {pager,key}=context;
+    const list=key==="catalog"?$("productsList"):key==="history"?$("expensesList"):null;
+    pager.hidden=!list;
+    if(!list)return;
+    if(reset)context.page=0;
+    const entries=Array.from(list.children).filter(n=>n.classList.contains("record")&&!n.hidden);
+    const step=key==="catalog"?10:Math.max(1,Math.floor(list.clientHeight/115));
+    const pages=Math.max(1,Math.ceil(entries.length/step));
+    context.page=Math.max(0,Math.min(context.page,pages-1));
+    const start=context.page*step;
+    entries.forEach((n,i)=>n.classList.toggle("mt-skip",i<start||i>=start+step));
+    pager.hidden=pages===1;
+    pager.firstElementChild.disabled=!context.page;
+    pager.lastElementChild.disabled=context.page===pages-1;
+    pager.querySelector("b").textContent=(context.page+1)+" / "+pages;
+    list.scrollTop=0;
+  }
+  function size(){
+    if(!context)return;
+    const v=window.visualViewport;
+    modal.style.setProperty("--mh",(v?.height||innerHeight)+"px");
+    modal.style.setProperty("--mt",(v?.offsetTop||0)+"px");
+    modal.classList.toggle("short",(v?.height||innerHeight)<480);
+    paginate();
+  }
+  function valid(){
+    return context&&context.person===profile()&&context.business===currentBusinessId&&
+      context.view.classList.contains("active")&&!context.view.hidden&&!$("appShell").hidden&&
+      !$("appShell").classList.contains("hidden");
+  }
+  function exit(){
+    if(!context)return;
+    const old=context;context=null;
+    if(modal.open)modal.close();
+    for(const n of modal.querySelectorAll(".mt-skip"))n.classList.remove("mt-skip");
+    for(const {node,marker} of old.slots){
+      node.classList.remove("mt-inactive");
+      node.removeAttribute("data-sheet");
+      marker.replaceWith(node);
+    }
+    modal.textContent="";
+    modal.remove();
+    document.documentElement.classList.remove("tools-open");
+  }
+  function select(key){
+    if(!valid())return exit();
+    if(!context.slots.some(s=>s.key===key))return;
+    context.key=key;
+    for(const s of context.slots){
+      s.node.classList.toggle("mt-inactive",context.kind!=="cash"&&s.key!==key);
+      if(s.tab)s.tab.setAttribute("aria-pressed",String(s.key===key));
+    }
+    if(key==="catalog")$("catalogSearch").dispatchEvent(new Event("input"));
+    paginate(true);
+  }
+  function updateCash(){
+    if(context?.kind!=="cash")return;
+    const opening=!$("openCashForm").hidden;
+    panel("openCashForm").classList.toggle("mt-inactive",!opening);
+    panel("closeCashForm").classList.toggle("mt-inactive",opening||($("closeCashForm").hidden&&$("expectedCash").textContent==="—"));
+    modal.classList.toggle("read-only",$("closeCashForm").hidden);
+  }
+  function show(kind){
+    if(context)return;
+    const view=$("view-"+kind),person=profile();
+    if(!person||!currentBusinessId||!view.classList.contains("active")||!view.getClientRects().length)return;
+    const manager=["owner","manager"].includes(person.role);
+    if(kind==="expenses"&&person.role==="cashier")return;
+    const slots=[];
+    context={kind,view,person,business:currentBusinessId,slots};
+    modal.dataset.kind=kind;
+    modal.setAttribute("aria-label",labels[kind]());
+    modal.innerHTML='<header><button type="button" autofocus>‹ Menu</button><strong></strong></header><button type="button" data-sb-pulse data-sama-user-text hidden></button><nav></nav><main></main>';
+    modal.querySelector("header strong").textContent=({products:"📦 ",cash:"💰 ",expenses:"💸 "})[kind]+labels[kind]();
+    modal.querySelector("header button").onclick=exit;
+    modal.oncancel=exit;
+    const tabs=modal.querySelector("nav");
+    for(const [key,icon,node] of controls[kind]){
+      if(["create","expense"].includes(key)&&(!manager||node.querySelector("form").hidden))continue;
+      const marker=document.createComment(key);
+      node.before(marker);
+      node.dataset.sheet=key;
+      modal.querySelector("main").append(node);
+      let tab;
+      if(kind!=="cash"){
+        tab=document.createElement("button");tab.type="button";
+        tab.textContent=icon+" "+labels[key]();
+        tab.onclick=()=>select(key);
+        tabs.append(tab);
+      }
+      slots.push({key,node,marker,tab});
+    }
+    if(kind==="products"&&manager&&purchaseAllowed()){
+      const orders=document.createElement("button");
+      orders.type="button";orders.textContent=tr("Commandes","Orders","Komànd");
+      orders.onclick=()=>{if(!valid())return exit();exit();openSupplierOrders();};
+      tabs.append(orders);tabs.classList.add("order-tabs");
+    }
+    tabs.hidden=tabs.children.length<2||kind==="cash";
+    if(kind!=="cash"){
+      const pager=document.createElement("footer");
+      pager.innerHTML='<button type="button">‹</button><b></b><button type="button">›</button>';
+      pager.firstElementChild.setAttribute("aria-label",tr("Précédent","Previous","Bi jiitu"));
+      pager.lastElementChild.setAttribute("aria-label",tr("Suivant","Next","Bi ci topp"));
+      pager.firstElementChild.onclick=()=>{context.page--;paginate()};
+      pager.lastElementChild.onclick=()=>{context.page++;paginate()};
+      modal.append(pager);context.pager=pager;context.page=0;
+    }
+    view.append(modal);
+    select(slots[0].key);
+    if(!context)return;
+    updateCash();size();
+    modal.showModal();
+    window.SamaPulse?.refresh();
+    document.documentElement.classList.add("tools-open");
+  }
+  for(const kind of Object.keys(controls)){
+    const launch=document.createElement("button");
+    launch.className="qs-launch mt-launch";
+    launch.type="button";
+    const rename=()=>{launch.textContent="⚡ "+labels[kind]()};
+    rename();$("language")?.addEventListener("change",rename);
+    launch.onclick=()=>show(kind);
+    $("view-"+kind).prepend(launch);
+    document.querySelector('[data-view="'+kind+'"]')?.addEventListener("click",()=>{
+      rename();
+      const draft=kind==="products"&&document.querySelector('[data-view="products"]')?.dataset.voiceDraft;
+      if(draft==="purchase")return;
+      if(matchMedia("(max-width:900px), (pointer:coarse)").matches)requestAnimationFrame(()=>{
+        show(kind);
+        if(draft==="create"&&context?.kind==="products")select("create");
+      });
+    });
+  }
+  window.addEventListener("sama:voice-purchase",()=>{if(context?.kind==="products")exit()});
+  window.addEventListener("sama:edit-product",()=>{if(context?.kind==="products")select("create")});
+  $("productsList").addEventListener("click",e=>{if(e.target.closest("[data-purchase-product]"))exit()},true);
+  const searchObserver=new MutationObserver(()=>{
+    if(context?.key==="catalog")$("catalogSearch").dispatchEvent(new Event("input"));
+  });
+  searchObserver.observe($("productsList"),{childList:true});
+  $("catalogSearch").addEventListener("input",()=>queueMicrotask(()=>paginate(true)));
+  new MutationObserver(()=>{if(context?.key==="history")paginate(true)}).observe($("expensesList"),{childList:true});
+  window.addEventListener("sama:profile-changed",exit);
+  window.addEventListener("resize",size);
+  window.visualViewport?.addEventListener("resize",size);
+  window.visualViewport?.addEventListener("scroll",size);
+  new MutationObserver(()=>{
+    if(context&&!valid())exit();
+  }).observe($("appShell"),{subtree:true,attributes:true,attributeFilter:["hidden","class"]});
+  const cashObserver=new MutationObserver(updateCash);
+  for(const id of ["openCashForm","closeCashForm","expectedCash"])cashObserver.observe($(id),{attributes:true,attributeFilter:["hidden"],childList:true});
+})();
+
+
+$("businessLabel").textContent=t("Boutique Démo","Practice shop","Bitigu misaal");
+$("samaConnectionStatus").textContent=t("Exercice · aucune donnée réelle","Practice only","Misaal rekk");
+$("connection").textContent=t("Démo","Demo","Misaal");
+$("samaDashboardDate").textContent=new Date().toLocaleDateString(lang==="en"?"en-GB":"fr-FR",{timeZone:"Africa/Dakar",dateStyle:"long"});
+$("view-dashboard").classList.add("cn-dashboard");
+const dash=one(".dashboard-grid"),menu=document.createElement("div");menu.className="cn-home";
+for(const [icon,name] of [["⚠️",t("Alertes stock","Stock alerts","Yégle stok")],["🕘",t("Activité","Activity","Jaar-jaar")],["📈",t("Courbe des ventes","Sales trend","Doxinu njaay")],["📊",t("Statistiques","Statistics","Xibaar yi")]]){
+ const b=document.createElement("button");b.innerHTML="<span></span><b></b>";b.firstChild.textContent=icon;b.lastChild.textContent=name;menu.append(b)
+}
+dash.after(menu);
+for(const [k,en,wo] of [["dashboard","Home","Kër"],["products","Products","Mbir yi"],["cash","Register","Kees"],["sales","Sales","Njaay"],["expenses","Expenses","Génne"],["reports","Reports","Rapoor yi"],["settings","Settings","Tànneef"],["subscription","Plans","Abonmaa"]]){
+ const n=nav(k);n.hidden=false;n.classList.remove("hidden");const span=n.querySelector("span");span.textContent=t(span.textContent,en,wo)
+}
+for(const [k,en,wo] of [["productName","Product name","Turu njay bi"],["productPrice","Sale price (FCFA)","Njëgu jaay (FCFA)"],["productCost","Purchase cost (FCFA)","Njëgu jënd (FCFA)"],["productStock","Stock quantity","Lim bi"],["openingAmount","Opening cash (FCFA)","Xaalisu njàlbéen"],["expenseName","Description","Li nga génne"],["expenseAmount","Amount","Njëg"],["countedAmount","Counted cash","Xaalis bi"],["saleProductSearch","Find product","Seet njay"]]){
+ const l=one('label[for="'+k+'"]');l.textContent=t(l.textContent,en,wo);
+}
+for(const [id,en,wo] of [["productForm","Save product","Denc njay bi"],["openCashForm","Open register","Ubbi kees bi"],["saleForm","Save sale","Denc njaay mi"],["expenseForm","Save expense","Denc génne bi"],["closeCashForm","Close register","Tëj kees bi"]]){
+ const b=one("#"+id+' [type="submit"]');b.textContent=t(b.textContent,en,wo)
+}
+for(const f of document.forms){f.setAttribute("autocomplete","off");f.reset()}
+stage=Math.min(5,Math.max(0,parseInt(cfg.get("step"),10)||0));
+totals();view("dashboard");guide();window.addEventListener("load",reveal);
+
+send("ready");</script></body></html>

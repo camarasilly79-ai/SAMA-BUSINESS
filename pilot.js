@@ -129,19 +129,12 @@
   document.addEventListener("visibilitychange",()=>{if(document.hidden)silence()});
   window.addEventListener("pagehide",silence);
   function stop(){
+    modal.classList.remove('fullTour');demoWindow=null;
     silence();refreshVoice=null;narration="";
     scope=null;stage=-1;mandatory=false;runId++;
     if(modal.open)modal.close();
     modal.replaceChildren();
   }
-  // Capture the production markup before authentication, never live customer data.
-  const forms=["productForm","openCashForm","saleForm","expenseForm","closeCashForm"];
-  const pages=["products","cash","sales","expenses","cash"];
-  const panels=forms.map(id=>el(id).closest(".panel").cloneNode(true));
-  const heads=pages.map(id=>el("view-"+id).querySelector(".page-heading").cloneNode(true));
-  const navigation=document.querySelector(".main-navigation").cloneNode(true);
-  const brand=document.querySelector(".topbar-brand").cloneNode(true);
-  const sheets=Array.from(document.querySelectorAll('link[rel="stylesheet"]'),n=>n.cloneNode(true));
   const cutoff=Date.parse("2026-12-27T00:00:00Z");
   const required=()=>state?.profile.role==="owner"&&Date.parse(currentUser?.created_at)>=cutoff;
   const passKey=()=>"sama:guide1242:"+currentUser.id;
@@ -165,6 +158,7 @@
     });
   }
   function header(title){
+    modal.classList.remove('fullTour');demoWindow=null;
     silence();refreshVoice=null;modal.replaceChildren();
     const top=create(modal,"div");top.className="guideTop";
     const name=create(top,"strong",title);name.id="practiceTitle";name.tabIndex=-1;
@@ -189,11 +183,11 @@
       if(data.sector)rememberSector(data.sector);
       if(data.done){
         passed.add(passKey());try{localStorage.setItem(passKey(),"done")}catch{}
-        pref("choice","done");pref("practice124","0");pref("skip124","0");scope.skip=false;
+        pref("choice","done");pref("tour12431","0");pref("skip124","0");scope.skip=false;
         mandatory=false;stop();draw();return;
       }
       if(!data.sector)return pickSector();
-      stage=Math.max(0,Math.min(5,parseInt(pref("practice124"),10)||0));paintDemo();
+      stage=Math.max(0,Math.min(5,parseInt(pref("tour12431"),10)||0));paintDemo();
     }catch{retry(id,finish)}
   }
   function pickSector(){
@@ -231,96 +225,34 @@
       action(modal,t("Commencer","Start","Tàmbali"),()=>{stage=0;paintDemo()},true);
     }else{stage=0;paintDemo()}
   }
+  let demoWindow=null;
   function paintDemo(){
     if(!eligible()||scope!==state)return stop();
-    const id=++runId,point=stage;
-    if(mandatory)pref("practice124",String(stage));
-    const texts=[
-      ["Ajoute du lait. Prix de vente 500 F, achat 350 F, stock 10.","Add milk. Sale price 500 F, cost 350 F, stock 10.","Dugalal meew. Jaay 500 F, jënd 350 F, stok 10."],
-      ["Ouvre la caisse avec 5 000 F.","Open the register with 5,000 F.","Ubbil kees bi ak 5 000 F."],
-      ["Sélectionne le lait et vends une unité en espèces.","Select milk and sell one unit for cash.","Tànnal meew mi, jaay benn ci xaalis."],
-      ["Enregistre 200 F de transport en espèces.","Record a cash expense of 200 F for transport.","Bindal 200 F ci njëgu yoon wi, ci xaalis."],
-      ["Compte 5 300 F et clôture la caisse.","Count 5,300 F and close the register.","Limbal 5 300 F te tëj kees bi."]
-    ];
-    const title=t("DÉMO","DEMO","MISAAL")+" · "+(stage===5?t("Bravo !","Well done!","Jërëjëf!"):(stage+1)+" / 5");
-    header(title);
-    if(stage===5){
-      create(modal,"h2",t("Caisse équilibrée","Register balanced","Kees bi jub na"));
-      create(modal,"p","5 000 F + 500 F − 200 F = 5 300 F");
-      create(modal,"p",t("Il reste 9 articles. Aucune vente, dépense ou modification de stock réelle.","9 items left. No actual sale, expense or stock change.","9 des na. Sa njaay, sa njëg ak sa stok soppeekuwul."));
-      action(modal,t("Terminer","Finish","Jeexal"),()=>{if(mandatory)void checkGuide(true);else{pref("choice","done");stop()}},true);
-      action(modal,t("Recommencer","Restart","Tàmbaliwaat"),()=>{stage=0;paintDemo()});return;
-    }
-    const instruction=create(modal,"p",t(...texts[stage]));instruction.className="guideCue";instruction.setAttribute("role","status");
-    const tools=create(modal,"div");tools.className="guideTools";
-    voiceControls((tag,value,parent=tools)=>create(parent,tag,value),lang=>texts[point][{fr:0,en:1,wo:2}[lang]||0]);
-    const frame=document.createElement("iframe");frame.title=title;
-    frame.setAttribute("sandbox","allow-same-origin");
-    frame.onload=()=>{
-      if(!currentRun(id)||!frame.isConnected||stage!==point)return;
-      const doc=frame.contentDocument;
-      if(!doc||doc.getElementById("appShell"))return;
-      for(const sheet of sheets)doc.head.append(sheet.cloneNode(true));
-      const style=doc.createElement("style");style.textContent=`
-        body{margin:0;padding:0!important}#appShell{display:block!important;min-height:0;padding:0}
-        #appShell .topbar,#appShell .main-navigation{position:static!important;transform:none!important}
-        #appShell .main-navigation{display:flex!important;overflow:auto;gap:5px;padding:6px}
-        #appShell .main-navigation button{display:flex!important;flex:1;min-width:55px;min-height:44px;flex-direction:column;align-items:center;font-size:12px}
-        #appShell .main-content{margin:0 auto;padding:10px;max-width:720px}
-        #appShell .page-heading p{display:none}#appShell .page-heading h1{font-size:18px}
-        #appShell .panel{margin-top:6px}#appShell .view.active{display:block}
-        #appShell :is(input,select){font-size:16px}#appShell .cue{outline:3px solid #c99727;outline-offset:2px}
-        #appShell [hidden]{display:none!important}`;doc.head.append(style);
-      const put=(root,tag,cls)=>{const n=doc.createElement(tag);n.className=cls;root.append(n);return n};
-      const shell=put(doc.body,"div","app-shell");shell.id="appShell";
-      const top=put(shell,"header","topbar");top.append(brand.cloneNode(true));
-      const get=k=>doc.getElementById(k);
-      get("businessLabel").textContent=t("Boutique fictive","Practice shop","Bitigu misaal");
-      const nav=navigation.cloneNode(true);shell.append(nav);
-      const view=pages[point];
-      for(const b of nav.querySelectorAll("button")){
-        const key=b.dataset.view;
-        if(!pages.includes(key)){b.remove();continue}
-        b.classList.toggle("active",key===view);b.disabled=key!==view;
-      }
-      const main=put(shell,"main","main-content"),section=put(main,"section","view active");section.id="view-"+view;
-      section.append(heads[point].cloneNode(true),panels[point].cloneNode(true));
-      const form=get(forms[point]),submit=form.querySelector('[type="submit"]');
-      const lang=el("language").value;
-      for(const n of shell.querySelectorAll("label,h1,h2,p,option,button,span,strong")){
-        if(n.childElementCount===0&&n.textContent.trim())n.textContent=window.samaTranslateLabel?.(n.textContent.trim(),lang)||n.textContent;
-      }
-      const milk=t("Lait","Milk","Meew"),ride=t("Transport","Transport","Yoon");
-      const preset=[{productName:milk,productPrice:500,productCost:350,productStock:10},{openingAmount:5000},{saleQty:1,salePayment:"cash"},{expenseName:ride,expenseAmount:200,expensePayment:"cash"},{countedAmount:5300}][point];
-      for(const [k,v] of Object.entries(preset))get(k).value=v;
-      if(point===4)get("expectedCash").textContent="5 300 FCFA";
-      for(const b of form.querySelectorAll("[data-advance]"))b.onclick=()=>{const fields=[...form.querySelectorAll("input")];fields[fields.indexOf(get(b.dataset.advance))+1]?.focus()};
-      let picked=false;
-      if(point===2){
-        const results=get("saleProductResults"),search=get("saleProductSearch");
-        search.placeholder=milk;
-        const hit=put(results,"button","record sale-product-option cue");hit.type="button";
-        put(hit,"strong","").textContent=milk;put(hit,"span","").textContent="500 FCFA";put(hit,"small","muted").textContent="Stock · 10";
-        hit.onclick=()=>{picked=true;search.value=milk;get("saleProduct").value="practice";results.hidden=true;submit.classList.add("cue")};
-        search.oninput=()=>{picked=false;results.hidden=false;submit.classList.remove("cue")};
-      }else submit.classList.add("cue");
-      const next=e=>{
-        e.preventDefault();if(!currentRun(id)||point!==stage)return;
-        if(point===2&&!picked){get("saleProductResults").querySelector("button").focus();instruction.textContent=t("Touche le produit avant de valider.","Tap the product before saving.","Bësal ci meew mi bala ngay dëggal.");return}
-        for(const [k,v] of Object.entries(preset)){
-          const field=get(k);
-          if(typeof v==="number"?field.value===""||Number(field.value)!==v:field.value.trim().toLowerCase()!==v.toLowerCase()){
-            field.focus();instruction.textContent=t("Valeur attendue","Expected value","Li ñuy laaj")+" · "+v;return;
-          }
-        }
-        stage++;paintDemo();
-      };
-      submit.onclick=next;form.onsubmit=next;
-      form.onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT")next(e)};
-    };
-    frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>';
-    modal.append(frame);
+    const id=++runId;
+    silence();modal.replaceChildren();modal.classList.add("fullTour");
+    modal.setAttribute("aria-label",demoLabel());
+    const frame=create(modal,"iframe");frame.title=demoLabel();
+    frame.setAttribute("sandbox","allow-scripts");
+    const params=new URLSearchParams({lang:el("language").value,step:String(stage)});
+    if(mandatory)params.set("required","1");
+    demoWindow={frame,id};
+    frame.src="demo-guidee.html#"+params.toString();
+    const fallback=create(modal,"button",t("Recharger la démo","Reload demo","Yeesal misaal bi"));
+    fallback.hidden=true;fallback.onclick=()=>paintDemo();
+    setTimeout(()=>{if(currentRun(id)&&!demoWindow?.ready){modal.classList.remove("fullTour");frame.remove();fallback.hidden=false;exitButton(modal)}},15000);
   }
+  window.addEventListener("message",e=>{
+    const w=demoWindow,d=e.data;
+    if(!w||!w.frame.isConnected||e.source!==w.frame.contentWindow||d?.tour!=="sama12431"||!currentRun(w.id))return;
+    if(d.event==="ready"){w.ready=true;return}
+    if(d.event==="progress"&&Number.isInteger(d.value)&&d.value===stage+1&&d.value<=5){
+      stage=d.value;if(mandatory)pref("tour12431",String(stage));return;
+    }
+    if(d.event==="exit"){if(mandatory)void logout();else stop();return}
+    if(d.event==="finish"&&stage===5){
+      if(mandatory)void checkGuide(true);else{pref("choice","done");stop()}
+    }
+  });
   modal.oncancel=e=>{e.preventDefault();if(!mandatory)stop()};
   function enforce(){
     const p=active();
