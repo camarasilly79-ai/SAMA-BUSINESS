@@ -1440,9 +1440,10 @@ async function requestWaAccount(phone,create,fullName,businessName){
  if(!phone||phone!==waAccountPhone(phone)||create&&(!fullName||!businessName))throw Error();
  if(!await waAccountReady(create))return false;
  const options={channel:"sms",shouldCreateUser:create};
- if(create)options.data={business_name:businessName,full_name:fullName};
+ if(create)options.data={...window.SamaAcquisition1245?.metadata(),business_name:businessName,full_name:fullName};
  const {error}=await supabaseClient.auth.signInWithOtp({phone,options});
  if(error)throw error;
+ if(create)window.SamaAcquisition1245?.clear();
  return true;
 }
 async function verifyWaAccount(phone,token){
@@ -1652,6 +1653,7 @@ async function signup(event) {
       options: {
         emailRedirectTo: location.origin + location.pathname,
         data: {
+          ...window.SamaAcquisition1245?.metadata(),
           business_name: businessName,
           full_name: fullName
         }
@@ -1659,6 +1661,7 @@ async function signup(event) {
     });
 
     if (error) throw error;
+    window.SamaAcquisition1245?.clear();
 
     $("authPassword").value = "";
     $("loginEmail").value = email;
@@ -11801,6 +11804,7 @@ $("backToLoginFromProfiles")?.addEventListener("click", async () => {
 
     supabaseClient.auth.onAuthStateChange(
       (event, session) => {
+        if(session?.user)window.SamaAcquisition1245?.clear();
         if (event === "PASSWORD_RECOVERY") {
           passwordRecoveryMode = true;
           showResetPassword();

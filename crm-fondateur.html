@@ -25,7 +25,7 @@ dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9db
 .segList h3{margin:0 0 6px}.segList strong{margin-bottom:10px}.segList button{margin-top:auto;background:#104c39;color:white}
 .segTag{align-self:flex-start;border-radius:8px;padding:5px 9px;background:#ffedbe;color:#704900;font-weight:bold;margin-bottom:10px}
 #deskDialog select{max-width:100%}#deskDialog .deskLine{flex-wrap:wrap;overflow-wrap:anywhere}
-</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V124.4</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V124.5</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
 <div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
 <details class="panel" id="usage124"><summary style="cursor:pointer;font-weight:800;padding:12px 0">SAMA Analytics · V124.0</summary>
 <div class="actions"><select aria-label="Période de mesure" id="usageDays"><option value="1">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select><button type="button" id="usageReload">Actualiser les mesures</button></div>
@@ -218,7 +218,62 @@ function campaignPanel(){
  if(!a.sources.length)src.append(el("p","Choisissez l’origine lors de la création de votre première fiche."));
  panel.append(src);
 }
+function origins1245(){
+ const root=section("Origine des inscriptions"),g=generation;
+ const names={tiktok:"TikTok",facebook:"Facebook",instagram:"Instagram",whatsapp:"WhatsApp",unknown:"Origine inconnue"};
+ const days=selectField(root,"Comptes créés sur la période",{7:"7 derniers jours",30:"30 derniers jours",90:"90 derniers jours",0:"Depuis la V124.5"},"30");
+ const filters=el("div"),result=el("div");root.append(filters,result);
+ root.append(el("p","Chaque compte est compté une seule fois, même avec plusieurs boutiques. Les ventes et paiements sont suivis après l’inscription. Une visite seule ne compte pas. Les liens partagés peuvent circuler entre réseaux."));
+ const links=el("details");root.append(links);links.append(el("summary","Créer et copier mes liens de campagne"));
+ const label=el("label","Code de campagne · sans donnée personnelle"),code=el("input");
+ code.value="lancement_2027";code.maxLength=40;label.append(code);links.append(label);
+ const medium=selectField(links,"Diffusion",{social:"Publication",paid_social:"Publicité",message:"Message"},"social");
+ const list=el("div");links.append(list);
+ function make(){
+ list.replaceChildren();
+ const c=code.value.trim().toLowerCase();
+ if(!/^[a-z][a-z0-9_-]{0,39}$/.test(c)||/[0-9]{6}/.test(c)){list.append(el("p","Commencez par une lettre. Utilisez a-z, chiffres, tiret ou _ et évitez les longues séries de chiffres."));return}
+ for(const [s,n] of Object.entries(names)){
+ if(s==="unknown")continue;
+ const a=el("input");a.readOnly=true;a.setAttribute("aria-label",n);
+ a.value="https://sama.elcamorgroup.com/vitrine.html?utm_source="+s+"&utm_medium="+medium.value+"&utm_campaign="+c;
+ const copy=button("Copier · "+n,async()=>{try{await navigator.clipboard.writeText(a.value);copy.textContent="Copié · "+n}catch{a.focus();a.select();copy.textContent="Copiez le lien sélectionné"}});
+ list.append(a,copy);
+ }
+ }
+ code.oninput=medium.onchange=make;make();
+ let seq=0;
+ async function refresh(){
+ const id=++seq;filters.replaceChildren();result.replaceChildren(el("p","Chargement…"));
+ try{
+ const rows=await callDesk("founder_acquisition_1245",{days:Number(days.value)},g);
+ if(!rows||!root.isConnected||id!==seq)return;
+ const campaigns=new Set(rows.map(r=>r.campaign).filter(Boolean));
+ const pick=selectField(filters,"Campagne",Object.fromEntries([["*","Toutes les campagnes"],["","Sans campagne"],...[...campaigns].sort().map(c=>[c,c])]),"*");
+ function draw(){
+ const all=rows.filter(r=>pick.value==="*"||r.campaign===pick.value);
+ result.replaceChildren();
+ const sum=(k,items=all)=>items.reduce((n,r)=>n+Number(r[k]),0);
+ metrics(result,[["Inscrits",sum("registrations")],["Confirmés",sum("confirmed")],["Boutique créée",sum("configured")],["Première vente",sum("sold")],["Paiement réel",sum("paid")]]);
+ if(!all.length){result.append(el("p","Aucune inscription pour cette sélection depuis la mise en service."));return}
+ for(const [s,n] of Object.entries(names)){
+ const group=all.filter(r=>r.source===s);if(!group.length)continue;
+ const detail=el("details"),count=sum("registrations",group);
+ detail.append(el("summary",n+" · "+count+" inscrits · "+sum("sold",group)+" avec vente · "+sum("paid",group)+" payants"));
+ for(const r of group){
+ detail.append(el("h3",[r.campaign||"Sans campagne",r.medium,r.method==="referrer"?"Site d’origine":r.method==="utm"?"Lien identifié":"Source indisponible"].filter(Boolean).join(" · ")));
+ for(const [k,t] of Object.entries({registrations:"Inscriptions",confirmed:"Comptes confirmés",configured:"Boutique créée",sold:"Première vente",paid:"Paiement réel"}))line(detail,t,r[k]);
+ }
+ result.append(detail);
+ }
+ }
+ pick.onchange=draw;draw();
+ }catch(e){if(id!==seq||g!==generation||!root.isConnected)return;if(["42501","PGRST301"].includes(e.code)){clear();return}result.replaceChildren(el("p","Données indisponibles. Actualisez pour réessayer."))}
+ }
+ days.onchange=refresh;root.append(button("Actualiser les origines",refresh));refresh();
+}
 function renderGrowth(d){
+ origins1245();
  if(!growth){section("Acquisition").append(button("Charger les données",()=>growthCall()));return}
  const attr=s=>growth.shops[s.id]||{},active=s=>!attr(s).internal&&Number(d.finance.accounts?.[s.id]?.monthly)>0;
  const shops=d.stores,n=shops.filter(active).length;
