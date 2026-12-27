@@ -497,7 +497,7 @@ const say=(text)=>{
 };
 let target=null,expected=null,advance=null,caption="",moving=false,read=false,stage=0,raf=0;
 function position(){
- if(!target||!target.isConnected)return;
+ if(!target||!target.isConnected||coach.hidden)return;
  const r=target.getBoundingClientRect(),vv=window.visualViewport;
  const y=vv?.offsetTop||0,h=vv?.height||innerHeight,w=vv?.width||innerWidth;
  const above=r.top-y+r.height/2>h/2;
@@ -699,7 +699,7 @@ function report(){
  }
  const end=document.createElement("button");end.id="demoFinish";end.textContent=t("Terminer la démo","Finish demo","Jeexal misaal bi");recap.append(end);$("reportsLatestActions").replaceChildren(recap);
  teach(end,t("Bravo ! Vérifie le rapport et termine. Ta vraie caisse reste intacte.","Check the report and finish. Your real register is unchanged.","Seetal rapoor bi te jeexal. Sa kees soppeekuwul."),()=>{
-  if(embedded&&!cfg.has("preview")){send("finish");return}
+  if(embedded){send(cfg.has("preview")?"exit":"finish");return}
   coach.hidden=finger.hidden=true;target=null;end.textContent=t("Recommencer","Restart","Tàmbaliwaat");moving=false;target=end;advance=()=>location.reload()
  })
 }
