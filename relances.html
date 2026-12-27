@@ -1,0 +1,11 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Relances · SAMA BUSINESS</title>
+<style>body{font:17px/1.5 system-ui;color:#104534;background:#eff6f1;padding:6vw}main{max-width:500px;margin:8vh auto;background:white;padding:24px;border-radius:18px}button{font:inherit;background:#104534;color:white;padding:14px;border:0;border-radius:10px}</style>
+<main><strong>SAMA BUSINESS</strong><h1>Relances par e-mail</h1><p>Tu peux arrêter les rappels de cette boutique. Les reçus de paiement restent disponibles.</p><button>Désactiver les relances · Unsubscribe · Taxawal</button><p role="status"></p></main>
+<script>
+const code=location.hash.slice(1),b=document.querySelector("button"),p=document.querySelector("[role=status]");
+if(!/^[0-9a-f-]{36}$/.test(code)){b.hidden=true;p.textContent="Utilise le lien de ton e-mail ou les paramètres de ta boutique."}
+b.onclick=async()=>{b.disabled=true;try{
+ const res=await fetch("https://pumazxowmymwmfthlbqw.supabase.co/functions/v1/sama-relances-1244?stop="+encodeURIComponent(code),{method:"POST",credentials:"omit"});
+ if(!res.ok)throw Error();p.textContent=await res.text();b.hidden=true;history.replaceState(null,"",location.pathname)
+}catch{p.textContent="Échec. Réessaie ou utilise les paramètres de ta boutique.";b.disabled=false}};
+</script></html>
