@@ -166,6 +166,7 @@
     return top;
   }
   function currentRun(id){return id===runId&&scope===state&&eligible()&&modal.open}
+  function checkpoint1250(k){if(mandatory)window.SamaJourney1250?.mark(k)}
   function retry(id,finish){
     if(!currentRun(id))return;
     header(t("Connexion nécessaire","Connection required","Jokkul ci internet"));
@@ -173,6 +174,7 @@
     action(modal,t("Réessayer","Retry","Jéemaat"),()=>checkGuide(finish),true);
   }
   async function checkGuide(finish=false){
+    checkpoint1250(finish?"confirm":"check");
     const id=++runId;
     header(t("Guide de démarrage","Getting started","Téereb ndimbal"));
     create(modal,"p",t("Vérification…","Checking…","Seet gi…"));
@@ -188,9 +190,10 @@
       }
       if(!data.sector)return pickSector();
       stage=Math.max(0,Math.min(5,parseInt(pref("tour12431"),10)||0));paintDemo();
-    }catch{retry(id,finish)}
+    }catch{if(currentRun(id))checkpoint1250(finish?"confirm_error":"check_error");retry(id,finish)}
   }
   function pickSector(){
+    checkpoint1250("sector");
     const id=++runId;
     header(t("Bienvenue","Welcome","Dalal ak jàmm")+" · "+currentBusinessName);
     create(modal,"p",t("Choisis ton secteur puis réalise la démo obligatoire. Les opérations d’essai restent fictives.","Choose a sector and complete the required practice. No real transactions are made.","Tànnal sa liggéey te def misaal bi ngir tàmbali. Misaal rekk la."));
@@ -211,7 +214,7 @@
         rememberSector(value);state.skip=false;pref("skip124","0");
         if(el("businessSettingType"))el("businessSettingType").value=value;
         stage=0;paintDemo();
-      }catch{save.disabled=false;note.textContent=t("Échec de l’enregistrement. Vérifie ta connexion et réessaie.","Could not save. Check your connection and retry.","Mënul a denc. Seetal sa jokkoo te jéemaat.")}
+      }catch{if(currentRun(id))checkpoint1250("sector_error");save.disabled=false;note.textContent=t("Échec de l’enregistrement. Vérifie ta connexion et réessaie.","Could not save. Check your connection and retry.","Mënul a denc. Seetal sa jokkoo te jéemaat.")}
     },true);
   }
   function start(invite){
@@ -235,15 +238,16 @@
     frame.setAttribute("sandbox","allow-scripts");
     const params=new URLSearchParams({lang:el("language").value,step:String(stage)});
     if(mandatory)params.set("required","1");
-    demoWindow={frame,id};
+    demoWindow={frame,id};checkpoint1250("loading");
     frame.src="demo-guidee.html#"+params.toString();
     const fallback=create(modal,"button",t("Recharger la démo","Reload demo","Yeesal misaal bi"));
     fallback.hidden=true;fallback.onclick=()=>paintDemo();
-    setTimeout(()=>{if(currentRun(id)&&!demoWindow?.ready){modal.classList.remove("fullTour");frame.remove();fallback.hidden=false;exitButton(modal)}},15000);
+    setTimeout(()=>{if(currentRun(id)&&!demoWindow?.ready){checkpoint1250("timeout");modal.classList.remove("fullTour");frame.remove();fallback.hidden=false;exitButton(modal)}},15000);
   }
   window.addEventListener("message",e=>{
     const w=demoWindow,d=e.data;
     if(!w||!w.frame.isConnected||e.source!==w.frame.contentWindow||d?.tour!=="sama12431"||!currentRun(w.id))return;
+    if(d.event==="shown"&&typeof d.value==="string"&&d.value.startsWith("d"+stage)){checkpoint1250(d.value);return}
     if(d.event==="ready"){w.ready=true;return}
     if(d.event==="progress"&&Number.isInteger(d.value)&&d.value===stage+1&&d.value<=5){
       stage=d.value;if(mandatory)pref("tour12431",String(stage));return;
@@ -448,6 +452,7 @@
       state.ready=true;state.products=products.filter(item=>item.is_active!==false&&item.sync_status!=="rejected").length;
       state.stock=products.some(item=>Number(item.stock)>0 && item.is_active!==false && item.sync_status!=="rejected");
       state.sold=sales.some(sale=>sale.sync_status!=="rejected" && !["cancelled","canceled","void"].includes(sale.status));
+      if(state.sold)window.SamaJourney1250?.stop();
       if(!state.sold)state.finished=false;
       enforce();if(first&&!state.sold&&complete())void readSector(state);
       draw();offer();

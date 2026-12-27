@@ -25,7 +25,7 @@ dialog{width:min(94%,520px);max-height:88vh;overflow:auto;border:1px solid #c9db
 .segList h3{margin:0 0 6px}.segList strong{margin-bottom:10px}.segList button{margin-top:auto;background:#104c39;color:white}
 .segTag{align-self:flex-start;border-radius:8px;padding:5px 9px;background:#ffedbe;color:#704900;font-weight:bold;margin-bottom:10px}
 #deskDialog select{max-width:100%}#deskDialog .deskLine{flex-wrap:wrap;overflow-wrap:anywhere}
-</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V124.9</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
+</style></head><body><header><div><small>ELCAMOR GROUP · ACCÈS FONDATEUR</small><h1>SAMA BUSINESS</h1><p>Administration fondateur · V125.0</p></div></header><main><p id="status" role="status" class="status"></p><section id="login" class="panel"><h2>Connexion sécurisée</h2><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Se connecter</button></form><p class="muted">Réservé au compte fondateur autorisé dans Supabase.</p></section><div id="workspace" hidden><div id="desk">
 <div class="actions"><button id="deskReload" class="primary">Actualiser le suivi</button><button id="logout">Déconnexion</button></div>
 <details class="panel" id="usage124"><summary style="cursor:pointer;font-weight:800;padding:12px 0">SAMA Analytics · V124.0</summary>
 <div class="actions"><select aria-label="Période de mesure" id="usageDays"><option value="1">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select><button type="button" id="usageReload">Actualiser les mesures</button></div>
@@ -574,6 +574,59 @@ async function getReminders(){
  }catch(e){if(g!==generation||id!==reminderSeq||tab!=="reminders")return;if(["42501","PGRST301"].includes(e.code)){clear();return}body.replaceChildren(button("Réessayer le chargement",getReminders))}
 }
 
+const milestones1250={"check":"Vérification du guide","check_error":"Échec de la vérification","sector":"Choix du secteur","sector_error":"Échec de l’enregistrement du secteur","loading":"Chargement de la démo","timeout":"Démo non chargée après 15 s","confirm":"Validation finale du guide","confirm_error":"Échec de validation du guide","d0":"Produits · ouvrir","d0_add":"Produits · ajouter","d0_productName":"Produit · nom","d0_productPrice":"Produit · prix de vente","d0_productCost":"Produit · coût d’achat","d0_productStock":"Produit · stock","d0_save":"Produit · enregistrer","d0_back":"Produit · retour au menu","d1":"Caisse · ouvrir","d1_openingAmount":"Caisse · fond initial","d1_save":"Caisse · valider l’ouverture","d1_back":"Caisse · retour au menu","d2":"Vente · ouvrir","d2_saleProductSearch":"Vente · rechercher","d2_pick":"Vente · choisir le produit","d2_save":"Vente · encaisser","d3":"Dépenses · ouvrir","d3_expenseName":"Dépense · description","d3_expenseAmount":"Dépense · montant","d3_save":"Dépense · enregistrer","d3_back":"Dépense · retour au menu","d4":"Clôture · ouvrir","d4_countedAmount":"Clôture · montant compté","d4_save":"Clôture · valider","d4_back":"Clôture · retour au menu","d5":"Rapports · ouvrir","d5_save":"Rapport · terminer la démo","products":"Boutique · accès aux produits","catalog":"Boutique · catalogue intelligent","product_form":"Boutique · fiche produit","product_submit":"Boutique · validation du produit","cash":"Boutique · accès à la caisse","cash_submit":"Boutique · demande d’ouverture","sales":"Boutique · accès aux ventes","sale_submit":"Boutique · demande d’encaissement","sale_local":"Boutique · vente locale à synchroniser"};
+function state1250(row,at){
+ const sold=row.phase==="sold",wait=!sold&&Date.parse(at)-Date.parse(row.activity)>=86400000;
+ const detail=milestones1250[row.step]||"";
+ return {sold,wait,detail,resumed:!!row.resumed,error:["check_error","timeout","sector_error","confirm_error"].includes(row.step)&&row.phase==="guide"||row.step==="sector_error"&&row.phase==="sector"};
+}
+async function journey1250(){
+ const g=generation,root=section("Où le démarrage s’arrête-t-il ?");
+ const status=el("p","Chargement des étapes…");root.append(status);
+ try{
+ const data=await callDesk("founder_journey_1250",{},g);
+ if(!root.isConnected||g!==generation)return;
+ const phases={confirm:"Confirmer le compte",shop:"Créer la boutique",sector:"Choisir le secteur",guide:"Terminer le guide",product:"Créer un produit",cash:"Ouvrir la caisse",sale:"Enregistrer une vente",sold:"Première vente réalisée"};
+ const rows=data.items.map(r=>({...r,...state1250(r,data.at)}));
+ const count=fn=>rows.filter(fn).length;
+ status.textContent="Une ligne par compte depuis le 27 décembre 2026. Les dernières actions détaillées sont disponibles à partir de la V125.0.";
+ metrics(root,[["Sans activité depuis 24 h",count(r=>r.wait)],["Parcours en cours",count(r=>!r.wait&&!r.sold)],["Reprises observées",count(r=>r.resumed)],["Première vente",count(r=>r.sold)]]);
+ root.append(el("p","Une pause de 24 h avant la première vente signale un parcours à vérifier. Une reprise correspond à deux étapes reçues à au moins 30 minutes d’intervalle. Un appareil hors ligne peut retarder ces données."));
+ const filter=selectField(root,"Parcours",{all:"Tous",wait:"En pause depuis 24 h",current:"En cours",resumed:"Avec reprise",errors:"Dernière étape en erreur",sold:"Première vente réalisée"},"all");
+ const phase=selectField(root,"Étape à terminer",{all:"Toutes les étapes",...phases},"all");
+ const out=el("div");root.append(out);
+ function draw(){
+ out.replaceChildren();
+ const selected=rows.filter(r=>(phase.value==="all"||r.phase===phase.value)&&({all:true,wait:r.wait,current:!r.wait&&!r.sold,resumed:r.resumed,errors:r.error,sold:r.sold})[filter.value]);
+ if(!selected.length){out.append(el("p","Aucun compte dans cette sélection."));return}
+ for(const [key,title] of Object.entries(phases)){
+ const group=selected.filter(x=>x.phase===key);if(!group.length)continue;
+ const block=el("details");block.open=phase.value!=="all"||key==="guide";
+ block.append(el("summary",title+" · "+group.length));
+ if(key==="guide"){
+ const buckets=new Map();
+ for(const r of group){
+ const name=r.detail||"Détail non reçu";buckets.set(name,(buckets.get(name)||0)+1);
+ }
+ for(const [label,n] of [...buckets].sort((a,b)=>b[1]-a[1]))line(block,label,n);
+ }
+ for(const r of group.sort((a,b)=>Date.parse(a.activity)-Date.parse(b.activity))){
+ const item=el("details");
+ item.append(el("summary",(r.name||"Compte sans boutique")+" · "+(r.sold?"Vente confirmée":r.wait?"En pause":"En cours")+(r.resumed?" · Reprise":"")));
+ line(item,"Dernière activité connue",date(r.activity,true));
+ line(item,"Dernier repère reçu",r.detail||"Non disponible");
+ if(r.last_at)line(item,"Repère observé le",date(r.last_at,true));
+ if(r.resumed)line(item,"Dernière reprise",date(r.resumed,true));
+ const s=dashboard.stores.find(x=>x.id===r.shop);
+ if(s)item.append(button("Fiche du commerce",()=>showShop(s,dashboard.finance.failures.find(x=>x.business_id===r.shop)?.n||0)));
+ block.append(item);
+ }
+ out.append(block);
+ }
+ }
+ filter.onchange=phase.onchange=draw;draw();
+ }catch(e){if(!root.isConnected||g!==generation)return;if(["42501","PGRST301"].includes(e.code)){clear();return}status.textContent="Étapes indisponibles. Utilisez Actualiser pour réessayer."}
+}
 async function validation1249(){
  const root=section("Du premier accès à la première vente"),g=generation;
  const status=el("p","Chargement…");root.append(status,button("Actualiser",()=>changeTab("validation")));
@@ -668,7 +721,7 @@ function renderDesk(){
  $("deskDate").textContent=dashboard?"Données du "+date(dashboard.at,true)+" · Dakar":"";
  if(crm||!dashboard)return;
  const d=dashboard,f=d.finance,p=d.pay;
- if(tab==="validation"){validation1249();return}
+ if(tab==="validation"){validation1249();journey1250();return}
  if(tab==="retention"){retention1248();return}
  if(tab==="security"){security1246();return}
  if(tab==="reminders"){getReminders();return}

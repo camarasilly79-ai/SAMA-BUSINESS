@@ -518,6 +518,12 @@ window.addEventListener("scroll",reposition,true);window.addEventListener("resiz
 window.visualViewport?.addEventListener("resize",()=>{reposition();setTimeout(reveal,150)});
 window.visualViewport?.addEventListener("scroll",reposition);
 function teach(n,text,fn,value=null){
+ if(embedded&&cfg.has("required")){
+  const code=n.matches("[data-view]")?"":n.matches("#mobileTools header button")?"_back":
+   n.matches("#mobileTools nav button")?"_add":
+   value!==null?"_"+n.id:stage===2&&n.id!=="qsPay"&&!n.matches('#saleForm button[type="submit"]')?"_pick":"_save";
+  send("shown","d"+stage+code);
+ }
  target?.classList.remove("teachTarget");
  target=n;expected=value;advance=fn;caption=text;moving=false;
  const root=n.closest("dialog[open]")||document.body;
