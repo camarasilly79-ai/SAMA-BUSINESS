@@ -16,7 +16,7 @@
   <script defer src="install.js?v=75"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
    <script src="features.js?v=117.6" defer></script>
-<script src="pilot.js?v=116.4" defer></script>
+<script src="pilot.js?v=124.2" defer></script>
 <script src="app.js?v=122.6" defer></script>
 <script src="usage124.js" defer></script>
 <script src="commerce.js?v=118.2.1" defer></script>
@@ -608,9 +608,32 @@ body [data-sb-pulse][hidden]{display:none!important}
         </div>
         <sama-install hidden></sama-install>
 
-<section id="sbPilot" hidden aria-labelledby="pilotLabel">
+<style>
+#hello124{font-size:1.08rem;font-weight:750;color:#104c39}
+#path124{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0;padding:0;list-style:none}
+#path124 li{font-size:.88rem;border-radius:9px;padding:9px;background:#f1f5f3;color:#395349}
+#path124 li.done{background:#dff5e9;color:#10563d}
+#path124 li[aria-current]{background:#104c39;color:white;box-shadow:inset 0 -3px #d7af59}
+#activity124 select,#activity124 input{width:100%;min-height:46px;margin:6px 0;padding:9px;border:1px solid #819c91;border-radius:10px;background:white;color:#123d31;font-size:16px}
+#note124:empty{display:none}#note124{color:#77451a}
+#sbPilot #pilotMeter{width:100%;accent-color:#146448}
+.guide124{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#eff8f3;border-left:4px solid #ca9e44;padding:12px;border-radius:12px;margin:8px 0;color:#123e30}
+.guide124[hidden]{display:none!important}.guide124 span{flex:1 1 190px}.guide124 button{min-height:44px;width:auto;white-space:normal}
+</style>
+<section id="sbPilot" data-sama-user-text hidden aria-labelledby="pilotLabel">
   <div class="sb-start-head"><strong id="pilotLabel">Premiers pas</strong><a href="guide.html" class="sb-start-link">Guide de démarrage</a></div>
   <div id="pilotBody" hidden>
+        <div id="start124" data-sama-user-text>
+      <p id="hello124"></p>
+      <ol id="path124"></ol>
+      <div id="activity124" hidden>
+        <label for="kind124" id="label124"></label>
+        <select id="kind124"></select>
+        <input type="text" id="other124" maxlength="100" hidden>
+        <button type="button" id="skip124" class="secondary-button"></button>
+      </div>
+      <p id="note124" role="status"></p>
+    </div>
     <p id="pilotProgress"></p><progress id="pilotMeter" max="3" value="0" aria-labelledby="pilotProgress"></progress>
     <h2 id="pilotTitle"></h2><p id="pilotTip"></p>
     <div class="sb-start-actions"><button type="button" id="pilotNext"></button><button type="button" id="pilotLater" class="secondary-button">Plus tard</button></div>

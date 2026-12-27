@@ -239,7 +239,7 @@
   const launch=el("demoLaunch");
   launch.onclick=()=>start(false);
   function offer(){
-    if(!eligible()||!state.ready||modal.open||pref("choice")||!firstWeek()||!el("view-dashboard").classList.contains("active")||document.hidden)return;
+    if(!eligible()||!state.ready||state.sold||state.later||modal.open||pref("choice")||!firstWeek()||!el("view-dashboard").classList.contains("active")||document.hidden)return;
     start(true);
   }
   new MutationObserver(()=>{if(scope&&!eligible())stop();if(!scope)offer()})
@@ -247,35 +247,144 @@
   new MutationObserver(offer).observe(el("view-dashboard"),{attributes:true,attributeFilter:["class"]});
   document.addEventListener("visibilitychange",offer);
   document.addEventListener("close",offer,true);
-  function draw(){
-    const lang=el("language")?.value||"fr",t=copy[lang]||copy.fr;
+  const sectors=[
+    ["Boutique alimentaire","Grocery shop","Bitiku lekk"],
+    ["Supérette","Mini-market","Siperet"],
+    ["Cosmétiques","Beauty products","Li ñuy taarale"],
+    ["Habillement","Clothing","Yére"],
+    ["Téléphonie et accessoires","Phones and accessories","Telefon ak ay jumtukaayam"],
+    ["Quincaillerie","Hardware","Jumtukaayi tabax"],
+    ["Restauration","Food service","Togg ak jaay lekk"],
+    ["Autre","Other","Yeneen"]
+  ];
+  const live=s=>s===state&&s.business===currentBusinessId&&active()===s.profile;
+  function rememberSector(value){
+    state.sector=value;
+    pref("sector124",value||"-");
+  }
+  async function readSector(s){
+    if(!s||!live(s)||s.sold||s.profile.role!=="owner"||s.busy||s.checked)return;
+    const cached=pref("sector124");
+    if(cached&&cached!=="-")s.sector=cached;
+    s.skip=pref("skip124")==="1";
+    if(navigator.onLine===false||!window.SamaStaff?.getBusinessProfile)return;
+    s.checked=true;s.reading=true;
+    try{
+      const result=await window.SamaStaff.getBusinessProfile();
+      if(!live(s))return;
+      if(!result?.business||result.business.id!==s.business)throw Error();
+      rememberSector((result.business.business_type||"").trim());
+    }catch{if(live(s))s.checked=false}
+    finally{if(live(s)){s.reading=false;draw()}}
+  }
+  window.addEventListener("online",()=>{if(state?.ready){void readSector(state);draw()}});
+  window.addEventListener("offline",()=>{if(state?.ready)draw()});
+  function options124(){
+    const select=el("kind124"),other=el("other124");
+    if(select.dataset.lang!==el("language").value||select.dataset.business!==state.business||select.dataset.profile!==String(state.profile.id)){
+      const same=select.dataset.business===state.business&&select.dataset.profile===String(state.profile.id);select.dataset.profile=String(state.profile.id);
+      const prev=same?select.value:"";
+      if(!same)other.value="";
+      select.replaceChildren(new Option(t("Choisir une activité","Choose a sector","Tànnal sa liggéey"),""));
+      sectors.forEach((v,i)=>select.add(new Option(t(...v),String(i))));
+      select.value=prev;select.dataset.lang=el("language").value;select.dataset.business=state.business;
+    }
+    other.hidden=select.value!==String(sectors.length-1);
+    other.placeholder=t("Précise ton activité","Enter your sector","Waxal sa liggéey");
+    other.setAttribute("aria-label",other.placeholder);
+    el("label124").textContent=t("Secteur d’activité","Business sector","Sa liggéey");
+    el("skip124").textContent=t("Continuer sans préciser","Skip this step","Kontine te bañ koo tànn");
+    select.disabled=other.disabled=el("skip124").disabled=!!state.busy;
+  }
+  el("kind124").onchange=()=>{if(state){state.error=false;options124();draw()}};
+  el("other124").oninput=()=>{if(state){state.error=false;draw()}};
+  el("skip124").onclick=()=>{
+    if(!eligible()||state.busy||state.profile.role!=="owner")return;
+    state.skip=true;pref("skip124","1");draw();
+  };
+  async function saveSector(){
+    const s=state,index=el("kind124").value;
+    if(!eligible()||s.busy||s.reading||s.profile.role!=="owner"||!subscriptionAllowsNewWrites(currentSubscription))return;
+    const value=index===""?"":el("other124").hidden?sectors[Number(index)]?.[0]:el("other124").value.trim();
+    if(!value){el(index===""?"kind124":"other124").focus();return}
+    s.busy=true;s.error=false;draw();
+    try{
+      const result=await window.SamaStaff.updateBusinessProfile({business_type:value});
+      if(!live(s))return;
+      if(result?.business?.id!==s.business||result.business.business_type!==value)throw Error();
+      rememberSector(value);
+      const field=el("businessSettingType");if(field&&!field.value)field.value=value;
+    }catch{if(live(s))s.error=true}
+    finally{if(live(s)){s.busy=false;draw()}}
+  }
+  const hints=["products","cash","sales"].map(view=>{
+    const bar=document.createElement("aside"),hint=document.createElement("span"),go=document.createElement("button");
+    bar.hidden=true;bar.className="guide124";bar.setAttribute("data-sama-user-text","");
+    go.type="button";go.onclick=()=>{if(eligible())el("pilotNext").click()};
+    bar.append(hint,go);el("view-"+view)?.prepend(bar);
+    return {view,bar,hint,go};
+  });
+  function paintGuide(){
+    const lang=el("language")?.value||"fr",words=copy[lang]||copy.fr;
     for(const link of document.querySelectorAll(".sb-start-link")){
-      link.textContent=t[0];link.href="guide.html#"+lang;
+      link.textContent=words[0];link.href="guide.html#"+lang;
     }
     launch.textContent="▶ "+demoLabel();
-    const box=el("sbPilot");
-    box.hidden=!state?.ready||state.profile!==active()||!firstWeek();
+    const box=el("sbPilot"),body=el("pilotBody"),next=el("pilotNext"),later=el("pilotLater");
+    for(const {bar} of hints)bar.hidden=true;
+    box.hidden=!state?.ready||!live(state)||!["owner","manager"].includes(state.profile.role)||
+      (state.sold&&!state.finished);
     if(box.hidden)return;
-    const role=state.profile.role, allowed=subscriptionAllowsNewWrites(currentSubscription);
-    const guided=!state.sold && (role==="owner"||role==="manager") && (allowed||role==="owner");
-    el("pilotLabel").textContent=t[1];
-    el("pilotResume").hidden=!guided||!state.later;
-    el("pilotResume").textContent=t[3];
-    el("pilotBody").hidden=!guided||state.later;
-    if(!guided||state.later)return;
-    const open=state.status==="open";
-    const step=state.status==="closed"?8:!allowed?11:!state.stock?(state.products?10:5):state.status==="unknown"?9:open?7:6;
-    const count=Number(state.stock)+Number(open);
-    el("pilotProgress").textContent=t[4]+" · "+count+"/3";
-    el("pilotMeter").value=count;
-    el("pilotMeter").hidden=el("pilotProgress").hidden=[8,11].includes(step);
-    const [title,tip,label]=t[step];
+    const s=state,owner=s.profile.role==="owner",allowed=subscriptionAllowsNewWrites(currentSubscription);
+    if(!allowed&&!owner){box.hidden=true;return}
+    const done=s.sold,open=s.status==="open",sector=owner&&!s.skip;
+    const choose=sector&&!s.sector&&!done&&allowed&&s.status!=="closed";
+    el("pilotLabel").textContent=words[1];
+    el("pilotResume").hidden=!s.later;
+    el("pilotResume").textContent=words[3];body.hidden=s.later;
+    if(s.later)return;
+    el("hello124").textContent=done?t("Bravo, première vente enregistrée !","Your first sale is recorded!","Ndokkale, bind nga sa njaay mu jëkk !"):
+      t("Bienvenue","Welcome","Dalal ak jàmm")+" · "+(currentBusinessName||"SAMA BUSINESS");
+    const step=done?0:s.status==="closed"?8:!allowed?11:choose?12:!s.stock?(s.products?10:5):s.status==="unknown"?9:open?7:6;
+    const steps=[
+      [t("Activité","Sector","Liggéey"),!!s.sector,[12]],
+      [t("Produit en stock","Stock ready","Stok bi"),s.stock,[5,10]],
+      [t("Caisse ouverte","Register open","Kees bi ubbeeku na"),open,[6,9]],
+      [t("Première vente","First sale","Njaay mu jëkk"),done,[7]]
+    ];
+    if(!sector||done&&!s.sector)steps.shift();
+    const path=el("path124");path.replaceChildren();
+    steps.forEach(([name,ok,ids],i)=>{
+      const li=document.createElement("li");li.textContent=(ok||done?"✓ ":(i+1)+" · ")+name;
+      if(ok||done)li.className="done";
+      if(ids.includes(step))li.setAttribute("aria-current","step");
+      path.append(li);
+    });
+    const meter=el("pilotMeter"),count=done?steps.length:steps.filter(x=>x[1]).length;
+    meter.max=steps.length;meter.value=count;
+    el("pilotProgress").textContent=words[4]+" · "+count+"/"+steps.length;
+    meter.hidden=el("pilotProgress").hidden=step===11;
+    el("activity124").hidden=!choose;
+    if(choose)options124();
+    el("note124").textContent=!choose?"":s.error||navigator.onLine===false?
+      t("Connexion nécessaire pour enregistrer l’activité. Tu peux passer cette étape et la compléter dans Paramètres.","Connect to save your sector, or skip and complete it in Settings.","Jokkul ci internet ngir aar sa liggéey, walla nga kontine te mottali ko ci Paramètres."):s.reading?t("Vérification…","Checking…","Seet gi…"):"";
+    const [title,tip,label]=done?[t("Vente enregistrée","Sale recorded","Njaay bi bind na"),t("Retrouve le détail dans les ventes. Hors ligne, la synchronisation se fera à la reconnexion.","View the details in Sales. Offline sales sync when you reconnect.","Seetal ci Njaay yi. Soo jokkoowaat, dina yónnee sa njaay."),t("Voir les ventes","View sales","Seet njaay yi")]:
+      choose?[t("Que vends-tu ?","What do you sell?","Lan ngay jaay ?"),t("Choisis ton activité principale. Tu pourras la modifier dans Paramètres.","Select your main activity. You can change it in Settings.","Tànnal sa liggéey bu ëpp solo. Mën nga koo soppi ci Paramètres."),t("Enregistrer et continuer","Save and continue","Aar te kontine")]:words[step];
     el("pilotTitle").textContent=title;el("pilotTip").textContent=tip;
-    el("pilotNext").textContent=label;el("pilotLater").textContent=t[2];
-    el("pilotNext").dataset.target=["products","cash","sales","reports","cash","products","subscription"][step-5];
+    next.disabled=!!(choose&&(s.reading||s.busy||navigator.onLine===false));
+    next.textContent=s.busy?t("Enregistrement…","Saving…","Aar gi…"):label;
+    later.textContent=done?t("Terminer","Finish","Jeexal"):words[2];
+    next.dataset.target=done?"sales":choose?"sector":["products","cash","sales","reports","cash","products","subscription"][step-5];
+    if(!choose&&allowed&&step!==8)for(const {view,bar,hint,go} of hints){
+      bar.hidden=false;
+      hint.textContent=done?el("hello124").textContent:view===next.dataset.target?tip:title;
+      go.hidden=done||view===next.dataset.target;go.textContent=label;
+    }
   }
+  function draw(){paintGuide()}
   function defer(value){
     if(!state||active()!==state.profile)return;
+    if(state.sold){state.finished=false;draw();return}
     state.later=value;
     try{if(value)localStorage.setItem(key(),"later");else localStorage.removeItem(key())}catch{}
     draw();el(value?"pilotResume":"pilotNext").focus();
@@ -285,25 +394,36 @@
   el("pilotNext").onclick=()=>{
     if(!state||state.business!==currentBusinessId||state.profile!==active())return;
     draw();
-    if(el("pilotBody").hidden)return;
+    if(el("sbPilot").hidden||el("pilotBody").hidden||!eligible())return;
     const target=el("pilotNext").dataset.target;
+    if(target==="sector"){void saveSector();return}
     const button=document.querySelector('[data-view="'+target+'"]');
     if(!button||button.hidden||button.disabled)return;
     button.click();
     const section=el("view-"+target);
     if(section&&!section.hidden){
-      section.tabIndex=-1;section.focus({preventScroll:true});section.scrollIntoView({block:"start"});
+      const field=target==="products"&&state.products===0?el("productName"):target==="cash"&&state.status==="none"?el("openingAmount"):target==="sales"&&!state.sold?(el("posHub")?.hidden?el("saleProductSearch"):el("posSearch")):null;
+      const destination=field?.getClientRects?.().length?field.closest("form")||field:section;
+      destination.tabIndex=-1;destination.focus({preventScroll:true});destination.scrollIntoView({block:"start"});
     }
   };
   window.addEventListener("sama:profile-changed",()=>{clearTimeout(timer);stop();state=null;draw()});
   el("language")?.addEventListener("change",draw);
   document.addEventListener("DOMContentLoaded",draw);
+  window.addEventListener("sama:sale-recorded",e=>{
+    if(!state?.ready||!eligible()||state.sold||state.later||state.profile!==e.detail?.profile)return;
+    state.finished=true;state.sold=true;draw();
+  });
   window.SamaPilot={
     inventory(b,p,products,sales){
       if(!ensure(b,p))return;
-      state.ready=true;state.products=products.length;
+      const first=!state.ready;
+      state.ready=true;state.products=products.filter(item=>item.is_active!==false&&item.sync_status!=="rejected").length;
       state.stock=products.some(item=>Number(item.stock)>0 && item.is_active!==false && item.sync_status!=="rejected");
-      state.sold=sales.length>0;draw();offer();
+      state.sold=sales.some(sale=>sale.sync_status!=="rejected" && !["cancelled","canceled","void"].includes(sale.status));
+      if(!state.sold)state.finished=false;
+      if(first&&!state.sold)void readSector(state);
+      draw();offer();
     },
     cash(b,p,status){if(ensure(b,p)){state.status=status;draw()}}
   };
