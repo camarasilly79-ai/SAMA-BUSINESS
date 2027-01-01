@@ -6,7 +6,7 @@ test("V125.1 • reprise sans répéter les opérations déjà terminées",()=>{
  for(const [i,n] of [[0,0],[1,1],[2,2],[3,3],[4,3],[5,3],["",0]])assert.equal(resume(()=>i),n);
 });
 test("V125.1 • bénéfice et absence de dépense dans le parcours court",()=>{
- const totals=new Function("stage","$","amount","status","milk","t","transport",part(demo,"function totals()","function checkpoint(")+"totals()");
+ const totals=new Function("stage","$","amount","status","milk","t","transport",part(demo,"const sample=","function usable()")+part(demo,"function totals()","function checkpoint(")+"totals()");
  const nodes={},el=k=>nodes[k]??={};
  for(const [stage,value] of [[3,150],[5,-50]]){
   totals(stage,el,x=>x,()=>{},"lait",x=>x,"transport");
@@ -37,4 +37,19 @@ test("V125.1 • le bénéfice est distingué des dépenses dans le suivi",()=>{
  for(const file of ["journey1250.js","crm-fondateur.html"])assert.ok(fs.readFileSync(file,"utf8").includes('"d3_profit"'));
  assert.match(demo,/profitFinish"\?"_profit"/);
  assert.match(pilot,/if\(mandatory\).*params.set\("express","1"\)/);
+});
+test("V125.3 • saisie libre et exemples sans clavier",()=>{
+ const code=part(demo,"const sample=","function updateNext()")+part(demo,"function commitField()","nextField.onclick=");
+ const run=new Function("id","value","expected","type","min",`let milk,transport,steps=0,moving=false;
+ const target={id,value,type,min,get valueAsNumber(){return this.value===""?NaN:Number(this.value)},blur(){}},proceed=()=>steps++;
+ `+code+"commitField();return {milk,transport,steps,sample}");
+ for(const name of ["Riz","Lait caillé","🍌","Xale & fils"]){
+  const r=run("productName",name,"Lait","text");
+  assert.equal(r.milk,name);assert.equal(r.steps,1);
+ }
+ assert.equal(run("expenseName","Taxi","Transport","text").transport,"Taxi");
+ assert.equal(run("productName","  ","Meew","text").milk,"Meew");
+ assert.equal(run("productPrice","1250","500","number","1").sample.productPrice,1250);
+ assert.equal(run("productCost","0","350","number","0").sample.productCost,0);
+ assert.equal(run("productStock","0","10","number","0").sample.productStock,10);
 });
