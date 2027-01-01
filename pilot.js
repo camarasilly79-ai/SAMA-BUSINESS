@@ -238,6 +238,8 @@
     frame.setAttribute("sandbox","allow-scripts");
     const params=new URLSearchParams({lang:el("language").value,step:String(stage)});
     if(mandatory){params.set("required","1");params.set("express","1")}
+    params.set("voice",pref("guideVoice")==="0"?"0":"1");
+    frame.setAttribute("allow","autoplay");
     demoWindow={frame,id};checkpoint1250("loading");
     frame.src="demo-guidee.html#"+params.toString();
     const fallback=create(modal,"button",t("Recharger la démo","Reload demo","Yeesal misaal bi"));
@@ -247,6 +249,7 @@
   window.addEventListener("message",e=>{
     const w=demoWindow,d=e.data;
     if(!w||!w.frame.isConnected||e.source!==w.frame.contentWindow||d?.tour!=="sama12431"||!currentRun(w.id))return;
+    if(d.event==="voice"&&typeof d.value==="boolean"){pref("guideVoice",d.value?"1":"0");return}
     if(d.event==="shown"&&typeof d.value==="string"&&d.value.startsWith("d"+stage)){checkpoint1250(d.value);return}
     if(d.event==="ready"){w.ready=true;w.last=mandatory&&d.value===4?3:5;return}
     if(d.event==="progress"&&Number.isInteger(d.value)&&w.ready&&d.value===stage+1&&d.value<=w.last){
