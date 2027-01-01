@@ -114,7 +114,7 @@
       li+li{margin-top:7px}li::marker{font-weight:bold}
       .compact{padding:0;border:0;background:none}.compact header{display:none}
       .compact button:first-child{padding:0;background:none;color:#115342;text-decoration:underline}
-    </style><section><header><img alt="" src="assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png"><div><strong></strong><span></span></div></header>
+    </style><section><header><img alt="" src="assets/sama-business-2027.png"><div><strong></strong><span></span></div></header>
     <footer><button type="button" aria-controls="steps"></button><button type="button"></button></footer>
     <ol id="steps" hidden></ol></section>`;
     const find = selector => root.querySelector(selector);

@@ -1,4 +1,4 @@
-const CACHE = "sama-business-shell-mobile-v125.4";
+const CACHE = "sama-business-shell-mobile-v125.5";
 
 const BASE = self.registration.scope;
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
@@ -13,7 +13,7 @@ const CORE_FILES = [
   "./demo-guidee.html",
   "./terms.html",
   "./privacy.html",
-  "./install.js?v=75",
+  "./install.js?v=125.5",
   "./styles.css?v=release88",
   "./features.js?v=117.6",
   "./usage124.js",
@@ -39,10 +39,10 @@ const CORE_FILES = [
   "./announcements.css?v=8",
   "./announcements.js?v=8",
   "./contact.js?v=8",
-  "./manifest.webmanifest",
+  "./manifest.webmanifest?v=125.5",
   "./assets/icon.svg",
   "./assets/sama-business-logo.svg",
-  "./assets/clean_modern_app_icon_style_logo_on_a_white_backgr.png"
+  "./assets/sama-business-2027.png"
 ];
 
 const shell=new URL("./index.html",BASE).href;
