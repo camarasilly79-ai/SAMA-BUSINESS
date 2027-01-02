@@ -19,7 +19,7 @@
 <script src="journey1250.js?v=125.1" defer></script>
 <script src="pilot.js?v=125.4" defer></script>
 <script src="acquisition1245.js?v=124.5" defer></script>
-<script src="app.js?v=125.5-sms13" defer></script>
+<script src="app.js?v=125.5-sms14" defer></script>
 <script src="catalog1243.js?v=125.2" defer></script>
 <script src="usage124.js" defer></script>
 <script src="retention1248.js?v=124.8" defer></script>
@@ -254,6 +254,22 @@ html:has(#practice114.fullTour[open]){overflow:hidden}
 .rem1244 p{margin:7px 0}.rem1244 button{margin:6px 8px 0 0;width:auto;padding:10px 14px;min-height:44px;border:0;border-radius:11px;color:white;background:#104c39;font:650 15px system-ui;white-space:normal}
 .rem1244 button.secondary-button{color:#104c39;background:#e2efe8}
 #prefs1244 label{display:flex;gap:12px;align-items:flex-start;cursor:pointer}#prefs1244 input{width:24px;height:24px;min-height:24px;flex:none;accent-color:#104c39}#prefs1244 small{display:block;margin-top:8px}
+#waAccountSection{min-width:0;overflow-wrap:anywhere}
+#waAccountSection [hidden]{display:none!important}
+#waAccountSection input,#waAccountSection select{font-size:16px;max-width:100%;min-height:46px}
+#waAccountSection button{min-height:44px;white-space:normal;line-height:1.3}
+#waAccountSection #sms14Language{display:block;width:auto;margin:0 0 12px auto;padding:5px 12px;color:#104c39;background:#f0f8f4;border:1px solid #b2d6c7;border-radius:12px}
+#waAccountSection .muted{line-height:1.45;font-size:14px;margin:10px 0 16px;color:#36574b}
+#waAccountSection #waAccountCode{font-variant-numeric:tabular-nums;letter-spacing:.18em;font-size:20px;text-align:center}
+#waAccountSection #sms14Time{margin:8px 0 12px;padding:9px 6px;border-radius:9px;text-align:center;background:#e7f6ee;color:#104c39;font-weight:650;font-variant-numeric:tabular-nums}
+#sms14Pwd{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;margin-bottom:12px}
+#sms14Pwd label{grid-column:1/-1;margin:0}
+#waAccountSection #sms13Password{margin:0;min-width:0;width:100%}
+#waAccountSection #sms14Reveal{font-size:14px;color:#104c39;background:#e7f6ee;border-radius:10px;padding:8px;width:auto;margin:0;border:0}
+#waAccountSection #sms14Resend:disabled{opacity:1;color:#53685f;cursor:default}
+#waAccountSection #waAccountMessage:empty{display:none}
+#waAccountSection #waAccountMessage{font-size:15px;line-height:1.45}
+#waAccountSection #waAccountSubmit:disabled{opacity:.65}
 </style></head>
 
 <body>
