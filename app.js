@@ -1456,99 +1456,132 @@ function waAccountPhone(raw){
  if(/^2217\d{8}$/.test(n))n="+"+n;
  return /^\+2217\d{8}$/.test(n)?n:"";
 }
-async function waAccountReady(create){
+async function sms13Ready(){
  const opts={cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(6500)};
  const [service,auth]=await Promise.all([
   fetch(SUPABASE_URL+"/functions/v1/sama-orange-otp",opts),
   fetch(SUPABASE_URL+"/auth/v1/settings",{...opts,headers:{apikey:SUPABASE_KEY}})
  ]);
- if(!service.ok||!auth.ok)return false;
+ if(!service.ok||!auth.ok)return {};
  const hook=await service.json(),settings=await auth.json();
- return hook.enabled===true&&settings.external?.phone===true&&(!create||settings.disable_signup===false);
+ const active=hook.enabled===true&&settings.external?.phone===true&&settings.phone_autoconfirm===false;
+ return {signup:active&&settings.disable_signup===false,recovery:active&&hook.recoveryEnabled===true,phone:settings.external?.phone===true};
 }
-async function requestWaAccount(phone,create,fullName,businessName){
- if(!phone||phone!==waAccountPhone(phone)||create&&(!fullName||!businessName))throw Error();
- if(!await waAccountReady(create))return false;
- const options={channel:"sms",shouldCreateUser:create};
- if(create)options.data={...globalThis.SamaAcquisition1245?.metadata(),business_name:businessName,full_name:fullName};
- const {error}=await supabaseClient.auth.signInWithOtp({phone,options});
- if(error)throw error;
- if(create)globalThis.SamaAcquisition1245?.clear();
- return true;
-}
-async function verifyWaAccount(phone,token){
- if(!phone||!/^\d{6,10}$/.test(token))throw Error();
- // Supabase utilise le type sms pour valider un OTP téléphonique, canal SMS.
- const {data,error}=await supabaseClient.auth.verifyOtp({phone,token,type:"sms"});
- if(error||!data?.session||!data.user?.id)throw Error();
- currentUser=data.user;
- await loadUserBusiness();
+async function sms13Recover(payload){
+ const response=await fetch(SUPABASE_URL+"/functions/v1/sama-orange-otp?flow=recovery",{
+  method:"POST",cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(12000),
+  headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify(payload)
+ });
+ if(!response.ok)throw Error();
+ return response.json();
 }
 function setupWaAccount(){
  const form=$("waAccountForm"),phone=$("waAccountNumber"),code=$("waAccountCode");
- if(!form)return;
- const submit=$("waAccountSubmit"),back=$("waAccountBack"),edit=$("waAccountEdit");
- let create=false,pending="",busy=false,until=0;
- const say=(fr,en,wo,bad=false)=>setMessage("waAccountMessage",offlineCopy(fr,en,wo),bad);
- function stage(number){
-  pending=number;code.value="";code.required=!!number;code.disabled=!number;
-  $("waAccountChallenge").hidden=!number;edit.hidden=!number;
-  phone.readOnly=!!number;
-  $("waName").readOnly=$("waBusiness").readOnly=!!number;
-  submit.textContent=number?offlineCopy("Vérifier le code","Verify code","Seet kood bi"):offlineCopy("Recevoir le code par SMS","Send code via SMS","Jot kood bi ci SMS");
-  setMessage("waAccountMessage","");
+ if(!form||form.dataset.sms13)return;
+ form.dataset.sms13="1";
+ const submit=$("waAccountSubmit"),back=$("waAccountBack"),edit=$("waAccountEdit"),signup=$("waSignup"),recover=$("waLogin");
+ const t=offlineCopy;
+ signup.hidden=recover.hidden=true;
+ signup.style.display=recover.style.display="none";
+ $("forgotPasswordForm").insertBefore(recover,$("backToLogin"));
+ recover.dataset.samaUserText="";
+ const pwdLabel=document.createElement("label"),pwd=document.createElement("input");
+ pwd.id="sms13Password";pwdLabel.htmlFor=pwd.id;pwd.type="password";pwd.autocomplete="new-password";pwd.minLength=12;pwd.maxLength=72;
+ $("waAccountFields").append(pwdLabel,pwd);
+ let mode="",pending="",challenge="",busy=false,until=0,expires=0,lastSignup="";
+ const say=(msg,bad=false)=>setMessage("waAccountMessage",msg,bad);
+ const disabled=()=>say(t("SMS indisponible. Utilisez l’e-mail.","SMS unavailable. Use email.","SMS doxagul. Jëfandikool imeel."),true);
+ function syncRetry(){
+  if(mode!=="signup"||pending)return;
+  const retry=!!lastSignup&&waAccountPhone(phone.value)===lastSignup;
+  pwd.disabled=pwd.hidden=pwdLabel.hidden=retry;pwd.required=!retry;
+  if(retry)pwd.value="";
+  submit.textContent=retry?t("Renvoyer le code d’inscription","Resend sign-up code","Yónneewaat koodu bindu"):t("Recevoir le code par SMS","Send code via SMS","Jot kood bi ci SMS");
  }
- for(const id of ["waLogin","waSignup"])$(id).onclick=async()=>{
+ phone.addEventListener("input",syncRetry);
+ function stage(number){
+  pending=number;const signupMode=mode==="signup";
+  const needPassword=signupMode?!number:!!number;
+  pwd.value=code.value="";pwd.disabled=pwd.hidden=pwdLabel.hidden=!needPassword;pwd.required=needPassword;
+  pwdLabel.textContent=signupMode?t("Mot de passe (12 caractères minimum)","Password (12 characters minimum)","Baatu jàll (12 araf walla lu ko ëpp)"):t("Nouveau mot de passe (12 caractères minimum)","New password (12 characters minimum)","Baatu jàll bu bees (12 araf walla lu ko ëpp)");
+  code.disabled=!number;code.required=!!number;code.pattern=signupMode?"[0-9]{6,10}":"[0-9]{8}";code.maxLength=signupMode?10:8;
+  $("waAccountChallenge").hidden=edit.hidden=!number;
+  phone.readOnly=$("waName").readOnly=$("waBusiness").readOnly=!!number;
+  submit.textContent=!number?t("Recevoir le code par SMS","Send code via SMS","Jot kood bi ci SMS"):signupMode?t("Vérifier le code","Verify code","Seet kood bi"):t("Changer mon mot de passe","Change my password","Soppi sama baatu jàll");
+  syncRetry();say("");
+ }
+ async function refresh(){
+  try{
+   const ready=await sms13Ready();if(!ready)return;
+   for(const [btn,ok] of [[signup,ready.signup],[recover,ready.recovery]]){
+    btn.hidden=!ok;btn.style.display=ok?"":"none";
+   }
+   recover.textContent=t("Récupérer mon compte par SMS","Recover account by SMS","Jotaat sama kont ci SMS");
+   if(ready.phone){
+    const field=$("loginEmail");field.type="text";field.autocomplete="username";
+    const label=document.querySelector('label[for="loginEmail"]');label.dataset.samaUserText="";
+    label.textContent=t("Adresse e-mail ou téléphone","Email or phone","Imeel walla telefon");
+   }
+  }catch{}
+ }
+ refresh();window.addEventListener("online",refresh);$("language")?.addEventListener("change",refresh);
+ for(const [button,next] of [[signup,"signup"],[recover,"recovery"]])button.onclick=()=>{
   if(busy)return;
-  const creating=id==="waSignup",message=creating?"signupMessage":"loginMessage";
-  const section=$(creating?"signupSection":"loginSection");
-  busy=true;$(id).disabled=true;
-  setMessage(message,offlineCopy("Vérification de SMS…","Checking SMS…","Seet SMS…"));
-  let available=false;
-  try{available=await waAccountReady(creating)}catch{}
-  finally{busy=false;$(id).disabled=false}
-  if(section.classList.contains("hidden")||$("authScreen").hidden||currentUser?.id)return;
-  if(!available){
-   setMessage(message,offlineCopy("Service SMS en attente d’activation. Utilisez l’e-mail pour le moment.","SMS activation pending. Use email for now.","SMS doxagul. Jëfandikool imeel."),true);
-   return;
-  }
-  create=creating;form.reset();stage("");
+  mode=next;challenge="";form.reset();stage("");
+  const create=mode==="signup";
   $("waAccountNames").hidden=!create;
-  $("waName").required=$("waBusiness").required=create;
-  $("waName").disabled=$("waBusiness").disabled=!create;
+  for(const field of [$("waName"),$("waBusiness")]){field.disabled=!create;field.required=create}
   if(create){$("waName").value=$("fullName").value;$("waBusiness").value=$("businessName").value}
+  $("waAccountSection").querySelector("h2").textContent=button.textContent;
+  form.querySelector(".muted").textContent=create?t("Utilisez votre numéro personnel. Gardez votre mot de passe pour vous reconnecter.","Use your own phone. Keep your password to sign in again.","Jëfandikool sa nimero. Dencal sa baatu jàll ngir duggat."):t("Réservé aux comptes créés avec un numéro vérifié.","Only for accounts registered with a verified phone.","Ñi bindu ak nimero bu ñu dëggal rekk.");
   showAuth("waAccountSection");(create?$("waName"):phone).focus();
  };
- back.onclick=()=>{if(!busy){stage("");form.reset();showAuth(create?"signupSection":"loginSection")}};
- edit.onclick=()=>{if(!busy){stage("");phone.focus()}};
+ back.onclick=()=>{if(!busy){stage("");challenge="";form.reset();showAuth(mode==="signup"?"signupSection":"forgotPasswordForm")}};
+ edit.onclick=()=>{if(!busy){stage("");challenge="";phone.focus()}};
  form.onsubmit=async e=>{
-  e.preventDefault();if(busy)return;
-  const number=waAccountPhone(phone.value),name=$("waName").value.trim(),shop=$("waBusiness").value.trim();
-  if(!number||create&&(!name||!shop))return say("Vérifiez les champs et le numéro avec son indicatif.","Check the fields and country code.","Seetal li nga bind ak koodu réew mi.",true);
-  if(!pending&&Date.now()<until)return say("Patientez une minute avant de redemander un code.","Wait a minute before requesting another code.","Xaaral benn simili bala ngay laajaat kood bi.",true);
-  busy=submit.disabled=edit.disabled=back.disabled=true;
-  $("waAccountFields").disabled=true;
-  say("Vérification…","Checking…","Seet…");
+  e.preventDefault();if(busy||!mode)return;
+  const number=waAccountPhone(phone.value),name=$("waName").value.trim(),shop=$("waBusiness").value.trim(),creating=mode==="signup";
+  if(creating&&!pending&&pwd.disabled&&number!==lastSignup){syncRetry();return}
+  if(!number||creating&&(!name||!shop))return say(t("Vérifiez le numéro et les champs.","Check your phone and details.","Seetal sa nimero ak li nga bind."),true);
+  if(!pending&&Date.now()<until)return say(t("Patientez une minute avant un nouvel envoi.","Wait a minute before retrying.","Xaaral benn simili."),true);
+  if(!pwd.disabled&&(pwd.value.trim().length<12||new TextEncoder().encode(pwd.value).length>72))return say(t("Utilisez au moins 12 caractères et au maximum 72 octets.","Use at least 12 characters and at most 72 bytes.","Bindal 12 araf walla lu ko ëpp, ba ci 72 octets."),true);
+  busy=submit.disabled=edit.disabled=back.disabled=$("waAccountFields").disabled=true;
+  const lang=$("language")?.value||"fr";
   try{
    if(!pending){
-    if(!await requestWaAccount(number,create,name,shop)){
-     say("Le service SMS n’est pas encore disponible. Utilisez l’e-mail.","SMS is not available yet. Use email.","SMS doxagul. Jëfandikool imeel.",true);return;
+    if(!(await sms13Ready())[mode])return disabled();
+    if(creating){
+     const result=lastSignup===number?await supabaseClient.auth.resend({type:"sms",phone:number}):await supabaseClient.auth.signUp({phone:number,password:pwd.value,options:{channel:"sms",data:{...globalThis.SamaAcquisition1245?.metadata(),business_name:shop,full_name:name,language:lang}}});
+     if(result.error||result.data?.session)throw Error();
+     lastSignup=number;
+    }else{
+     const data=await sms13Recover({action:"request",phone:number,lang});
+     if(!data.challenge)throw Error();challenge=data.challenge;expires=Date.now()+300000;
     }
     until=Date.now()+60000;phone.value=number;stage(number);
-    say("Saisissez le code reçu par SMS. Ne le partagez pas.","Enter the SMS code. Never share it.","Bindal kood bi nga jot ci SMS. Bul ko jox kenn.");
+    say(creating?t("Saisissez votre code. Ne le partagez jamais.","Enter your code. Never share it.","Bindal sa kood. Bul ko jox kenn."):t("Si ce numéro est éligible, le code arrive par SMS. Il est valable 5 minutes.","If eligible, you will get a code valid for 5 minutes.","Su sa nimero baaxee, dinga jot kood bu am 5 simili."));
    }else{
-    if(number!==pending)throw Error();
     const token=code.value.trim();code.value="";
-    await verifyWaAccount(pending,token);stage("");form.reset();
+    if(number!==pending)throw Error();
+    if(creating){
+     const {data,error}=await supabaseClient.auth.verifyOtp({phone:pending,token,type:"sms"});
+     if(error||!data?.session||!data.user?.id)throw Error();
+     currentUser=data.user;lastSignup="";stage("");form.reset();await loadUserBusiness();
+    }else{
+     if(Date.now()>=expires)throw Error();
+     const result=await sms13Recover({action:"reset",phone:pending,code:token,challenge,password:pwd.value});
+     if(result.ok!==true)throw Error();
+     challenge="";stage("");form.reset();showAuth("loginSection");$("loginEmail").value=number;
+     setMessage("loginMessage",t("Mot de passe modifié. Connectez-vous.","Password changed. Sign in.","Sa baatu jàll soppeeku na. Duggalaat."));
+    }
    }
   }catch(err){
    if(err?.status===429)until=Date.now()+60000;
-   if(currentUser?.id)say("Compte vérifié. Rechargez pour ouvrir votre commerce.","Account verified. Reload to open your shop.","Seet nañu sa kont. Yeesalaatal ngir ubbi sa bitig.",true);
-   else if(pending)say("Code incorrect ou expiré. Vérifiez votre connexion.","Invalid or expired code. Check your connection.","Kood bi baaxul walla jeex na. Seetal sa jokkoo.",true);
-   else say("Envoi indisponible. Réessayez ou utilisez l’e-mail.","Cannot send code. Retry or use email.","Mëneesul yónnee kood bi. Jéemaatal walla jëfandikoo imeel.",true);
+   if(currentUser?.id)say(t("Compte vérifié. Rechargez la page.","Account verified. Reload.","Yeesalaatal xët wi."),true);
+   else if(pending)say(t("Code incorrect ou expiré. Vérifiez votre connexion ou demandez un nouveau code.","Invalid or expired code. Check your connection or request a new code.","Seetal sa kood ak sa jokkoo walla laajaat kood."),true);
+   else disabled();
   }finally{
-   busy=submit.disabled=edit.disabled=back.disabled=false;
-   $("waAccountFields").disabled=false;
+   busy=submit.disabled=edit.disabled=back.disabled=$("waAccountFields").disabled=false;
    if(pending)code.focus();
   }
  };
@@ -1559,7 +1592,7 @@ function showAuth(panel = "loginSection") {
                     "profileSelectionSection","profilePinSection"]) {
     $(id)?.classList.toggle("hidden", id !== panel);
   }
-  for (const id of ["loginPassword","authPassword","newPassword","confirmNewPassword"]) {
+  for (const id of ["loginPassword","authPassword","newPassword","confirmNewPassword","sms13Password","waAccountCode"]) {
     if ($(id)) $(id).value = "";
   }
   for (const id of ["loginMessage","signupMessage","forgotPasswordMessage","resetPasswordMessage"]) {
@@ -1753,7 +1786,7 @@ async function login(event) {
   try {
     const { data, error } =
       await supabaseClient.auth.signInWithPassword({
-        email,
+        ...(waAccountPhone(email)?{phone:waAccountPhone(email)}:{email}),
         password
       });
 
@@ -11078,7 +11111,7 @@ function setupCashAndReports() {
 
 function showForgotPassword() {
   showAuth("forgotPasswordForm");
-  $("forgotEmail").value = $("loginEmail").value.trim();
+  $("forgotEmail").value = $("loginEmail").value.includes("@") ? $("loginEmail").value.trim() : "";
   $("forgotEmail").focus();
 }
 
