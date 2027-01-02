@@ -19,7 +19,7 @@
 <script src="journey1250.js?v=125.1" defer></script>
 <script src="pilot.js?v=125.4" defer></script>
 <script src="acquisition1245.js?v=124.5" defer></script>
-<script src="app.js?v=124.7" defer></script>
+<script src="app.js?v=125.5-sms13" defer></script>
 <script src="catalog1243.js?v=125.2" defer></script>
 <script src="usage124.js" defer></script>
 <script src="retention1248.js?v=124.8" defer></script>
@@ -277,7 +277,7 @@ html:has(#practice114.fullTour[open]){overflow:hidden}
           <p id="loginMessage" class="message" aria-live="polite"></p>
         </form>
 
-        <button type="button" class="text-button" id="waLogin">Connexion par SMS</button>
+        <button type="button" class="text-button" id="waLogin" hidden data-sama-user-text>Récupérer mon compte par SMS</button>
         <button id="forgotPasswordButton" type="button" class="text-button">
           Mot de passe oublié ?
         </button>
@@ -318,7 +318,7 @@ html:has(#practice114.fullTour[open]){overflow:hidden}
       <section id="signupSection" class="hidden">
         <p id="fetes1226" hidden style="background:#fff4d1;color:#154638;padding:12px;border-radius:12px">Offre Nouvel An · 14 jours gratuits sur Starter pour votre premier commerce si vous créez votre compte du 25 décembre 2026 au 10 janvier 2027 inclus.</p>
         <h2>Créer votre compte</h2>
-        <button type="button" class="text-button" id="waSignup">Inscription par SMS</button>
+        <button type="button" class="text-button" id="waSignup" hidden>Inscription par SMS</button>
         <form id="signupForm">
           <label for="fullName">Nom complet</label>
           <input id="fullName" type="text" autocomplete="name" required>
